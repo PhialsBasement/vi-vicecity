@@ -1,0 +1,395 @@
+# Living notes: Vice City in GTA VI
+
+What is true now, what was tried, and what is next. Change a line when it stops being true; add to the log at the end.
+A fact says how it is known: **seen** (in the game), **checked** (by a tool or in files), **read** (in code or notes), or **guess**.
+
+## Goal
+
+A total conversion: Vice City NextGen (built on GTA IV) in GTA VI, Xbox build 1.0.2.1 under PengVIn. Our own story script, the whole map, its
+cutscenes, characters and missions. No copy of `Story000`, no stock file replaced, nothing for the player to set up but the pack.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Our main script is our own source. What `Story000` does besides its story is ported to it, function by function (`port/README.md`) | the owner's: everything but the story, rewritten as source instead of its code carried over |
+| Packs are made and mounted the way vi-interiors does it | the game then loads them itself |
+| The whole map goes through one converter, not one district | the owner's |
+| Vice City goes in the sea beside Leonida first, Leonida goes later | our default, the owner has not chosen: a working map to compare with |
+| Map before cutscenes | the scenes play in its places |
+| No file of either game, and nothing built from one, is published | build on the computer that plays |
+
+## State
+
+| Part | State |
+|---|---|
+| Our script as main script, markers, New Game | seen, 25 December 2026 |
+| Rockstar's services: stars up to six, Tab menu, map, phone; New Game with them | seen by the owner, 26 December 2026 |
+| Rockstar's services: death and arrest, shops, saving and loading a Vice City save | ported, not each confirmed |
+| Saves of our own | to do: it autosaves into Rockstar's story slot, and a loaded Rockstar save brings its place and progress |
+| Map converter | writes the whole city as the pack `vicecity_map`: textured, lit, ground to stand on: seen 26 December 2026 |
+| Cutscenes | files open, tracks not decoded |
+
+## The source: Vice City NextGen
+
+- Game: `/run/media/phiality/game/extract-vcne/GTA Vice City Nextgen Edition`. Read only.
+- Archives are IMG version 3 with a scrambled table: AES-256-ECB, 16 times over; the key is in its `GTAIV.exe` at 0xbe7540 (checked).
+- Map (checked): 38 archives, 2.3 GB: 4,133 `wdr` models, 835 `wtd` texture files, 110 `wbn` + 38 `wbd` collision, 94 `wft`, 31 `wpl` in archives and 26 beside them.
+- Placements (checked): 11,898 of 3,760 models, from (-1720, -1842, -189) to (1716, 2247, 449): 3.4 by 4.1 km.
+- `wpl` version 3: header 0x44 bytes, u32 +4 = instances; an instance is 0x30 bytes: position f32 x3 +0, rotation quaternion +0xC, model name hash +0x1C.
+- Cutscenes (checked): `pc/anim/cuts.img`, 71 scenes: a text `.cut` (cast, subtitles with times, offset, camera) and a `.wad` of animations. `law_1a`: 9 animations, 86.4 s at 30 a second.
+- Voices: `pc/audio/Sfx/cutscenes.rpf`. Not opened.
+
+## The target: GTA VI
+
+- Format notes: `rpf9-toolset-private/research/packs/README.md`. Story start, New Game, links: `rpf9-toolset-private/research/story/loop/README.md`.
+- Geometry (read in miami-car-importer, agrees with our notes): a vertex buffer and a meshlet buffer; a meshlet has at most 128 vertices and 128
+  triangles, a geometry at most 65,535 vertices and 2,047 meshlets. Positions are packed in 64 bits, normal and tangent in 32.
+- No buffer may cross the end of the block's largest 64 KiB multiple.
+- When New Game loads a pack's script again, the game has lost its list of libraries (seen in the log, 0 of 5). The loader mod writes it back.
+
+## The converter
+
+In `converter/`: `unpack.sh GAME OUT` takes the map's files out; `iv_model.c` and `iv_texture.c` read them; the `census` tools check that over all.
+
+Models (checked over all 4,132, none unread): 18,150 meshes, 11.1 million triangles, 16.4 million vertices, all with normals and texture
+coordinates; 99.96% of the triangles face as their normals say. 283 meshes have vertices outside of their model's own box (not looked into).
+Their materials are 14 kinds: gta_default 11,727, gta_spec 1,834, gta_normal_spec 1,287, gta_normal 1,115, gta_emissive 821,
+gta_cutout_fence 597, gta_trees 594, gta_glass 114, and 6 rare ones.
+
+Textures (checked): 13,338 of 6,572 names, 1.4 GB: DXT1 11,977, DXT5 1,120, DXT3 239, BGRA8 2. The models ask for 6,238 names; 19 are in no
+dictionary of the map (`script_rt`, `spec`, ...). One name can be several textures: a model's own dictionary, from its IDE line, decides.
+
+Collision (checked over all 147 files): 710 solids, 352 of them by model (`wbd`, moves with the model), the rest pieces of the map in world
+coordinates (`wbn`); 1.9 million triangles, 99.96% along the direction the file gives. Type byte +4: 10 and 4 meshes, 12 a composite, 3 a box
+(one, skipped). A face's material is a line of `common/data/materials/materials.dat`.
+
+City (checked, `iv_city` writes `city.tsv`): 4,206 definitions; of 11,898 placements 2 have no definition and 1 no texture file. 2,996 have a
+low-detail stand-in, by index in the area's main `wpl`. 7 are interiors (`mlo`), whose insides are in the `ide`: not read yet.
+**A placement's rotation is stored inverted**: turned the other way, twice as many vertices land on the map's collision (93,293 to 41,690 of 498,288).
+
+### What it writes
+
+`converter/build_city.sh` does all of it. Checked by reading the pack back with vicerpf (other people's code) and with our own check scripts.
+
+| Part | Form | Checked |
+|---|---|---|
+| Models | 2,659 `zdr` and 7 doors (`zft`), two stock materials (0xBCF03FC1; 0xE0B4C573 for decals), made from nothing; vertex colours 255, 0, 0, 255 | all read back, 0 problems |
+| Textures | 9,289 in one store, `ttdb/vicecity_map.ttpf`; DXT data as it was, only tiled | 0 of 847 compared differ; 10,133 have a form the game's own have |
+| Collision | 3.05 million triangles in 886 tiles of 128 m; the props' own is baked in where they stand | all read back; roads lie where the road models are |
+| Definitions, placements | 88 type files, 84 maps (400 m) and 4 that a script shows, 8,922 placements | each at its place |
+
+- Vice City's 0, 0, 0 is at **0, 15200, -0.7**, 3 km north of Leonida: no stock model reaches past y 10,250 (checked). GTA IV's sea is at 1 there, the
+  game's at 0.3. The start is on Ocean Drive, 655, 14328, 5.17. The game has walkable sea (navmeshes)
+  up to y 13184, so the city is north of that. Earlier places: 7000, 0, 0 and 0, 14000, -0.7.
+- **The game's ground heights** (`watersystemheightmap-N.ztd`): 512 m tiles, a 16-bit point for each metre, -800 to 800 m, 20480 (-300 m) for none.
+  The water's depth, and so its waves, are taken from them: a city without them stands in deep sea. They do not say where water is. The grid is 32 tiles across from -13312, 24576; N counts along the
+  rows. It goes over the sea north of Leonida but not over that in the east, which is why the city moved. The game finds tiles by name (sub_141C9E5E0),
+  so ours, 69 of the unused numbers below 912, need no patch. The grid's bounds place other maps of the water too: do not change them.
+  `watersystemheightmap_gfb` has the whole grid at 16 m a point; ours is not in it. `convert_collision` makes the heights, the sea floor under bridges.
+  Where GTA IV has no sea they are at least 2 m, or a sunken square open to the sky is flooded.
+- GTA IV's `water.dat` lists where its water is: 102 areas of sea at 1.0, and 68 pools and lakes at their own heights (not used yet).
+- A texture descriptor's bit 21 of the second word must be set. The game opens a `ttpf` from a pack of ours (log); whether it draws from it is not seen yet.
+- A model's row in the archive must list its textures, or it draws blank from 10 m (vicerpf's finding; its `repack` writes the list).
+- A map names the maps it needs twice: 32-bit names (0x75D16ADF) and 64-bit ones (0x86AAB4BF).
+- **No low-detail versions.** GTA IV's 2,996 stand-ins are left out (`iv_city`); the full model shows as far as its stand-in did (about 2 to 2.7 km).
+  What had none shows 3 times as far as in GTA IV, or 30 times its size. At the start point: 3,717 things, 334 MB of models (GTA IV's distances: 263, 25 MB).
+- **Doors that swing**: GTA IV marks them with use 6 in the definition (7 models, 21 placed). Each is a copy of the stock fragment
+  `prop_am_door_comind_11a_l` with our leaf on its bone 3 and a box that fits it, defined like the stock door 17 of `am_ld_doors.ztyp`, its limits
+  set to 90 degrees both ways. Whether a door swings or slides is in the fragment: its bone `DoorMoverLimit` has flag 0x08 (turn) or 0x80 (move). GTA IV hangs a door at 0, 0 of its model to any side; the converter turns it to go along x from z 0, and its placement back.
+- **Lights** belong to a model's definition: extension 0x27922C43 with a list of lights 0xF54B227B. Extension 0x7AF058F7 has lists with a name, and none
+  shows unless a placement asks for it by name (sub_14107FB00); ours were there at first and stayed dark. A light (672 bytes; position 0x30ECA388, `direction`,
+  colour 0x5BDC13E3, `Intensity`, `Falloff`, cones 0x455C3938 and 0xF8D9E344 in degrees, kind 0x1CBBBE30: 1 point, 2 spot, 4 capsule, 32 area; hours
+  0x8609D52C, a bit for each; fade 0x575E428D). A block of a file is at most 1 MiB. GTA IV has them in the `wdr`: pointer at +0x80, count at +0x84,
+  0x6C bytes each. `convert_lights`, `lamps.tsv` (jointed street lamps have none in their file), `map_lights.py`. Outside from 19:00 to 6:00, inside
+  always; GTA VI's intensity is taken as 15 times GTA IV's.
+- **Models with hours**: definition type 0x76B0C56C, a plain one with a bit for each hour at +0xB8. 294 of ours: lit windows and neon, 19:00 to 7:00.
+  261 stiff birds (`vc_pticy`, by day) are left out.
+  The game's pool for them is small (looked up in its gameconfig at 0x145ABBE40), and it stops itself when it is full: the loader mod makes room for 2,000.
+- **What glows**: material 0xF119F925, slots as in the main one and a glow map in slot 6 (ours is the texture itself); strength at +0x18 of its values
+  (stock 1 to 10,000), colour at +0x20. The light's tint is the **second vertex colour** (slot 25, word 12 of the vertex header): without it all glows yellow.
+  For GTA IV's `gta_emissive`, `gta_emissivenight` and `gta_glass_emissivenight`, whose vertex colours are the tint: 6 for windows, 20 for signs and bulbs.
+- **Light on a wall**: material 0xF5BA53DA in pass 1, on stock models named `..._lightmap`: a bump map, a grey light map, the tint, a strength (stock 1 to 7).
+  It only adds, and takes no transparency. For neon that shows at night: GTA IV's textures are white with the shape in the transparency, so
+  `iv_glow.c` makes the shape the brightness (kind `g` in `textures.tsv`).
+- If far versions are ever wanted, as the game has them: far ones level 1, child count 0xA687AC89, child distance 0xCA974BCD, in a map of their own. Near ones: level 0, parent map 0x84799847 (a number
+  in the needed maps) and parent number 0xD89231BD. Checked on 3,504 parents of North Beach.
+- A map or definition file says at +0x4E how many 4 KiB pages of it the game keeps after loading, 0 for all; the rest is given away. A file made larger
+  than its template must have 0 there. One over 64 KiB is filled up to whole 64 KiB, as its header has room for one piece.
+- The page map that a resource points at (+0x08) needs 0x10 bytes and 8 for each piece in memory, up to 4: the game writes there at load.
+- Vertex colours of the material are no tint: green is nearly always 0 in the game's models (median 1). What each channel does is not known.
+- A texture reference in a model needs 0x980 at +0x10 (in all 9,522 uses of our material in North Beach). `check_model_fields.py` finds such fields.
+- GTA IV: a jointed model's (`wft`) bone matrices (skeleton +0x10) are relative to the parent bone (parents: skeleton +0x04).
+- 1,745 jointed props have their collision inside the `wft`, not read yet: each part gets its box.
+- The game kills whoever is a minute outside of Leonida, every 5 seconds (sub_1428537D0; its record, read live, had the last kill). The loader mod turns it off.
+  The engine then revives the player on the spot, which looks like a teleport.
+- **Where water is**: a list of rectangles with a level (44 bytes; west, south, east, north in whole metres; level at +0x18; shape at +0x1C, 0 for a
+  rectangle and 1 to 4 for a triangle), read from every data file of type 63 (stock: `platform:/LEVELS/americas/WATER`) by sub_142923730, then cut in
+  cells of 512 m from -19456, -17408 (60 x 68) by sub_145132790. No rectangle, no water, to see or to swim in; an interior's rooms can have a level of
+  their own. Room for 7,232 after the cut, of which the game uses 7,216; what is over is dropped, from the east. The sea is at 0.3.
+  The loader mod changes the list in between (`water.rs`, `water.json` in its folder). `plan_water.py` makes that file from GTA IV's `water.dat`:
+  low floors stay dry first, then as much land as 170 rectangles allow; under the rest of the land the sea stays, unseen.
+- The watery strip far down a road is most likely the game's own mirage.
+- **Parts of the map that a script shows and hides**: map flag 1 (0x67D26872 of the root) and a 64-bit group name in 0x65876A4D; hidden until
+  `REQUEST_IPL(name)` 0x04469f30, away with `REMOVE_IPL(name)` 0x04469d40 (read in the code; the same in all 138 such maps of North Beach). Ours:
+  `converter/states.tsv`, the construction site and the Haitian factory, each whole and ruined. Their models carry their own collision (+0xC8).
+- Decals need a material of their own, 0xE0B4C573: the main one is only ever solid or cut out in the game, and draws a decal's empty parts.
+- GTA IV: an interior (`mlo`) lists its things with the rotation the right way round, unlike a `wpl`; a 1 after the rotation marks a stand-in for
+  outside. Its walls and floor are a solid with the interior's own name in a `wbd`; other solids end in `col` or `_col`.
+- GTA IV has no collision for the sea floor; ours uses the triangles of its models.
+- `0x03cd69a0(hour, minute, second, 0)` sets the clock.
+- A map takes at most 31 type files; the game's largest map has 1,686 placements.
+
+Left out: real interiors (the 7 stand as ordinary things), pools and lakes, paths, minimap, vertex colours, shine maps.
+
+### Traffic
+
+- **Roads** (`convert_roads.py`): GTA IV's car paths (`paths.img`, `nodes*.nod`) become road nodes, one file `nodesN` per tile of 512 m,
+  N = floor((y + 20480) / 512) * 60 + floor((x + 15360) / 512). The game looks the tile up by that name (sub_14165D0B0), so no patch. Boat nodes (flag bit 25) left out.
+  A node's z is in 1/64 m, but the height used is that of the collision under it (`road_floors.c`). Flag bit 26 is for beach tracks, alleys and lots:
+  they become side ways (node flag 0x1000, link flag 0x40, no spots), which cars enter only with a reason.
+  Each node also names the two key nodes that its road runs between, and its distance from the first. Key nodes: junctions, dead ends, and every node
+  next to a junction (no exception in 20,000); a key node names itself and the one that its first link leads to.
+- **Spots** (0x21FA92C9 of a tile, 52 bytes each): the only places where the game makes cars (spawner sub_144A74240, sub_144A75E50; filled by
+  sub_144A77D20). One for a link, 30% along it, 2 m to the right on a two-way road. The spawner has a grid of 21 by 21 squares of 128 m round the
+  player, with room for 136 spots in each and no check. Both nodes of a spot must be in its own tile, or it crashes
+  (0x144A763BA). None touches a dead end. Nodes must be sorted by y and spots by their node: both are found by binary search.
+- No stock node with flag 0x1000 has a spot: it is for side ways. Every link and spot has the number
+  of a road in the game's list of all its roads (32,586: `17676d8d47281cdf.zmt`), under which the game counts cars. It must be a real one: 65535 is
+  a crash (0x1404AC40D). Ours borrow the numbers of 805 Leonida roads with the same lanes and about the same length, which are empty meanwhile.
+- **The graph of all junctions** (`plan_graph.py`, the loader mod's `graph.rs`): drivers with a goal, the police first of all, find their way in it. Two files:
+  63,808 nodes of 60 bytes (a node as its tile has it, without flag 0x100 and with its number for address; its real address; its first link) and 145,518
+  links of 20 bytes (to the next key node: metres, lanes, exits allowed there as a mask, the road). The last 2 nodes and 8 links are the start and end
+  of a way that is looked for, and must stay last. 65,000 means "none", so there is room for 1,192 nodes; the city needs 1,127. sub_1435EA090 takes the
+  files; right before it the mod gives them longer lists. The planner, run on the game's own tiles, gives the game's own graph: all nodes byte for byte.
+- **Junctions** (`road_junctions.py`): every key node has flag 0x100. With 3 links, one in and two out is a fork (0x104), two in and one out a merge
+  (0x102); nearly all others on streets are full junctions (0x110) with a record in list 0xD5B0DF93 and heights in 0x6C82E61D: cells of 3 m, x and y in
+  1/32 m, lowest and highest in 1/16 m. Bit 31 means that the game leaves the junction alone, see right of way. List 0xA1541E1F is not known.
+- **Traffic lights** (`map_signals.py`): any model is one if its definition has extension 0xEE0AC1CD: its heads, each with the names of its red, amber and
+  green light (0x353CB072, 0xC152EEAF, 0x4D1F9A41) and what it is for (0x695F8B79 cars, 0xE82DF833 people). The lights are ordinary ones in 0x27922C43,
+  whose field 0xCA4BA271 is the name. Each stock light brings its glowing glass, at the offset 0x39A625E4 from it. VC's are `vc2_svetafors1` and `2`
+  (271 in the city). A junction with one within 25 m has no bit 31, as 72% of the game's.
+- **Right of way**: bit 29 of a node next to a junction (0x20000000) makes cars from there give way, bit 30 most likely stop; the game hands both to the
+  lanes of a live junction (sub_1435F0570). It brings only full junctions without bit 31 to life (sub_1435F29D0). At the game's round streets 9 of 10
+  one-way entries have bit 29. Ours: the one roundabout without lights, by the Apache for 100% (GTA IV 381, -1037); `roundabouts` finds such rings.
+- **When a light is green** (`plan_junctions.py`): the game's one file `junctions` (1,546 junctions, 369 with phases) has for each junction the lanes
+  that lead in, with a bit for each phase in which they have green, their ways out, and the phases: seconds and which heads (64-bit id of the placement,
+  number of the head) are green. A light that no junction names stays green. All count by one clock, with 3.5 s of amber and red after each phase. A live
+  junction has room for 16 lanes and 16 phases, and there are at most 128 live ones around the player. The game copies the file into a table that grows;
+  the loader mod (`junctions.rs`) has it copy ours from `junctions.json` right after. Ours: 109 junctions in 93 crossings, two phases of 10 s.
+- **Camber** (0x3DC99871 of a link): 1 to 14 leans as in a left bend, 15 to 28 as in a right one, 0 is flat. Only cars far away show it.
+- **A zone** (`build_zones.py`): a place in no population zone gets no traffic and no pedestrians. Ours is the stock zone over South Beach (0x1800D0E1,
+  schedule 0xC09435B4), stretched to 6 by 6 km. The way to it has three files: a manifest
+  (0xB00FFAFC, named in a changeset as `GAME_SHAPE_LAYER_FILE`), a layer (0x5852702F), the shapes (0xD52B2D2F). A file of another kind is dropped silently.
+- **Police** (`build_zones.py`): which force comes is up to the zone at the place, by its part 0x9F84D0AE: force, ambulance and fire service, police
+  station, names of places for the radio. Leonida has 12 such districts, in shapes `7beb5ca4a7d0ef2c`. In no district the game falls back to 0x11CA4541
+  (sub_141706860), the parent of all 24 forces, which has no kinds of units: wanted, but nobody comes. Read live: a pursuit at level 2, 400 points, with
+  force 0x11CA4541. Ours is the district of Vice Beach (force 0x3F0DC507) over the whole city, without Leonida's place names.
+- **The HUD** (`data.rpf`): its screens are readable layouts in `7586dd004de05e68.rpf` (`hud`: name `MV_HUD`), which read values such as
+  `ScriptDatastoreRoot.wantedInfo.wantedLevel` (names hashed by joaat without lower case). `cc3531cd229a1588.zmt` has the rules: 126 slots
+  (`UI_VISIBILITY_SLOT_WANTED` and so on), each with conditions to show, hide or force it, most of them contexts. A script switches a context with
+  the object of native 0x022D3120 (class 0xE38 of `native`: method 0 on, returns a value; 1 off). Context 0xBD879435 is "wanted": it forces the
+  stars and the radar, and shows the compass; 0x36797AA3 the player's heat. The catalog calls the native an asset request group: wrong.
+- **A chase** (`vicecity.scr`): the engine runs the pursuit, a script tells the rest, as `shared` func_7f1cf3 and func_79fb1c do: the context, the values
+  of wantedInfo (numberOfStarsVisible 6, wantedLevel, state 1 wanted, 2 searched, 4 dead or arrested, isOutline), the level (0x04464DD0), the audio
+  (0x04BF9650 0xD411401B chase, 0x875A01C9 searched, 0x9872324C caught; 0x04BF8530 on; 0x04BF84E0 stars hidden).
+- **Names of layers**: a file's name is the hash of the last two parts of its path (`ap_gameshapes/ap_layer`); the manifest has the 32-bit hash of that too.
+  The manifest loads a layer at the start if 0xB012DEBA is 1. Do not bring a `POPSCHED_FILE`: it takes the place of all schedules.
+- vicerpf writes a 64-bit hash with its bytes the other way round from our `#hash` names.
+
+## Projects we learn from
+
+In `research/`, each at the commit in `research/SOURCES.md`. Read them; do not run them.
+
+## Not known
+
+- How anybody else put a map in: two people showed Liberty City in GTA VI (r/GTAIV, 14 and 24 December 2026), no tool published. No trace found of a gm_bigcity one.
+- Whether the game takes a map file outside the bounds of Leonida, and a texture store from a pack of ours.
+- How GTA IV's shine maps would go into the material.
+
+## Log
+
+- **25 December 2026** Our script ran as main script; markers. Starting `Story000` beside it crashed: its Prologue started during a teleport.
+- A relinked copy of `Story000` crashed on New Game, and was rejected as a copy.
+- New Game with our own script needed, in this order of finding: close the start link, say the mode has started, finish the save, ask for the mode. Seen working.
+- Opened Vice City NextGen's archives; measured the map. Found miami-car-importer's geometry writer.
+- Started the converter: all models and textures of the map read. Pulled the three projects into `research/`.
+- Collision, definitions and placements read for the whole city; rotation settled by measuring.
+- **26 December 2026** The whole city written for GTA VI and installed: models, textures, collision, placements with far versions. The start moved to Ocean Drive.
+- First run of the city crashed when loading ended (0x1453b9548): a near map kept its template's used size of one page, and its placements were overwritten.
+- Second run (seen by the owner): the city loaded, everything black, and it crashed after some seconds. The crash: 873 models had too small a page map, so
+  freeing one freed a vtable (read in the core dump). The black: not known yet; tried next with other vertex colours, at noon.
+- Third run (seen by the owner, two screenshots): no crash for over two minutes, the whole skyline stands, 80 to 170 frames a second. Still black, and palms
+  without leaves: read live, our textures are registered and loaded, but the models' references to them lacked 0x980. Fixed, not yet seen.
+- Fourth run (seen by the owner, a screenshot): textures, palm crowns, sun and shadows on Ocean Drive. Traffic lights lay on the road: joints were not chained.
+- Seen by the owner after that: decals, the solid sea floor, and both buildings switching between whole and ruined are right. The hotel's doors were solid.
+- Low-detail versions left out, as the owner asked; doors with hinges made. Checked in the files.
+- Seen by the owner: the hotel's doors open, but slid. They were made from a sliding door; now from a swinging one (`test_doors.py`).
+- Seen by the owner: the doors swing right, and without low-detail versions the frame rate is unchanged.
+- The city moved to 0, 14000, -1 and got ground heights, to drain the mall and rid the streets of fish.
+- Seen by the owner (a screenshot, and read live): the game uses our 69 tiles, and the water falls away under roofs, but a sunken square open to the sky was
+  still flooded.
+- Seen by the owner: with ground heights the flood only lost its waves. The list of water rectangles found (read live); ours made.
+- Seen by the owner: the sunken square is dry, and it all works.
+- Lights: 2,329 of 248 models, 3,954 standing in the city. Checked in the files, not yet seen. The start is at 21:00 to see them.
+- Seen by the owner: a car wrecks itself on a lamp post, which should break. The game has 79 breakable street lights to make ours from.
+- Seen by the owner: no light at all, in or out: they were in the extension with names. Moved to the plain one.
+- Seen by the owner: all lights work as intended. Lit windows, neon and glowing bulbs made. Not yet seen.
+- Crash at loading (0x145248F91): no room for 294 models with hours. The mod's limit for models now has one for these too.
+- Seen by the owner (two screenshots): lit rooms right, but all light yellow, and sheets of neon solid. Tints and the material for light on a wall added.
+- Seen by the owner (a screenshot): neon, washes, windows and lamps all right. Night is done.
+- The city moved to 0, 15200, -0.7. Roads (4,240 nodes, 77 km, 43 tiles) and a zone for traffic made and checked in the files. Not yet seen.
+- Seen by the owner: no traffic. Read live: all 43 road tiles registered and the near ones loaded, but no zone: the layer was a file of shapes itself. Fixed.
+- Seen by the owner: still no traffic. Read live: the zone works (schedule 0x4D), but the spawner's 441 squares were empty: our tiles had no spots. 10,303 made.
+- Crash (0x1404AC40D) as soon as a car drove: road number 65535 has no counter. Our roads now have numbers of stock roads.
+- Crash (0x144A763BA) in the spawner: 189 spots ended in a tile that was not loaded. All fields now compared with all stock roads
+  (`research/compare_roads.py`), which also showed the rule for key nodes.
+- Crash (0x1435EE396): cars more than 250 m away look up how busy their road is. Guarded in the loader mod.
+- Seen by the owner (three screenshots): cars drive, but most of them under the ground, some on the beach, one into an alley's wall; the city looks empty.
+  Causes, all in our data: z read as 1/128 m, so half the height; beach tracks and alleys taken for streets; no node at the mouth of a junction.
+- To do: our roads still borrow numbers from Leonida's list, and are not in its graph. They should have entries of their own.
+- Crash at loading (0x144DA6315, the game stops itself): `nodes4232` had no spots, and its empty block started past the file's end. An empty list
+  now leaves the stock block as it is, with nothing pointing to it. `test_roads.py` checks it; it fails on the files that crashed.
+- Seen by the owner: cars on the road, but leaning while far away (speeds written in the place of the camber); traffic lights dark; few cars; police cars
+  only by chance, none respond. Read live: 74 vehicles, 52 moving; two queues stood at T-junctions, which had no flags and no record. Streets that lead
+  nowhere are side ways now. Not yet seen.
+- To do: traffic lights that work, police that respond, own entries in the list of roads and the graph.
+- Traffic lights of the city made with the game's own extension; 109 junctions have them. Checked in the files, not yet seen.
+- Next: police that respond, with the game's own dispatch lines (the owner: it is Vice City in Vice City).
+- Seen by the owner (a screenshot): traffic lights glow in the right colours and places, but all three at once. Their class (0x07D164A8) was 1, a part of
+  the city, which the game does not update; all of its own are 3. Changed, not yet seen. All of its own are also fragments, ours are not.
+- The owner hears police chatter when wanted, so the engine knows; the stars are drawn by Story000's scripts, which ours replaces.
+- Seen by the owner: one lamp at a time now, but always green, also for crossing streets. Cause: no junction named them. All 271 are named now, in the
+  loader mod's `junctions.json`; the pack is unchanged. Not yet seen. The mod's log line: "junctions: 109 with traffic lights beside the game's 1546".
+- Seen by the owner: traffic lights change and cars obey them, "this works well". One jam left, at the roundabout by the Apache. Read live: 8 cars nose to
+  tail around the island, 25 of 29 cars nearby did not move in 40 s. No entry gave way. All 3 do now, and its 2 full junctions are live ones. Not yet seen.
+- Police: the city had no police district, so its force was one without officers. It has one now, and the script shows the stars. Not yet seen.
+  To do: stars that flash out of sight (state 2), what the script must do when the player is arrested or dies.
+- Crash when wanted (0x143E8822B): our script declared native 0x03E881F0 without its result, so the game wrote it to 0. `test_natives.py`, part of
+  `build.sh`, now compares every declaration with the catalog of natives; it fails on the script that crashed.
+- Seen by the owner: no police and no stars. Read live: force right, 19 officers in cars made and a helicopter over the player, but the cars stood
+  where they appeared, 70 to 300 m away: no way to the player, as the city was not in the graph. It is now. Not yet seen.
+- Stars: the values were right (read live), but nothing switched the HUD's context for them on. It is now, with the audio of a chase. Not yet seen.
+- A loop of road that was apart from all streets is a side way now.
+- Seen by the owner: police respond, with the city in the graph. Music and HUD did not know of the chase.
+- To do: when the police lose sight of the player (state 2, the other music), arrest and death, the player's heat (0x36797AA3).
+- `Story000`'s whole start-up is ported: 255 functions and 46 classes in `game/services.scr`. The chase code that was in `vicecity.scr` is gone: Rockstar's
+  own wanted manager (`shared` class 0x6487) runs now. Checked by running each function beside the original (`port/check.py`): 253 the same in 100 runs
+  each, 816,926 actions; the 2 others read past a list whose length the check makes up.
+- The story's three places: its steps (func_3eccf) are 0, its runner (`shared` func_9c2e89) is our class `StoryRunner` that says no mission runs, its table of
+  missions (func_4347a) is empty. Vice City's missions go there. A new game starts as Jason at our start place (func_33530 had Leonida's).
+- After a death or arrest: see 20:40 at the end. (The first `respawn.scr` moved the player itself; it is gone.)
+- A function's frame has 4 more local slots than its first instruction says. Not counted, the last struct of a function is cut short.
+- Restarting (New Game) closes the services by the engine's interface 0x51 first; not yet seen.
+- First start with the ported services crashed (0x143DE531D, a null object in `gamemodes` func_2a2333): our `make_services` had 1,857 local slots, Rockstar's
+  536. The engine does not check, so the frame overwrote the stack beside it. `scrcc` now shares places between variables (`slots.py`) and refuses more than 536.
+- To find a script from a crash in the VM (sub_143DE2550): rsi is the operand's address; its low 16 bits are those of the instruction in the script's file + 2.
+- Second start: crash 0x143DE22BA (read 0x14 in sub_143DE2250, method 0xC007FFFF: an object without the method that is called). Our `StoryRunner` had the
+  wrong gate: it is the 5th argument of `shared` func_9c2e89 (`gamemodes` class 0xf1d), not the 8th.
+- Third start: crash 0x401470 (memmove of -1 bytes, from the engine's "make a result of type N"). Instruction 47 pushes the number of a class in its own
+  program; the port had copied those 122 numbers. They are `class_id(library[0x..])` now, and `port/check.py` compares the class, not the number.
+- Fourth start: no crash, but no stars, map or menus. A live read showed 108 services registered, none by `a1` after line 13350 of `services.scr`. A delegate
+  whose object is 0 is called without a first argument; the port had 0 where Story000 has an empty object (static 0xe50). So the first such call (f_2c199)
+  took one value too many off the stack, and `a1` was overwritten from then on. `port/check.py` tells the two apart now.
+- Live readers for this (scratch): the script's object, its services, the list of registered ones. Heap 0x12F800000, thread list 0x149DF7858.
+- Fifth start: crash 0x143DE5CEA (method called on nothing) in f_51e3e, twice at the same place. Two faults in our file, found without the game:
+  1. The own methods of a struct (Class_22) lacked bit 40 of their entry in the method table. The engine then hands over the box and not what is in it, so all
+     that such a method writes lands 8 bytes off. `scrcc` sets it now; `port/check_classes.py` compares it.
+  2. Header +0x11C, the size of the program's own statics, was 0. And +0xBC names the function that fills them now (`static init`), as in Story000.
+  That these two caused this crash is likely, not proven: `port/whole.py` runs the start with the real library code and showed no fault in our logic.
+- `port/whole.py`: 594 services registered, 342 started. 2 not: one waits for a listener of the engine's scheduler, one for a list that is made up there.
+- Crash 0x143DE5CEA is NOT solved (18:07 and 18:13 runs the same). The test version of 18:13 stopped where f_51e3e is given another object than the
+  Class_33 that make_services made. Not known why. Bit 40, +0x11C and +0xBC were real faults, but not this one.
+  Read in the exe and ruled out: the collector's view of statics (sub_142099620: +0xF0 + +0x124, +0x118 / 8 bits; what follows the bitmap is not read) and of the
+  script stack (sub_141C180C0, whole), the class to method lookup (sub_1453F3510), the frame, _START_NEW_SCRIPT_WITH_ARGS (keeps the same objects).
+  `whole.py` did not run the real way services are started (own loop); a run through tick_services and func_107a19 gives f_51e3e the right object, all fields set.
+  Changed: header +0x114, the program's identity, was 0 (now a hash of the name). A real difference; that it is the cause is a guess.
+- **Crash 0x143DE5CEA: cause found in the core dumps of 18:08 and 18:13, and fixed.** The engine's second search for an interface (sub_1453D3CE0, sub_1453D4600) reads
+  a class's list until class id -1 and ignores the count. `scrcc` wrote no -1. The search for scriptbase[0x2ef] on Class_33 read on into Class_38's list and found
+  slot 4, so func_1b3fd started Class_33 as a service of several steps: f_51e3e got the token as its object. `scrcc` ends every list now; check_pair_ends.py tests it.
+  Where to look at a script crash first: `SCRIPT TRACE` in saves/7952987A/temp/game-*.crash.log, and in a dump the thread's list of
+  {script, code offset} at TLS + 0xB30, count at TLS + 0xF30.
+- 18:43, first start in which the services lived: 4.5 minutes, no crash until New Game. Entered through a Rockstar save (SARC0015): start kind 3, so the saved place and
+  progress, in Leonida; and it autosaved over that save. To do: only our own saves, in a place of their own; find what starts Rockstar's story content.
+- New Game crashed at 0x141CC36E9, called by sub_143E09470 (links a script to its libraries): the game loses the list of libraries, the loader mod wrote back a fixed list of 5,
+  but the script needs 7 since the services (s151c000, gamemodes, s2a7e000 were missing). The mod now remembers the game's own list of the first start and puts that back.
+  The old script had ended by then (0 script threads), so closing the services works that far.
+- 18:50, New Game: script starts again (7 of 7 libraries), then a black screen for good. For start kind 1 make_services blacks the screen out (native 0x03cd38f0, name
+  0xa577f7ea; it stays until the same script calls 0x03cd6350 with that name). In Rockstar's game an event of the first mission ends it (gamemodes func_14a5f0). tick_loading does now.
+- New Game works, seen by the owner (18:55 build): Ocean Drive, stars up to six, Tab menu, map and phone. Open: the wanted music starts with a chase, not with a shootout on
+  one spot. The script only tells the audio the state (shared func_21ebee, 0x04BF9650: 1 chased, 2 searched, 4 caught), in Rockstar's unchanged code. Not known whether the
+  stock game does the same; to compare in Leonida.
+- **Navmesh** (`iv_navmesh.py`, `vi_navmesh.py`, `convert_navmesh.py`, `test_navmesh.py`; loader mod `navmesh.rs`). The whole city, not yet seen in game:
+  - Source: `navmeshes.img`, 813 files, 97,792 polygons of the city, tiles of 100 m named `sectors2x2_X_Y`, corner = 50 n - 3000. A polygon: word 0 has the number of its
+    corners in bits 21 to 24 and bit 2 for a pavement; word 1 the first index in bits 0 to 14; 6 shorts from +0x10, its box in 1/8 m.
+  - Target: `navmesh[X][Y]` (`.znv`, version 79), 128 m, corner = 128 n - 32768, 512 by 512. Root: +0x60 size, +0x70 corners, +0x80 indices, +0x88 edges, +0x90 their
+    number, +0x98 polygons, +0xA0 tree, +0xA8 and +0xB0 climbs and ladders (we have none), +0xB8 special places (none), +0xC0 corners, +0xC4 polygons, +0xC8 Y * 512 + X,
+    +0xCC bytes of the lists, +0xE8 0x09090516.
+  - A polygon: +0x04 first index << 4 | corners, +0x08 bit 0 small, +0x0C box in whole metres, +0x19 bit 4 pavement, 5 road, 3 and 7 strip on the border, 0 squares along
+    the pavements (spawn places?), +0x1B bit 3 the way people walk, +0x1C its middle in 256ths of the box, +0x20 first climb << 6 | how many, +0x24 its page.
+  - A corner has two bytes in its edge: metres to the nearest obstacle in 1/32 (0.96 correlation), and one not understood (we write 255).
+  - Tiles do not name each other's polygons: strips of two corners lie on the border, and the game joins those that lie on one another.
+  - Tree: squares down to 16 m, children in the order +x+y, +x-y, -x-y, -x+y; a leaf lists the polygons whose box reaches into it.
+  - The game takes a tile's place from a table by name, filled from `navmeshes_manifest0` to `9`; the loader mod adds ours (`navmesh.json`) before it is used. Our pack is
+    mounted by then: INIT_LEVEL_WITH_MAP_UNLOADED runs earlier in the same function (sub_14275F870).
+  - Result: 109,279 polygons in 503 tiles, 15,075 on pavements, 6,754 on roads; 12,495 places to walk from tile to tile; 98% of all pavement hangs together.
+  - Not made: SpatialNav (open space, version 100) and cover. Not known: whether people appear with this alone, or need places for ambient life too.
+- 19:27, first start with the navmesh: the game found all 503 tiles, then crashed at 0x143A7951B, a pathfinding request (sub_143A78F40): a polygon named tile 0. Its word +0x00
+  is the tile's number and must be in the file; the game writes it on load only for decks of boats (sub_14157C800). Also the tile's flags +0x10: 1 polygons, 2 climbs (the
+  pathfinder tests it before it reads the list), 8 water; ours said 3 without a list. Both fixed, both tested. All fields were then held against 24 stock tiles without climbs.
+- 19:31: people run away over the new navmesh (seen by the owner: before, they froze), so it works. Crash after two minutes of driving at 0x144DA6315, loading a tile: a
+  node of its tree lay across the last multiple of 64 KiB in the file, and the game loads what is before and after that apart. 43 of our tiles had something there, none of
+  123 of the game's. The writer now lets nothing cross any such multiple; tested. The rule is that of all resources, not only of models.
+- Open: no new pedestrians appear.
+- **Saves** (26 December 2026, 19:40): the player's exact place is saved (sub_142882100) and is right in Vice City. On loading, make_services took start kind 3, which goes on at one of
+  Rockstar's places in Leonida. Now kind 3 becomes 2, the saved place (native 0x04461C00), if it lies in the city; else, as from a Rockstar save, Ocean Drive. Our own start no
+  longer puts the player there and the clock at 21:00 after loading (`from_save`). Built, not yet seen.
+- **People on the street**, what is known: `+0x1A` bits 4 to 6 of a polygon are GTA V's density of people, and GTA IV's file has the same for its pavements (3 on all 15,075), so ours
+  have it now. But the search that reads it (sub_143A736F0) never runs: its switch 0x1491C1BE4 is only ever cleared, and nobody reads its list. 1 of 428 stock tiles has a density.
+  `+0x1B` bit 3 is what the search for a safe place takes for a pavement (sub_143A87C20, flag 1), `+0x19` bit 2 inside, bit 1 cut off.
+  The crash report of 19:31 counts 1 "wander" of 14 people, so the real source does run here and finds almost no places. Not known what it is.
+- **Pavement nodes: where people come from** (`convert_pavements.py`, `test_pavements.py`). Not from the navmesh: from a second graph beside the road nodes,
+  `levels/americas/pavement_nodes`, files `pavement_nodesN` with the same 4800 tiles of 512 m, found by name (sub_14116B5B0; store qword_14AB7F678). Without them nobody walks.
+  - PSO files (stored plain, no size header) of four blocks: addresses {u16 tile, u16 number}; places of 64 bytes (own address +0, list of addresses of links +8, x y z +32, heading
+    +48 with 302 for none), in the order of y; root (places +0, links +16); links of 24 bytes (from +0, to +4, half widths in 1/4 m +8 and +9, flags +12, level +20).
+  - A link is once in the tile of the end it starts at, and both ends list it. Flags: 0x20 along a pavement, 0x4 over a road at a junction, 0x8 over a side street.
+  - Level 0 to 15: how many people; `common/data/ai/densityscoringconfigs.meta` says what each means. Leonida's streets have 4 to 8. Ours: 7 beside roads, 4 elsewhere.
+  - Ours: from the pavements of GTA IV's navmesh, a place in the middle of each edge between two pieces, and crossings at the junctions of its roads. 13,062 places in 35 tiles,
+    14,847 links, 351 crossings; 92% in one network. GTA IV's own nodes for people are only 492, not used.
+  - Spawner: sub_144EA6770, sub_144EA72A0 (tiles), sub_144EA8110 (a link). Installed 26 December 2026, 19:54, not yet seen.
+- 19:55: crash 0x14551D3AC in the collector (divide by zero: a size for something that is no object), 19 seconds in. **Cause: `scrcc` moved the collector's map of all libraries'
+  statics by the first library's offset.** The save fix brought the 21st own static, so `shared` lay 8 bytes further and the others where they were: one slot off in 5 libraries.
+  The owner of a callback was moved and not updated. The map is placed for each library now; `check_static_refs.py` compares it with all of the game's scripts.
+  Nothing to do with the pavement nodes, which were new in the same start.
+- 20:03, seen by the owner: nobody on the pavements, and a loaded save starts on Ocean Drive again. Both causes found in the code:
+  - **Nobody**: the pavement nodes say where people can walk, a zone says **who**. The spawner sub_1400BCDF0 works per square of 32 m (grid 0x1ADCBF33) and skips a
+    square without a set of people: zone part 0x260DF5AD, a list of 104-byte entries (grid +8, set +12), whose set has a part 0xE96ECC4B. Leonida has 1,563 such zones,
+    we had none. The sets are in `levels/americas/ai/desiredpedinfohumans*` (DESIRED_PED_INFO_FILE), always loaded. Ours (`walkers.zmt`): the zone over the streets of the
+    game's South Beach (0x6DE3B1FA, set 0xE659E371), over the whole city. Zone 0x28DCCB9C is bigger, but its set 0x8E15D302 has no walkers.
+  - **Save**: the game gives the saved place (0x04461C00) only until the player becomes Jason (sub_1457D65D0 applies and deletes it). `main` did that first, so the place was
+    always 0, and the start fell back to Ocean Drive. `main` now asks first (`keep_saved_position`).
+  - Not yet seen in the game.
+- 20:28, seen by the owner: **people walk on the pavements**; a loaded save still goes to the mainland, after the flyover.
+  - The start object (Class_38, `gamemodes` func_1f079c) puts the player down last, when the flyover ends, so after our `place_player`. For start kind 4 (resume at a mission's
+    checkpoint, `gamemodes` func_1ff091) there is no place without a mission; it then falls back to -12.7, 11.0, 3.1 in Leonida. That our saves come as kind 4 is reasoned, not seen.
+  - Now every loaded save becomes kind 2 (3 as before, and 4). If the game keeps no saved place (Jason was the player already, sub_1428822C0), `main` takes where he stands.
+  - Built 20:32, not yet seen.
+- 20:40, seen by the owner: after a death the player comes back in Leonida. **Places to come back to, the way the game has them:**
+  - Data: zone part 0x0D8B3FD0 in `gameshapes` files, a list of spots of 224 bytes (0x6A820979): name, purposes as bits +4, condition +0x10, place +0x30 (ground height), heading +0x40
+    (radians), partner's places +0x60, scene +0x80 (`RSP_STAND`..., in common/data/respawn.meta), camera +0xB0 (place, pitch/roll/yaw, field of view). 197 in Leonida, purposes 2, 3, 8, 13 mostly.
+  - Choice: the respawn manager (`shared` func_6527b8, made by `s151c000` func_2b8d8e) asks a chain of providers for the nearest spot with their purpose. Each has a function (+0x2d0)
+    that names an area; only spots in it count. The first provider asks for purpose 0, which no stock spot has. The others ask for 2.
+  - The manager cuts the searched place to x -12000..3500, y -8000..10400: Leonida. The city lies north of that, so without an area it found Leonida's nearest spot.
+  - Ours: `respawns.zmt` (`build_zones.py`), 7 spots with purpose 0 before the hospitals and police stations; `game/respawn.scr` is only the first provider's area function: in the
+    city it names our zone and gives the uncut place, elsewhere it names a zone without such spots, so that Rockstar's providers go on. Not yet seen in the game.
+- 21:00, seen by the owner: **a loaded save goes on where it was made.** The places to come back to after a death (installed 20:57) are not seen yet.
+- Crash 0x1410DB427 when Load is opened after a manual save in the same pause: PengVIn's, not ours (`pengvin_menu/save_names.rs`, `on_text`: it applies a name to the text node of a row
+  that the game has freed). Close the pause menu in between. Not fixed; waits for the owner's go-ahead.
+- 21:14, seen by the owner: a death still leads to Leonida. The area function sat on the providers of `f_27e8a` (`s151c000` func_2b8d8e), which serve only the first spawn of a session
+  (cause 0x8C56D5FD, `shared` func_233cee). Each death and arrest takes its setup from the first function of the object of `s151c000` func_2b90cc (func_2184eb): five providers, all purpose 2.
+  Now `make_respawn_setup` in `game/respawn.scr` stands there: func_2184eb with func_227f46 for the chain, so ours comes first and Rockstar's five after it. Run offline beside
+  Rockstar's own (`/tmp/opencode/dq/rsrun.py`): the same five, ours before them, for both causes. Not yet seen in the game.
+- 21:25, seen by the owner: **after a death the player comes back in Vice City.** But a loaded save led to Leonida again: the 21:19 build had taken the area function off the providers of
+  `f_27e8a`. They are the ones for loading a save (`s151c000` func_3407fd: the nearest place to the saved position), so the save had worked by them, not by the start position alone.
+  Now both have it: `with_vice_city_respawns` (loading) and `vice_city_respawns` (death, arrest). Run offline: ours is first in all three. Loading in this build not yet seen.
+- 21:3x, seen by the owner: **the first load at the start of the game and a load from the menu both go on in Vice City** (build of 21:26). A death in this build is not reported yet; it worked in the one before.

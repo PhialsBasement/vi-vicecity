@@ -1,0 +1,368 @@
+// The main script of the story: the game starts it where it would start Story000.
+// It starts all that a game needs besides a story: police, shops, phone, saves and so on (game/services.scr, Story000's own, in our source).
+// Then it brings the player into the world and offers one marker after the other, which is all the story there is yet.
+script "vicecity";
+
+import 0x08d17348 as shared;
+import 0x48391b87 as s2049000;
+import 0xe435bf6c as scriptbase;
+import 0x0e8e47d1 as s151c000;
+import 0x17ca1d94 as gamemodes;
+import 0xb6cb0ceb as headerdata;
+import 0xc3607fd5 as s2a7e000;
+
+native void SET_TICK(var delegate) = 0x03ddf310;
+native var[2] PLAYER_PED_ID() = 0x04504480;
+native int GET_PLAYER_INDEX() = 0x04501320;
+native int GET_PLAYER_CHARACTER(int player) = 0x04500a90;
+native var CHANGE_PLAYER_CHARACTER(int character, int a, int b, int c, var awaiter, int tag) = 0x044fce20;
+native var[2] GET_CHARACTER_BY_NAME(int character) = 0x04bd3b00;
+native void SET_CHARACTER_COORDS(var[2] character, var[2] position) = 0x04bdaf40;
+native int DOES_ENTITY_EXIST(var[2] entity) = 0x03c07510;
+native var[2] GET_ENTITY_COORDS(var[2] entity, int alive) = 0x03c09d00;
+native void SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(var[2] entity, var[2] position, float heading, int p3, int p4, float p5) = 0x03c135b0;
+native void FREEZE_ENTITY_POSITION(var[2] entity, int frozen) = 0x03c08a00;
+native int NEW_LOAD_SCENE_START_SPHERE(var[2] position, float radius, int flags) = 0x04460840;
+native void NEW_LOAD_SCENE_STOP() = 0x044608b0;
+native void END_BLACKOUT(int name, int milliseconds, int kind) = 0x03cd6350;      // of the script that began it
+native void SET_CLOCK_TIME(int hour, int minute, int second, int p3) = 0x03cd69a0;
+// Shows and hides a part of the map by its 64-bit name. The parts are in converter/states.tsv; each is hidden until asked for.
+native void REQUEST_IPL(var name) = 0x04469f30;
+native void REMOVE_IPL(var name) = 0x04469d40;
+native void SET_INITIAL_PLAYER_SPAWN_DONE() = 0x04462b80;          // also lifts the engine's own black screen
+native var[2] CREATE_NEW_SCRIPTED_CONVERSATION() = 0x04bf3240;
+native void ADD_PED_FOR_DIALOGUE(var[2] conversation, int slot, var[2] ped) = 0x04bf0ae0;
+native void UI_COMPONENT_ADD(int component, var listener) = 0x044ccf90;      // the game calls the listener with each message
+native void UI_COMPONENT_REMOVE(int component, var listener) = 0x044ce510;
+// The engine starts story mode through a link, and refuses any other link until the script says that it is done with this one.
+native int IS_SCREEN_FADED_OUT() = 0x03cd4910;
+native int IS_START_LINK_BUSY() = 0x03cd3970;
+native void SET_START_LINK_BUSY(int busy) = 0x03cd63f0;
+native int IS_START_LINK_OPEN() = 0x03cd4810;
+native void CLOSE_START_LINK(int done) = 0x03cd5c30;
+native void OPEN_NEW_GAME_LINK() = 0x03cd9150;      // americas://Story000/startContent?MODE=Story000&NEWGAME; restarts nothing by itself
+native void ANNOUNCE_MODE_STARTED() = 0x03c0f620;      // until then the engine says yes to REQUEST_MODE and does nothing
+native void ANNOUNCE_MODE_END() = 0x03c0f5e0;
+native int REQUEST_MODE(int mode, int new_game) = 0x03c0fe80;
+native int IS_MODE_STARTING() = 0x04461d70;
+// The engine reads the latest save at each start, and restarts nothing until the script has taken what it wants of it. We keep nothing there yet.
+native int IS_SAVE_WAITING(var mode, var character) = 0x04461dc0;
+native void CLEAR_SCRIPTED_SCENE_SLOT(var[2] conversation, int slot) = 0x04bf2a40;
+native void PLAY_SCRIPTED_SCENE_SLOT(var[2] conversation, var definition, var text, int slot, int a, int b) = 0x04bf99b0;
+
+include "game/start.scr";
+include "game/respawn.scr";
+
+class Story : object {
+    int stage;
+    int waited;                // frames in this stage
+    var objective_lo;          // the conversation the objectives show on, two slots
+    var objective_hi;
+    var menu_listener;
+    int new_game;              // set when the player picks New Game in the pause menu
+    Services services;
+}
+
+// Stages
+const int JOINING = 1;         // waiting for the character
+const int LOADING = 2;         // the world round the start loads
+const int TO_MARKER = 3;
+const int TO_START = 4;
+const int STARTING_NEW_GAME = 5;
+const int ENDING = 6;
+
+const int STORY_MODE = 0x5b5eeffe;       // joaat story000: the mode's name, whichever script runs it
+const int NEW_GAME = 1;
+const int ASK_AGAIN = 4;                 // REQUEST_MODE's answer while the engine is busy
+
+const int PLAYER_JASON = 0x072b3ff4;
+// The pause menu's messages, as gamemodes func_5a789 reads them: {type, index, item}.
+const int PAUSE_MENU = 0x01c46ad2;
+const int MESSAGE_TYPE = 0;
+const int MESSAGE_ITEM = 8;
+const int ITEM_SELECTED = 0xb841988c;
+const int NEW_GAME_ITEM = 0xfabac191;
+
+const int JOINING_FRAMES = 600;          // then go on with whatever ped the player has
+const int LOADING_FRAMES = 300;
+// make_services begins it for a new game, as Rockstar's; there the first mission ends it.
+const int NEW_GAME_BLACKOUT = 0xa577f7ea;
+const int NEW_GAME_FADE_IN = 500;        // milliseconds, as most of Rockstar's
+const int BLACKOUT_KIND = 21;
+
+// Ocean Drive, and a point 56 m further along it. Vice City stands 15,200 m north of where GTA IV had it, and 0.7 m lower (converter/build_map_pack.py).
+const float CITY_WEST = -1900.0;
+const float CITY_EAST = 1900.0;
+const float CITY_SOUTH = 13200.0;
+const float CITY_NORTH = 17600.0;
+const float START_X = 655.0;
+const float START_Y = 14328.0;
+const float START_Z = 5.17;              // a metre over the ground
+const float MARKER_X = 660.0;
+const float MARKER_Y = 14384.0;
+const float MARKER_Z = 4.17;
+const int START_HOUR = 21;               // to see the street lights
+const float REACHED = 6.0;               // metres
+const float LOADED_RADIUS = 30.0;        // metres
+
+// Two buildings that a mission blows up, each as it was and as it is left: vicecity_map_building_site_whole and so on.
+const var SITE_WHOLE = 0x88dab7160abb3dee;
+const var SITE_RUINED = 0x1c166638f8e51ba3;
+const var FACTORY_WHOLE = 0x0b00823314d39cb9;
+const var FACTORY_RUINED = 0x4107099b43facb9a;
+
+const int GO_TO_LOCATION = 0x734a6b58;   // "Go to the ~o~location~s~", of the block of texts that is always loaded
+const int LINE_ID = 0x67e4d2d0;          // the usual objective line id
+const int TEXT_ID = 0x79301c77;          // the text record's default id
+
+func void enter(Story self, int stage) {
+    self.stage = stage;
+    self.waited = 0;
+}
+
+func void swap_map(var hidden, var shown) {
+    REMOVE_IPL(hidden);
+    REQUEST_IPL(shown);
+}
+
+func void show_buildings_whole() {
+    swap_map(SITE_RUINED, SITE_WHOLE);
+    swap_map(FACTORY_RUINED, FACTORY_WHOLE);
+}
+
+func void show_buildings_ruined() {
+    swap_map(SITE_WHOLE, SITE_RUINED);
+    swap_map(FACTORY_WHOLE, FACTORY_RUINED);
+}
+
+func void close_start_link() {
+    if (IS_START_LINK_BUSY()) {
+        SET_START_LINK_BUSY(0);
+    }
+    if (IS_START_LINK_OPEN()) {
+        CLOSE_START_LINK(1);
+    }
+}
+
+func int on_menu_message(Story self, var message) {
+    if (load32(message, MESSAGE_TYPE) == ITEM_SELECTED && load32(message, MESSAGE_ITEM) == NEW_GAME_ITEM) {
+        self.new_game = 1;
+    }
+    return 1;
+}
+
+// Rockstar's own parts of the map end south of it; the sea round it does not count.
+func bool in_vice_city(var[2] at) {
+    float x = load32(&at, 0);
+    float y = load32(&at, 4);
+    return x > CITY_WEST && x < CITY_EAST && y > CITY_SOUTH && y < CITY_NORTH;
+}
+
+// The game forgets where a save was made as soon as the player becomes Jason, so main asks first.
+// Who was Jason already has been put there by the game itself, which then keeps no place.
+func void keep_saved_position() {
+    var mode[2];
+    var character[2];
+    if (!IS_SAVE_WAITING(&mode, &character)) {
+        return;
+    }
+    var at[2] = native_04461c00();
+    if (!in_vice_city(at)) {
+        at = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
+    }
+    saved_x = load32(&at, 0);
+    saved_y = load32(&at, 4);
+    saved_z = load32(&at, 8);
+}
+
+// Where a save of Vice City was made. A new game, and a save of Rockstar's story, start on Ocean Drive.
+func var[2] start_position() {
+    if (from_save && in_vice_city(position_of(saved_x, saved_y, saved_z))) {
+        return position_of(saved_x, saved_y, saved_z);
+    }
+    return position_of(START_X, START_Y, START_Z);
+}
+
+func var[2] position_of(float x, float y, float z) {
+    var at[2];
+    store64(&at, 0, 0);
+    store64(&at, 8, 0);
+    store32(&at, 0, x);
+    store32(&at, 4, y);
+    store32(&at, 8, z);
+    return at;
+}
+
+func var objective_text(int label) {
+    var lines = box(s2049000[0x63e], 1);
+    var line = aref(lines, 0);
+    s2049000::func_11e2b(line, LINE_ID);
+    store32(line, 0x84, label);
+    var text = new s2049000[0x4b7]();
+    s2049000::func_11e2b(ptradd(text, 8), TEXT_ID);
+    store_ref(text, 0xf8, lines);
+    store32(text, 0x6c, 2);
+    return text;
+}
+
+// A place with a map marker, as 0x2d39000 func_023c3 builds it.
+func var position_target(float x, float y, float z) {
+    var position = new s2049000[0x27]();
+    store32(position, 8, 0);
+    store32(position, 0xa8, x);
+    store32(position, 0xac, y);
+    store32(position, 0xb0, z);
+    var styles = box(s2049000[0xf84], 3);
+    aset(styles, 0, 0x6097d231);
+    aset(styles, 1, 0xda5e1f53);
+    aset(styles, 2, 0xedf7d6cb);
+    position.u8_18 = 1;                              // the marker's look: as WorldEvents func_142a3 fills it
+    position.ref_20 = styles;
+    position.u8_50 = 1;
+    position.u8_53 = 1;
+    var target = new shared[0x4373]();
+    store_ref(target, 0x28, position);
+    var flags = new s2049000[0xc1f]();
+    store32(flags, 8, 0);
+    store32(flags, 0xc, 0);
+    store_ref(target, 0x30, flags);
+    return target;
+}
+
+func void send_to(Story self, float x, float y, float z) {
+    if (self.objective_lo == 0 && self.objective_hi == 0) {
+        var made[2] = CREATE_NEW_SCRIPTED_CONVERSATION();
+        ADD_PED_FOR_DIALOGUE(made, 0, PLAYER_PED_ID());
+        self.objective_lo = load64(&made, 0);
+        self.objective_hi = load64(&made, 8);
+    }
+    var handle[2];
+    store64(&handle, 0, self.objective_lo);
+    store64(&handle, 8, self.objective_hi);
+    CLEAR_SCRIPTED_SCENE_SLOT(handle, 0);
+    var target = position_target(x, y, z);
+    vcall(target, s2049000[0x7ba], 4, handle, 0);
+    PLAY_SCRIPTED_SCENE_SLOT(handle, vcall(target, s2049000[0x7ba], 5), objective_text(GO_TO_LOCATION), 0, -1, 0);
+}
+
+func bool player_at(float x, float y) {
+    var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
+    float dx = load32(&at, 0);
+    float dy = load32(&at, 4);
+    dx = dx - x;
+    dy = dy - y;
+    return dx * dx + dy * dy < REACHED * REACHED;
+}
+
+func void place_player() {
+    SET_CHARACTER_COORDS(GET_CHARACTER_BY_NAME(PLAYER_JASON), start_position());
+    SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), start_position(), 0.0, 0, 1, -1.0);
+}
+
+func void tick_joining(Story self) {
+    if (GET_PLAYER_CHARACTER(GET_PLAYER_INDEX()) != PLAYER_JASON && self.waited < JOINING_FRAMES) {
+        return;
+    }
+    if (!DOES_ENTITY_EXIST(PLAYER_PED_ID())) {
+        return;
+    }
+    place_player();
+    show_buildings_whole();
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);      // until there is ground to stand on
+    NEW_LOAD_SCENE_START_SPHERE(start_position(), LOADED_RADIUS, 0);
+    enter(self, LOADING);
+}
+
+func void tick_loading(Story self) {
+    if (self.waited < LOADING_FRAMES) {
+        return;
+    }
+    NEW_LOAD_SCENE_STOP();
+    place_player();
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
+    if (!from_save) {
+        SET_CLOCK_TIME(START_HOUR, 0, 0, 0);
+    }
+    SET_INITIAL_PLAYER_SPAWN_DONE();
+    ANNOUNCE_MODE_STARTED();
+    close_start_link();
+    END_BLACKOUT(NEW_GAME_BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
+    send_to(self, MARKER_X, MARKER_Y, MARKER_Z);
+    enter(self, TO_MARKER);
+}
+
+// As shared func_25d60e: until the engine takes it. Then it ends this script and starts it anew.
+func void tick_starting_new_game(Story self) {
+    var mode[2];
+    var character[2];
+    if (IS_MODE_STARTING() || IS_SAVE_WAITING(&mode, &character)) {
+        return;
+    }
+    if (REQUEST_MODE(STORY_MODE, NEW_GAME) != ASK_AGAIN) {
+        enter(self, ENDING);
+    }
+}
+
+func void start_new_game(Story self) {
+    self.new_game = 0;
+    UI_COMPONENT_REMOVE(PAUSE_MENU, self.menu_listener);         // it would outlive this script
+    stop_services(self.services);
+    close_start_link();
+    OPEN_NEW_GAME_LINK();
+    ANNOUNCE_MODE_END();
+    enter(self, STARTING_NEW_GAME);
+}
+
+func void tick(Story self) {
+    self.waited = self.waited + 1;
+    tick_services(self.services);
+    if (self.stage == STARTING_NEW_GAME) {
+        tick_starting_new_game(self);
+        return;
+    }
+    if (self.stage == JOINING) {
+        tick_joining(self);
+        return;
+    }
+    if (self.stage == LOADING) {
+        tick_loading(self);
+        return;
+    }
+    if (self.new_game != 0) {                        // picked while the game was starting, it waits until here
+        start_new_game(self);
+        return;
+    }
+    // Until there are missions, the markers try the two states of the buildings.
+    if (self.stage == TO_MARKER && player_at(MARKER_X, MARKER_Y)) {
+        show_buildings_ruined();
+        send_to(self, START_X, START_Y, START_Z);
+        enter(self, TO_START);
+        return;
+    }
+    if (self.stage == TO_START && player_at(START_X, START_Y)) {
+        show_buildings_whole();
+        send_to(self, MARKER_X, MARKER_Y, MARKER_Z);
+        enter(self, TO_MARKER);
+    }
+}
+
+func void main() {
+    keep_saved_position();
+    Story story = new Story();
+    CHANGE_PLAYER_CHARACTER(PLAYER_JASON, 0, 1, 1, 0, class_id(s2049000[0xfa]));
+    enter(story, JOINING);
+    story.services = start_services();
+    story.menu_listener = engine_new(2, 0, story, &on_menu_message);
+    UI_COMPONENT_ADD(PAUSE_MENU, story.menu_listener);
+    SET_TICK(engine_new(2, 0, story, &tick));
+}
+
+include "game/story.scr";
+include "game/services.scr";
+
+static int from_save;                // whether a save was loaded; make_services finds out
+static float saved_x;                // where the loaded save was made; 0 without one
+static float saved_y;
+static float saved_z;
+static init make_statics;            // the engine calls it before main, as Story000's
+entry main;

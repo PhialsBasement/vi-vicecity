@@ -1,0 +1,21 @@
+# From Story000 to our source
+
+`port.py` reads the parts of Rockstar's main script that are not the story (255 functions, 46 classes) and writes them as `game/services.scr`,
+source of our own language that `scrcc` builds. It has been run; change `game/services.scr` by hand from here on, or change `port.py` and run it again.
+
+| File | What it does |
+|---|---|
+| `lift.py` | one function: instructions to statements |
+| `render.py` | statements to text: fewer variables, declarations, classes, natives |
+| `port.py` | which functions, their names, and the four places where Vice City's story takes Rockstar's place (`VICE_CITY`) |
+| `machine.py`, `check.py` | run each original function and ours side by side with the same made-up answers from the rest of the game, and compare all they do |
+| `check_classes.py` | compares our class records with the originals: size, references, interfaces, flags, methods |
+
+```
+scrasm_dis VM.cfg 0x2bdd000.bin story.sasm; export STORY_LISTING=story.sasm
+python3 port.py ../game/services.scr --vice-city
+python3 check.py vicecity.bin vicecity.sasm game/start.scr,game/respawn.scr,vicecity.scr,game/story.scr,game/services.scr
+```
+
+Expected of `check.py` on our script: 4 functions differ. `f_33530` (start place) and `make_services` (starts as Jason, no story) are changed on
+purpose; `f_2bc03` and `f_336cd` read past the end of a list whose length the check makes up. `STEPS=60000 ACTIONS=20000` runs the longest ones to the end.

@@ -1,0 +1,284 @@
+// Turns every model that the city places into one of GTA VI.
+// A door with a hinge is put in place of the leaf of UNPACKED/template/door.zft, whose first part has the bytes in door.size.
+// usage: convert_models UNPACKED CITY.tsv STATES.tsv MATERIALS.dat OUT      writes OUT/models/NAME.zdr, OUT/models.tsv and OUT/textures.tsv
+#include "city_list.h"
+#include "iv_file.h"
+#include "iv_model.h"
+#include "iv_texture.h"
+#include "iv_collision.h"
+#include "materials.h"
+#include "states.h"
+#include "vi_collision.h"
+#include "vi_door.h"
+#include "vi_model.h"
+#include "vi_names.h"
+#include <dirent.h>
+#include <glob.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+
+enum { PATH = 1024, MOST_MESHES = 127 };
+
+typedef struct { char dictionary[IV_WORD], name[IV_WORD]; uint8_t used, is_colour, used_as_glow; } Known;
+typedef struct { Known *items; uint32_t count; } KnownList;
+typedef struct { long made, no_file, unread, refused, borrowed, missing, triangles; } Counts;
+
+static int by_name(const void *a, const void *b) {
+	const Known *p = a, *q = b;
+	int order = strcmp(p->name, q->name);
+	return order ? order : strcmp(p->dictionary, q->dictionary);
+}
+
+static void list_textures(KnownList *known, const char *unpacked) {
+	char path[PATH];
+	snprintf(path, sizeof path, "%s/wtd", unpacked);
+	DIR *folder = opendir(path);
+	for (struct dirent *e; folder && (e = readdir(folder));) {
+		const char *problem;
+		size_t size;
+		IvTextures textures;
+		snprintf(path, sizeof path, "%s/wtd/%s", unpacked, e->d_name);
+		uint8_t *file = e->d_name[0] == '.' ? NULL : iv_file_read(path, &size);
+		int read = file && iv_textures_read(&textures, file, size, &problem);
+		free(file);
+		if (!read) continue;
+		known->items = realloc(known->items, (known->count + textures.count + 1) * sizeof *known->items);
+		for (uint32_t t = 0; t < textures.count; t++) {
+			Known *k = memset(&known->items[known->count++], 0, sizeof *k);
+			for (size_t c = 0; c + 1 < sizeof k->dictionary && e->d_name[c] && e->d_name[c] != '.'; c++) k->dictionary[c] = e->d_name[c] | (e->d_name[c] >= 'A' && e->d_name[c] <= 'Z' ? 0x20 : 0);
+			strcpy(k->name, textures.textures[t].name);
+		}
+		iv_textures_free(&textures);
+	}
+	if (folder) closedir(folder);
+	qsort(known->items, known->count, sizeof *known->items, by_name);
+}
+
+// The key of the texture that a model means: the one in its own dictionary, or else the first of that name.
+typedef enum { AS_DATA, AS_COLOUR, AS_GLOW } Use;
+
+// The name of a texture's other form, with its shape in its brightness.
+static uint64_t glow_key(const Known *texture) {
+	char name[IV_WORD + 8];
+	snprintf(name, sizeof name, "%s+glow", texture->name);
+	return vi_texture_key(texture->dictionary, name);
+}
+
+static uint64_t find_texture(KnownList *known, const char *dictionary, const char *name, Use use, Counts *c) {
+	if (!name[0]) return 0;
+	Known key = {0};
+	strcpy(key.name, name);
+	uint32_t low = 0, high = known->count;
+	while (low < high) {
+		uint32_t middle = (low + high) / 2;
+		if (by_name(&known->items[middle], &key) < 0) low = middle + 1; else high = middle;
+	}
+	Known *found = NULL;
+	for (uint32_t i = low; i < known->count && !strcmp(known->items[i].name, name); i++) {
+		if (!found) found = &known->items[i];
+		if (!strcmp(known->items[i].dictionary, dictionary)) { found = &known->items[i]; break; }
+	}
+	if (!found) { c->missing++; return 0; }
+	c->borrowed += strcmp(found->dictionary, dictionary) != 0;
+	if (use == AS_GLOW) return found->used_as_glow = 1, glow_key(found);
+	found->used = 1, found->is_colour |= use == AS_COLOUR;
+	return vi_texture_key(found->dictionary, found->name);
+}
+
+static int is_window(const IvShader *shader) { return strstr(shader->diffuse, "window") != NULL; }
+
+// GTA VI's strength for a material that gives light in GTA IV. A lit window is dimmer than a sign or a bulb.
+static float glow_of(const IvShader *shader) {
+	static const char *const GLOWING[] = {"gta_emissive", "gta_emissivenight", "gta_glass_emissivenight"};
+	static const float WINDOW = 6, SIGN = 20;
+	for (size_t i = 0; i < sizeof GLOWING / sizeof *GLOWING; i++)
+		if (!strcmp(shader->file, GLOWING[i])) return is_window(shader) ? WINDOW : SIGN;
+	return 0;
+}
+
+// Neon at night is a sheet of light in front of a wall, but for the lit windows.
+static int is_wash(const IvShader *shader, int is_timed) { return is_timed && glow_of(shader) > 0 && !is_window(shader); }
+
+static ViPass pass_of(const IvShader *shader) {
+	static const ViPass BY_BUCKET[6] = {VI_SOLID, VI_SEE_THROUGH, VI_DECAL, VI_CUT_OUT, VI_CUT_OUT, VI_SOLID};    // 4 and 5 are lit signs
+	return shader->bucket < 6 ? BY_BUCKET[shader->bucket] : VI_SOLID;
+}
+
+// The shine is left at the game's plain one: its textures hold other things there than GTA IV's.
+// is_timed: whether it shows at some hours only; donor: for a door, or NULL.
+static const char *convert(ViFile *out, const IvModel *model, const char *name, const char *dictionary, int is_timed, const ViFile *donor, KnownList *known, Counts *c) {
+	// Not a tint: the game mixes its material by these. Red full and the others 0 is one of its two most used values; green is nearly always 0.
+	static const uint8_t PLAIN[4] = {255, 0, 0, 255}, WHITE[4] = {255, 255, 255, 255};
+	static const float WASH = 3;
+	ViMesh meshes[MOST_MESHES];
+	ViMaterial *materials = calloc(model->shader_count + 1, sizeof *materials);
+	uint32_t count = 0;
+	int nearest = IV_DETAIL_LEVELS;
+	for (uint32_t m = 0; m < model->mesh_count; m++)
+		if (model->meshes[m].detail_level < nearest) nearest = model->meshes[m].detail_level;
+	for (uint32_t s = 0; s < model->shader_count; s++) {
+		const IvShader *from = &model->shaders[s];
+		if (is_wash(from, is_timed)) {
+			materials[s] = (ViMaterial){.diffuse = find_texture(known, dictionary, from->diffuse, AS_GLOW, c), .pass = VI_SEE_THROUGH, .glow = WASH};
+			continue;
+		}
+		materials[s] = (ViMaterial){.diffuse = find_texture(known, dictionary, from->diffuse, AS_COLOUR, c), .bump = find_texture(known, dictionary, from->bump, AS_DATA, c), .pass = pass_of(from), .glow = glow_of(from)};
+	}
+	const char *problem = NULL;
+	for (uint32_t m = 0; !problem && m < model->mesh_count; m++) {
+		const IvMesh *from = &model->meshes[m];
+		if (from->detail_level != nearest || !from->index_count) continue;
+		if (count == MOST_MESHES) { problem = "too many meshes"; break; }
+		ViVertex *vertices = calloc(from->vertex_count, sizeof *vertices);
+		uint32_t *indices = malloc(4 * (size_t)from->index_count);
+		for (uint32_t v = 0; v < from->vertex_count; v++) {
+			memcpy(vertices[v].position, from->vertices[v].position, 12), memcpy(vertices[v].normal, from->vertices[v].normal, 12);
+			memcpy(vertices[v].uv, from->vertices[v].uv, 8), memcpy(vertices[v].colour, PLAIN, 4);
+			memcpy(vertices[v].tint, from->has_colours ? from->vertices[v].colour : WHITE, 3), vertices[v].tint[3] = 255;
+		}
+		for (uint32_t i = 0; i < from->index_count; i++) indices[i] = from->indices[i];
+		c->triangles += from->index_count / 3;
+		meshes[count++] = (ViMesh){vertices, indices, from->vertex_count, from->index_count, from->shader, donor ? VI_LEAF_BONE : 0, materials[from->shader].glow > 0};
+	}
+	if (!problem) problem = donor ? vi_door_write(out, donor, meshes, count, materials, model->shader_count) : vi_model_write(out, name, meshes, count, materials, model->shader_count);
+	for (uint32_t m = 0; m < count; m++) free((void *)meshes[m].vertices), free((void *)meshes[m].indices);
+	free(materials);
+	return problem;
+}
+
+// Finds a solid by its name in the collision files, and gives it to the model. Returns how many triangles it has.
+static uint32_t carry_collision(ViFile *out, const char *unpacked, const char *solid_name, const uint32_t materials[MOST_MATERIALS]) {
+	glob_t files = {0};
+	char pattern[PATH];
+	uint32_t written = 0;
+	snprintf(pattern, sizeof pattern, "%s/wbd/*.wbd", unpacked), glob(pattern, 0, NULL, &files);
+	for (size_t i = 0; !written && i < files.gl_pathc; i++) {
+		size_t size;
+		const char *problem;
+		IvCollision collision;
+		uint8_t *file = iv_file_read(files.gl_pathv[i], &size);
+		int read = file && iv_collision_read(&collision, file, size, &problem);
+		free(file);
+		if (!read) continue;
+		for (uint32_t s = 0; !written && s < collision.count; s++) {
+			const IvSolid *solid = &collision.solids[s];
+			if (solid->model != iv_hash(solid_name)) continue;
+			ViTriangle *t = calloc(solid->face_count + 1, sizeof *t);
+			for (uint32_t f = 0; f < solid->face_count; f++) {
+				for (int c = 0; c < 3; c++) memcpy(t[f].corner[c], solid->corners[solid->faces[f].corner[c]], 12);
+				t[f].material = materials[solid->faces[f].material & 0xFF];
+			}
+			written = vi_model_add_collision(out, t, solid->face_count);
+			free(t);
+		}
+		iv_collision_free(&collision);
+	}
+	globfree(&files);
+	return written;
+}
+
+typedef struct { float turn, bottom; } Hinge;        // how a door was turned about its hinge, in radians, and where its lower edge was
+
+// GTA IV hangs a door at 0, 0 of its model, to any side and at any height. Turns the model so that the leaf goes along x, up from z 0.
+static Hinge hang_door(IvModel *model) {
+	float x = 0, y = 0, bottom = model->low[2];
+	for (uint32_t m = 0; m < model->mesh_count; m++)
+		for (uint32_t v = 0; v < model->meshes[m].vertex_count; v++) x += model->meshes[m].vertices[v].position[0], y += model->meshes[m].vertices[v].position[1];
+	float turn = atan2f(y, x), cosine = cosf(turn), sine = sinf(turn);
+	int first = 1;
+	for (uint32_t m = 0; m < model->mesh_count; m++)
+		for (uint32_t v = 0; v < model->meshes[m].vertex_count; v++, first = 0) {
+			float *p = model->meshes[m].vertices[v].position, *n = model->meshes[m].vertices[v].normal, px = p[0], nx = n[0];
+			p[0] = px * cosine + p[1] * sine, p[1] = p[1] * cosine - px * sine, p[2] -= bottom;
+			n[0] = nx * cosine + n[1] * sine, n[1] = n[1] * cosine - nx * sine;
+			for (int a = 0; a < 3; a++) {
+				if (first || p[a] < model->low[a]) model->low[a] = p[a];
+				if (first || p[a] > model->high[a]) model->high[a] = p[a];
+			}
+		}
+	return (Hinge){turn, bottom};
+}
+
+static int read_donor(ViFile *donor, const char *unpacked) {
+	char path[PATH];
+	snprintf(path, sizeof path, "%s/template/door.size", unpacked);
+	FILE *f = fopen(path, "r");
+	int read = f && fscanf(f, "%zu", &donor->system_size) == 1;
+	if (f) fclose(f);
+	snprintf(path, sizeof path, "%s/template/door.zft", unpacked);
+	donor->data = read ? iv_file_read(path, &donor->size) : NULL;
+	return donor->data && donor->system_size < donor->size;
+}
+
+static int by_model(const void *a, const void *b) { return strcmp(((const CityItem *)a)->model, ((const CityItem *)b)->model); }
+
+int main(int argc, char **argv) {
+	if (argc != 6) return fprintf(stderr, "usage: convert_models UNPACKED CITY.tsv STATES.tsv MATERIALS.dat OUT\n"), 2;
+	const char *folder = argv[5];
+	uint32_t materials[MOST_MATERIALS];
+	States states;
+	if (!states_read(&states, argv[3]) || !materials_read(materials, argv[4])) return fprintf(stderr, "cannot read %s or %s\n", argv[3], argv[4]), 1;
+	City city;
+	KnownList known = {0};
+	Counts c = {0};
+	char path[PATH];
+	if (!city_read(&city, argv[2])) return fprintf(stderr, "cannot read %s\n", argv[2]), 1;
+	ViFile donor = {0};
+	if (!read_donor(&donor, argv[1])) return fprintf(stderr, "no door in %s/template\n", argv[1]), 1;
+	list_textures(&known, argv[1]);
+	mkdir(folder, 0777), snprintf(path, sizeof path, "%s/models", folder), mkdir(path, 0777);
+	snprintf(path, sizeof path, "%s/models.tsv", folder);
+	FILE *list = fopen(path, "w");
+	if (!list) return perror(path), 1;
+	qsort(city.items, city.count, sizeof *city.items, by_model);
+	for (uint32_t i = 0; i < city.count; i++) {
+		const CityItem *item = &city.items[i];
+		if (item->kind == 'm' || (i && !strcmp(item->model, item[-1].model))) continue;
+		size_t size;
+		const char *problem = "";
+		snprintf(path, sizeof path, "%s/wdr/%s.wdr", argv[1], item->model);
+		uint8_t *file = iv_file_read(path, &size);
+		if (!file) snprintf(path, sizeof path, "%s/wft/%s.wft", argv[1], item->model), file = iv_file_read(path, &size);
+		if (!file) { c.no_file++; printf("no file for %s\n", item->model); continue; }
+		IvModel *model = iv_model_read(file, size, &problem);
+		free(file);
+		if (!model) { c.unread++; printf("unread %s: %s\n", item->model, problem); continue; }
+		ViFile out;
+		char name[2 * IV_WORD];
+		snprintf(name, sizeof name, VI_PREFIX "%s", item->model);
+		int is_door = item->kind == 'd';
+		Hinge hinge = is_door ? hang_door(model) : (Hinge){0};
+		problem = convert(&out, model, name, item->textures, item->hours != 0, is_door ? &donor : NULL, &known, &c);
+		const StateModel *state = states_find(&states, item->model);
+		if (!problem && state) printf("%s of %s carries %u triangles of collision\n", item->model, state->state, carry_collision(&out, argv[1], state->collision, materials));
+		if (problem) {
+			c.refused++, printf("refused %s: %s\n", item->model, problem);
+		} else {
+			snprintf(path, sizeof path, "%s/models/%s.%s", folder, name, is_door ? "zft" : "zdr");
+			FILE *f = fopen(path, "wb");
+			if (!f || fwrite(out.data, 1, out.size, f) != out.size || fclose(f)) return perror(path), 1;
+			fprintf(list, "%s\t%s\t%zu\t%zu\t%g\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%c\t%.6f\t%.4f\t%u\n", name, item->model, out.size, out.system_size, item->draw_distance, model->low[0], model->low[1], model->low[2], model->high[0], model->high[1], model->high[2],
+				is_door ? 'd' : 'o', hinge.turn, hinge.bottom, item->hours);
+			c.made++;
+			free(out.data);
+		}
+		iv_model_free(model);
+	}
+	fclose(list);
+	snprintf(path, sizeof path, "%s/textures.tsv", folder);
+	list = fopen(path, "w");
+	uint32_t used = 0;
+	for (uint32_t i = 0; list && i < known.count; i++) {
+		const Known *k = &known.items[i];
+		if (k->used) fprintf(list, "%016lx\t%s\t%s\t%c\n", vi_texture_key(k->dictionary, k->name), k->dictionary, k->name, k->is_colour ? 'c' : 'n'), used++;
+		if (k->used_as_glow) fprintf(list, "%016lx\t%s\t%s\tg\n", glow_key(k), k->dictionary, k->name), used++;
+	}
+	if (list) fclose(list);
+	printf("%ld models made, %ld triangles; %ld have no file, %ld unread, %ld refused\n", c.made, c.triangles, c.no_file, c.unread, c.refused);
+	printf("%u textures used; %ld uses from another dictionary, %ld uses of one that is nowhere\n", used, c.borrowed, c.missing);
+	free(city.items), free(known.items);
+	return c.unread || c.refused;
+}

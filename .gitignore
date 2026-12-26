@@ -1,0 +1,5 @@
+__pycache__/
+# other people's projects, each with a history of its own
+research/
+# written by port/port.py from the game's own script: make it from your own copy of the game (port/README.md)
+game/services.scr
