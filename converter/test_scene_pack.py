@@ -1,0 +1,181 @@
+"""Checks the finished pack of scenes by what its archives hold: whatever a scene names has to be there.
+
+usage: test_scene_pack.py PACK SCENES GAME_MODELS MODELS SKELETON.json      MODELS: the original's; PACK: .../pack/vicecity_scenes; SCENES: from export_scenes.py; GAME_MODELS: a list of the
+  64-bit names of the people and vehicles that the game has, one a line. Needs VICERPF and RPF9_EXE.
+"""
+import glob
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+
+import build_map_pack as city
+import build_scene_pack
+import rpf9_anim
+import rpf9_animscene
+import rpf9_sounds
+import scene_holds
+import scene_sounds
+import scene_things
+import vi_actor
+from rpf9_anim_write import MOVER_POSITION
+from rpf9_namehash import name_hash
+from pres_decode import ParsedResource
+from rpf9_rename import joaat
+from test_rpf9_anim_write import Resource
+
+PLACE_ROUNDING = 0.001            # metres
+HOLD_ROUNDING = 0.01              # metres
+TWO_HANDS = {"cs_delcase": 0.04}  # metres: held at both ends, it lies between the hands
+NEAR_A_HAND = 0.6                 # metres
+FULLY = 0.999                     # of a hold: not in the frames in which it begins or ends
+
+
+def extracted(archive, folder):
+    subprocess.run([os.environ["VICERPF"], "extract", "--exe", os.environ["RPF9_EXE"], archive, "-o", folder], check=True, capture_output=True)
+    return {os.path.basename(p): p for p in glob.glob(folder + "/**/*", recursive=True) if os.path.isfile(p)}
+
+
+def stored(name):
+    return name_hash(name)[::-1].hex()
+
+
+def check(title, wrong):
+    print("%s  %s%s" % ("FAIL" if wrong else "PASS", title, ": " + str(wrong[:4]) if wrong else ""))
+    return not wrong
+
+
+class Pack:
+    def __init__(self, root, folder):
+        files = lambda path: extracted(os.path.join(root, path), os.path.join(folder, os.path.basename(path)))
+        prefix = "levels/" + build_scene_pack.PACK
+        read = lambda path: open(path, "rb").read()
+        self.scenes = {name: rpf9_animscene.read(read(path))[None] for name, path in files(prefix + "_scenes.rpf").items()}
+        self.clips = {name: self.clip_names(read(path)) for name, path in files(prefix + "_clips.rpf").items()}
+        self.models = {name.split(".")[0] for name in files(prefix + "_models.rpf")}
+        self.movable = set().union(*(movable_models(read(path)) for name, path in files(prefix + "_metadata.rpf").items() if name.endswith(".ztyp")))
+        self.maps = {name.split(".")[0] for name in files(prefix + "_metadata.rpf") if name.endswith(".zmap")}
+        plain = lambda path: {name.split(".")[0]: file for name, file in files(path).items()}        # the extractor adds an ending
+        self.waves = set(plain("audio/sfx/%s.rpf" % scene_sounds.WAVES))
+        table = plain("audio/vicecity.metadata.rpf")
+        self.sounds = rpf9_sounds.read(read(table[stored("config/%s.dat166.rel" % scene_sounds.TABLE)]))
+        self.has_chunk_list = stored("config/chunklist.txt") in table
+
+    @staticmethod
+    def clip_names(data):
+        resource = Resource(data, len(data))
+        return {joaat(os.path.basename(a.name).removesuffix(".anim")): a for a in rpf9_anim.animations(resource)}
+
+
+def scene_file(pack, name):
+    return pack.scenes[stored("vicecity@" + name) + ".zas"], pack.clips[stored("vicecity@" + name) + ".zcd"]
+
+
+def number(text):
+    return int(str(text), 16) if str(text).startswith("0x") else joaat(text)
+
+
+def played_clips(scene):
+    found = []
+    for event in scene.events():
+        for played in [event, *event.children]:
+            clip = played.data.get("clip")
+            if clip and number(clip["clipName"]):
+                found.append((number(clip["clipDictionaryName"]), number(clip["clipName"])))
+    return found
+
+
+def check_scene(pack, name, description, arrays, game_models, originals, skeleton_file):
+    scene, clips = scene_file(pack, name)
+    title = joaat("vicecity@" + name)
+    played = played_clips(scene)
+    ok = check("%s: all %d clips that it plays are in its file" % (name, len(played)), [c for c in played if c[0] != title or c[1] not in clips])
+    made = {role: entity["modelHash64"] for role, entity in scene.entities.items() if entity.get("createEntity")}
+    known = pack.models | game_models
+    ok &= check("%s: all %d models that it makes exist" % (name, len(made)), [m for m in made.values() if "%016x" % int(m, 16) not in known])
+    objects = {m for role, m in made.items() if scene.entities[role]["_type"] == "fwAnimSceneObjectData"}
+    ok &= check("%s: all %d objects are things that can move" % (name, len(objects)), [m for m in objects if "%016x" % int(m, 16) not in pack.movable])
+    sound = next(number(e["SoundSetName"]) for e in scene.entities.values() if "SoundSetName" in e)
+    ok &= check("%s: its sound is in the table" % name, [] if sound in pack.sounds.index else [hex(sound)])
+    ok &= check("%s: its waves are in the archive" % name, [] if stored(name + ".awc") in pack.waves else [name])
+    lines = [e.data["textLabel"] for e in scene.events() if "textLabel" in e.data]
+    ok &= check("%s: it shows all %d subtitles" % (name, len(lines)), sorted(set(l["id"] for l in description["subtitles"]) ^ set(lines)))
+    length = (description["frames"] - 1) / build_scene_pack.FRAMES_PER_SECOND
+    ok &= check("%s: it lasts %.2f s, as the original" % (name, length), [] if abs(scene.length() - length) < PLACE_ROUNDING else [scene.length()])
+    return ok & check_props(name, clips, description, arrays, originals, skeleton_file)
+
+
+def movable_models(types):
+    """{64-bit names of the models that are things of their own}"""
+    resource = ParsedResource(types, {}, len(types))
+    layout = resource.structs[city.MODEL_TYPE]
+    at, found = {struct.unpack("<IIHHI", m)[0]: struct.unpack("<IIHHI", m)[1] for m in layout["members"]}, set()
+    for block in resource.blocks:
+        if block["type"] != city.MODEL_TYPE:
+            continue
+        for start in range(block["pos"], block["pos"] + block["size"], layout["size"]):
+            if types[start + at[city.CLASS]] == city.THING:
+                found.add("%016x" % struct.unpack_from("<Q", types, start + at[city.MODEL_NAME])[0])
+    return found
+
+
+def places_in(clips, part, origin):
+    animation = clips[joaat(build_scene_pack.part_role(part))]
+    track = next(i for i, t in enumerate(animation.tracks) if t.kind == MOVER_POSITION)
+    return animation.evaluate()[track][:, :3] + origin
+
+
+def check_props(name, clips, description, arrays, originals, skeleton_file):
+    """What a hand holds is as far from the stand-in's palm as the original's was from its own; what nobody holds is where the original's is"""
+    skeleton, origin = vi_actor.read_skeleton(skeleton_file), np.array(description["offset"])
+    by_actor = {actor["name"]: build_scene_pack.fit_person(actor, arrays, skeleton, originals) for actor in description["actors"] if scene_things.is_person(actor)}
+    fittings = list(by_actor.values())
+    wrong, held_frames = [], 0
+    parts = [part for part in scene_things.things(description, arrays) if joaat(build_scene_pack.part_role(part)) in clips]
+    for part in parts:
+        ours, free = places_in(clips, part, origin), np.ones(len(part.places), bool)
+        if part.kind == scene_things.HUNG:                       # a gun, in the right hand all the time
+            fitting = by_actor[part.actor]
+            if np.abs(ours - part.places - fitting.palm_moves("R")).max() > PLACE_ROUNDING:
+                wrong.append((part.name, "is not in the hand"))
+            continue
+        for fitting, side in [(f, s) for f in fittings for s in vi_actor.SIDES]:
+            palm = fitting.original_palm(side)
+            near = np.linalg.norm(part.places - palm, axis=1) < NEAR_A_HAND
+            free &= ~near
+            holds = scene_holds.held_part(scene_holds.steady_in(part.places, palm, fitting.original.turn(side + "_Hand"), scene_holds.REACH)) > FULLY
+            alone = holds & ~np.any([np.linalg.norm(part.places - f.original_palm(s), axis=1) < NEAR_A_HAND for f in fittings for s in vi_actor.SIDES
+                                     if (f, s) != (fitting, side)], axis=0)
+            held_frames += alone.sum()
+            off = np.linalg.norm((ours - palm - fitting.palm_moves(side)) - (part.places - palm), axis=1)
+            if part.model in scene_holds.HELD and alone.any() and np.percentile(off[alone], 95) > TWO_HANDS.get(part.model, HOLD_ROUNDING):
+                wrong.append((part.name, side, float(off[alone].max())))
+        lying = free & (np.linalg.norm(np.diff(part.places, axis=0, append=part.places[-1:]), axis=1) == 0)
+        if part.model not in scene_holds.HELD:
+            lying = np.ones(len(ours), bool)
+        if lying.any() and np.median(np.linalg.norm(ours - part.places, axis=1)[lying]) > PLACE_ROUNDING:
+            wrong.append((part.name, "lies elsewhere"))
+    if not held_frames:
+        wrong.append("nothing is held, so nothing was checked")
+    return check("%s: %d props are in the hands that hold them (%d frames looked at)" % (name, len(parts), held_frames), wrong)
+
+
+def main(root, scenes, game_models, originals, skeleton_file):
+    with open(game_models) as f:
+        known = {line.strip() for line in f}
+    with tempfile.TemporaryDirectory() as folder:
+        pack = Pack(root, folder)
+        ok = check("the list of sound tables is there", [] if pack.has_chunk_list else ["config/chunklist.txt"])
+        for name in scene_things.SCENES:
+            ok &= check_scene(pack, name, *scene_things.read_scene(scenes, name), known, originals, skeleton_file)
+    print("ALL OK" if ok else "NOT OK")
+    return not ok
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 6:
+        raise SystemExit(__doc__)
+    sys.exit(main(*sys.argv[1:]))

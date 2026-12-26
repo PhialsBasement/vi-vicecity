@@ -10,6 +10,8 @@ enum { MODEL_VERSION = 110, FRAGMENT_VERSION = 112, MOST_MODELS = 256, MOST_GEOM
 enum { SHADER_GROUP = 0x08, LOW = 0x20, HIGH = 0x30, MODEL_LISTS = 0x40, DISTANCES = 0x50, DRAWABLE_SIZE = 0x80 };
 // A fragment, a model that comes apart: its drawable has the shaders and the skeleton, and each piece a drawable with a shape.
 enum { F_DRAWABLE = 0xB4, F_PIECES = 0xD4, F_PIECE_COUNT = 0x1F3, FRAGMENT_SIZE = 0x1F4, PIECE_BONE = 0x0E, PIECE_DRAWABLE = 0x90, PIECE_SIZE = 0x98 };
+enum { BONE_LIST = 0x38, BONE_COUNT = 0x3E };        // of a geometry
+enum { BONE = 0x17 };            // of a submodel
 enum { SKELETON = 0x0C, SKELETON_PARENTS = 0x04, SKELETON_MATRICES = 0x10, SKELETON_BONES = 0x14, SKELETON_SIZE = 0x18, MATRIX = 64 };
 // Each parameter's name, as the game hashes it.
 static const uint32_t DIFFUSE = 0x2B5170FD, BUMP = 0x46B7C64F, SPECULAR = 0x608799C6;
@@ -64,6 +66,12 @@ static void read_normal(const uint8_t *at, int type, float out[3]) {
 	for (int axis = 0; axis < 3; axis++) out[axis] = ((int32_t)(packed << (22 - 10 * axis)) >> 22) / 511.0f;
 }
 
+static uint8_t heaviest(const uint8_t *weights, const uint8_t *bones) {
+	int most = 0;
+	for (int i = 1; i < 4; i++) if (weights[i] > weights[most]) most = i;
+	return bones[most];
+}
+
 static int read_vertices(const IvResource *r, const uint8_t *buffer, IvMesh *mesh) {
 	const uint8_t *declaration = iv_at(r, u32(buffer + 0x10), 16);
 	uint32_t stride = u32(buffer + 0x0C);
@@ -93,10 +101,19 @@ static int read_vertices(const IvResource *r, const uint8_t *buffer, IvMesh *mes
 		if (mesh->has_normals) read_normal(from + offset[NORMAL], type[NORMAL], to->normal);
 		if (mesh->has_uvs) memcpy(to->uv, from + offset[UV0], 8);
 		if (mesh->has_colours) memcpy(to->colour, from + offset[COLOUR], 4);
+		if (offset[WEIGHTS] >= 0 && offset[BLEND_INDICES] >= 0) to->bone = heaviest(from + offset[WEIGHTS], from + offset[BLEND_INDICES]);
 		for (int axis = 0; axis < 3; axis++)
 			if (!isfinite(to->position[axis])) return 0;
 	}
 	return 1;
+}
+
+// A mesh with weights numbers its bones by a list of its own.
+static void name_bones(const IvResource *r, uint32_t geometry, IvMesh *mesh) {
+	const uint8_t *g = iv_at(r, geometry, BONE_COUNT + 2);
+	uint32_t count = g ? u16(g + BONE_COUNT) : 0;
+	const uint8_t *list = count ? iv_at(r, u32(g + BONE_LIST), 2 * count) : NULL;
+	for (uint32_t v = 0; list && v < mesh->vertex_count; v++) mesh->vertices[v].bone = mesh->vertices[v].bone < count ? u16(list + 2 * mesh->vertices[v].bone) : 0;
 }
 
 static int read_geometry(const IvResource *r, uint32_t pointer, IvMesh *mesh) {
@@ -108,6 +125,7 @@ static int read_geometry(const IvResource *r, uint32_t pointer, IvMesh *mesh) {
 	if (!mesh->vertex_count || mesh->index_count % 3 || u16(vertices + 4) != mesh->vertex_count) return 0;
 	const uint8_t *data = iv_at(r, u32(indices + 8), 2 * (size_t)mesh->index_count);
 	if (!data || !read_vertices(r, vertices, mesh)) return 0;
+	name_bones(r, pointer, mesh);
 	mesh->indices = malloc(2 * (size_t)mesh->index_count + 1);
 	memcpy(mesh->indices, data, 2 * (size_t)mesh->index_count);
 	for (uint32_t i = 0; i < mesh->index_count; i++)
@@ -126,6 +144,7 @@ static int read_submodel(const IvResource *r, uint32_t pointer, int level, IvMod
 	for (uint32_t i = 0; i < count; i++) {
 		IvMesh *mesh = &model->meshes[model->mesh_count++];
 		mesh->detail_level = level;
+		mesh->bone = m[BONE];
 		mesh->shader = u16(shaders + 2 * i);
 		if (mesh->shader >= model->shader_count || !read_geometry(r, u32(list + 4 * i), mesh)) return 0;
 	}

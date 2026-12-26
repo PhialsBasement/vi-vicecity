@@ -1,9 +1,12 @@
 // Turns every model that the city places into one of GTA VI.
 // A door with a hinge is put in place of the leaf of UNPACKED/template/door.zft, whose first part has the bytes in door.size.
+// A line of CITY.tsv with the kind p is only a part of a model, the one on the bone that its index names; it becomes NAME_BONE. The kinds l, u and h
+// (iv_pieces.h) are only pieces of what is on that bone; they become NAME_BONE and the letter.
 // usage: convert_models UNPACKED CITY.tsv STATES.tsv MATERIALS.dat OUT      writes OUT/models/NAME.zdr, OUT/models.tsv and OUT/textures.tsv
 #include "city_list.h"
 #include "iv_file.h"
 #include "iv_model.h"
+#include "iv_pieces.h"
 #include "iv_texture.h"
 #include "iv_collision.h"
 #include "materials.h"
@@ -12,6 +15,7 @@
 #include "vi_door.h"
 #include "vi_model.h"
 #include "vi_names.h"
+#include "vi_skeleton.h"
 #include <dirent.h>
 #include <glob.h>
 #include <math.h>
@@ -20,9 +24,10 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-enum { PATH = 1024, MOST_MESHES = 127 };
+static const float HOLES = 0.05f;                // a solid material whose texture is see-through in more than this part is cut out: grass, fences
+enum { PATH = 1024, MOST_MESHES = 127, PART = 'p' };
 
-typedef struct { char dictionary[IV_WORD], name[IV_WORD]; uint8_t used, is_colour, used_as_glow; } Known;
+typedef struct { char dictionary[IV_WORD], name[IV_WORD]; uint8_t used, is_colour, used_as_glow, has_holes; } Known;
 typedef struct { Known *items; uint32_t count; } KnownList;
 typedef struct { long made, no_file, unread, refused, borrowed, missing, triangles; } Counts;
 
@@ -50,6 +55,7 @@ static void list_textures(KnownList *known, const char *unpacked) {
 			Known *k = memset(&known->items[known->count++], 0, sizeof *k);
 			for (size_t c = 0; c + 1 < sizeof k->dictionary && e->d_name[c] && e->d_name[c] != '.'; c++) k->dictionary[c] = e->d_name[c] | (e->d_name[c] >= 'A' && e->d_name[c] <= 'Z' ? 0x20 : 0);
 			strcpy(k->name, textures.textures[t].name);
+			k->has_holes = iv_transparent_part(&textures.textures[t]) > HOLES;
 		}
 		iv_textures_free(&textures);
 	}
@@ -67,8 +73,8 @@ static uint64_t glow_key(const Known *texture) {
 	return vi_texture_key(texture->dictionary, name);
 }
 
-static uint64_t find_texture(KnownList *known, const char *dictionary, const char *name, Use use, Counts *c) {
-	if (!name[0]) return 0;
+static Known *find_known(KnownList *known, const char *dictionary, const char *name) {
+	if (!name[0]) return NULL;
 	Known key = {0};
 	strcpy(key.name, name);
 	uint32_t low = 0, high = known->count;
@@ -81,6 +87,12 @@ static uint64_t find_texture(KnownList *known, const char *dictionary, const cha
 		if (!found) found = &known->items[i];
 		if (!strcmp(known->items[i].dictionary, dictionary)) { found = &known->items[i]; break; }
 	}
+	return found;
+}
+
+static uint64_t find_texture(KnownList *known, const char *dictionary, const char *name, Use use, Counts *c) {
+	Known *found = find_known(known, dictionary, name);
+	if (!name[0]) return 0;
 	if (!found) { c->missing++; return 0; }
 	c->borrowed += strcmp(found->dictionary, dictionary) != 0;
 	if (use == AS_GLOW) return found->used_as_glow = 1, glow_key(found);
@@ -102,9 +114,11 @@ static float glow_of(const IvShader *shader) {
 // Neon at night is a sheet of light in front of a wall, but for the lit windows.
 static int is_wash(const IvShader *shader, int is_timed) { return is_timed && glow_of(shader) > 0 && !is_window(shader); }
 
-static ViPass pass_of(const IvShader *shader) {
+// GTA IV drops the see-through texels of solid materials too.
+static ViPass pass_of(const IvShader *shader, const Known *diffuse) {
 	static const ViPass BY_BUCKET[6] = {VI_SOLID, VI_SEE_THROUGH, VI_DECAL, VI_CUT_OUT, VI_CUT_OUT, VI_SOLID};    // 4 and 5 are lit signs
-	return shader->bucket < 6 ? BY_BUCKET[shader->bucket] : VI_SOLID;
+	ViPass pass = shader->bucket < 6 ? BY_BUCKET[shader->bucket] : VI_SOLID;
+	return pass == VI_SOLID && shader->bucket == 0 && diffuse && diffuse->has_holes ? VI_CUT_OUT : pass;
 }
 
 // The shine is left at the game's plain one: its textures hold other things there than GTA IV's.
@@ -125,7 +139,7 @@ static const char *convert(ViFile *out, const IvModel *model, const char *name, 
 			materials[s] = (ViMaterial){.diffuse = find_texture(known, dictionary, from->diffuse, AS_GLOW, c), .pass = VI_SEE_THROUGH, .glow = WASH};
 			continue;
 		}
-		materials[s] = (ViMaterial){.diffuse = find_texture(known, dictionary, from->diffuse, AS_COLOUR, c), .bump = find_texture(known, dictionary, from->bump, AS_DATA, c), .pass = pass_of(from), .glow = glow_of(from)};
+		materials[s] = (ViMaterial){.diffuse = find_texture(known, dictionary, from->diffuse, AS_COLOUR, c), .bump = find_texture(known, dictionary, from->bump, AS_DATA, c), .pass = pass_of(from, find_known(known, dictionary, from->diffuse)), .glow = glow_of(from)};
 	}
 	const char *problem = NULL;
 	for (uint32_t m = 0; !problem && m < model->mesh_count; m++) {
@@ -213,7 +227,36 @@ static int read_donor(ViFile *donor, const char *unpacked) {
 	return donor->data && donor->system_size < donor->size;
 }
 
-static int by_model(const void *a, const void *b) { return strcmp(((const CityItem *)a)->model, ((const CityItem *)b)->model); }
+static int is_part(const CityItem *item) { return item->kind == PART || item->kind == IV_LOWER || item->kind == IV_UPPER || item->kind == IV_HUNG; }
+
+static int by_model(const void *a, const void *b) {
+	const CityItem *p = a, *q = b;
+	int order = strcmp(p->model, q->model);
+	if (order || !is_part(p) || !is_part(q)) return order;
+	return p->index != q->index ? (int)p->index - (int)q->index : p->kind - q->kind;
+}
+
+// Leaves only what is on one bone, and gives the model the box of that. Returns 0 when nothing is.
+static int keep_bone(IvModel *model, uint32_t bone) {
+	int kept = 0;
+	for (uint32_t m = 0; m < model->mesh_count; m++) {
+		IvMesh *mesh = &model->meshes[m];
+		if (mesh->bone != bone) { mesh->index_count = 0; continue; }
+		for (uint32_t v = 0; v < mesh->vertex_count; v++, kept = 1)
+			for (int a = 0; a < 3; a++) {
+				float p = mesh->vertices[v].position[a];
+				if (!kept || p < model->low[a]) model->low[a] = p;
+				if (!kept || p > model->high[a]) model->high[a] = p;
+			}
+	}
+	return kept;
+}
+
+static void name_part(char *out, size_t size, const CityItem *item) {
+	if (!is_part(item)) snprintf(out, size, "%s", item->model);
+	else if (item->kind == PART) snprintf(out, size, "%s_%u", item->model, item->index);
+	else snprintf(out, size, "%s_%u%c", item->model, item->index, item->kind);
+}
 
 int main(int argc, char **argv) {
 	if (argc != 6) return fprintf(stderr, "usage: convert_models UNPACKED CITY.tsv STATES.tsv MATERIALS.dat OUT\n"), 2;
@@ -236,7 +279,7 @@ int main(int argc, char **argv) {
 	qsort(city.items, city.count, sizeof *city.items, by_model);
 	for (uint32_t i = 0; i < city.count; i++) {
 		const CityItem *item = &city.items[i];
-		if (item->kind == 'm' || (i && !strcmp(item->model, item[-1].model))) continue;
+		if (item->kind == 'm' || (i && !by_model(item, item - 1))) continue;
 		size_t size;
 		const char *problem = "";
 		snprintf(path, sizeof path, "%s/wdr/%s.wdr", argv[1], item->model);
@@ -247,11 +290,13 @@ int main(int argc, char **argv) {
 		free(file);
 		if (!model) { c.unread++; printf("unread %s: %s\n", item->model, problem); continue; }
 		ViFile out;
-		char name[2 * IV_WORD];
-		snprintf(name, sizeof name, VI_PREFIX "%s", item->model);
+		char name[3 * IV_WORD], source[2 * IV_WORD];
+		name_part(source, sizeof source, item), snprintf(name, sizeof name, VI_PREFIX "%s", source);
+		if (is_part(item) && !(item->kind == PART ? keep_bone(model, item->index) : iv_keep_pieces(model, item->kind, item->index))) { printf("nothing on bone %u of %s\n", item->index, item->model), iv_model_free(model); continue; }
 		int is_door = item->kind == 'd';
 		Hinge hinge = is_door ? hang_door(model) : (Hinge){0};
 		problem = convert(&out, model, name, item->textures, item->hours != 0, is_door ? &donor : NULL, &known, &c);
+		if (!problem && is_part(item)) vi_model_add_skeleton(&out, name);
 		const StateModel *state = states_find(&states, item->model);
 		if (!problem && state) printf("%s of %s carries %u triangles of collision\n", item->model, state->state, carry_collision(&out, argv[1], state->collision, materials));
 		if (problem) {
@@ -260,7 +305,7 @@ int main(int argc, char **argv) {
 			snprintf(path, sizeof path, "%s/models/%s.%s", folder, name, is_door ? "zft" : "zdr");
 			FILE *f = fopen(path, "wb");
 			if (!f || fwrite(out.data, 1, out.size, f) != out.size || fclose(f)) return perror(path), 1;
-			fprintf(list, "%s\t%s\t%zu\t%zu\t%g\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%c\t%.6f\t%.4f\t%u\n", name, item->model, out.size, out.system_size, item->draw_distance, model->low[0], model->low[1], model->low[2], model->high[0], model->high[1], model->high[2],
+			fprintf(list, "%s\t%s\t%zu\t%zu\t%g\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%c\t%.6f\t%.4f\t%u\n", name, source, out.size, out.system_size, item->draw_distance, model->low[0], model->low[1], model->low[2], model->high[0], model->high[1], model->high[2],
 				is_door ? 'd' : 'o', hinge.turn, hinge.bottom, item->hours);
 			c.made++;
 			free(out.data);

@@ -2,6 +2,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "vi_block.h"
 
 typedef struct { float position[3], normal[3], uv[2]; uint8_t colour[4]; 	uint8_t tint[4];                     // red, green, blue, 255: of the light that it gives
 } ViVertex;
@@ -26,5 +27,8 @@ typedef struct {
 
 typedef struct { uint8_t *data; size_t size, system_size; } ViFile;
 
+// The system part of a finished model, to add to; vi_model_close puts it back.
+ViBlock vi_model_open(const ViFile *model);
+void vi_model_close(ViFile *model, ViBlock *system);
 // Returns NULL, or what is wrong with the meshes. The file is to be freed.
 const char *vi_model_write(ViFile *out, const char *name, const ViMesh *meshes, uint32_t mesh_count, const ViMaterial *materials, uint32_t material_count);

@@ -20,5 +20,7 @@ void vi_put16(ViBlock *block, size_t at, uint16_t value);
 void vi_put32(ViBlock *block, size_t at, uint32_t value);
 void vi_put64(ViBlock *block, size_t at, uint64_t value);
 void vi_put_float(ViBlock *block, size_t at, float value);
+// The number of pieces that the game loads a finished block in; none may lie across the last page's start.
+uint8_t vi_block_close(ViBlock *block);
 // A pointer to an offset of the system part.
 void vi_point(ViBlock *block, size_t at, size_t to);

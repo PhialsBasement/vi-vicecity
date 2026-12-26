@@ -21,6 +21,8 @@ typedef struct {
 
 // Bytes in one level of a texture.
 size_t iv_level_size(IvFormat format, uint32_t width, uint32_t height);
-// Reads a whole .wtd file. Returns 0 and sets *problem when it is not one that this can read.
+// The part of a texture's largest level that is more see-through than not, from 0 to 1.
+float iv_transparent_part(const IvTexture *texture);
+// Reads a whole .wtd file, or the textures inside a .wdr file. Returns 0 and sets *problem when it is not one that this can read.
 int iv_textures_read(IvTextures *out, const uint8_t *file, size_t size, const char **problem);
 void iv_textures_free(IvTextures *textures);

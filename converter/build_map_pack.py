@@ -428,13 +428,14 @@ def write_archive(template, files, path):
     subprocess.run([os.environ['VICERPF'], 'verify', '--deep', '--exe', exe, path], check=True)
 
 
-def write_pack(name, folder, out, archives):
+def write_pack(name, folder, out, archives, more_items=''):
+    """more_items: of the change set, for files that are there already"""
     root = os.path.join(folder, 'pack', name)
     os.makedirs(os.path.join(root, 'levels'), exist_ok=True), os.makedirs(os.path.join(root, 'ttdb'), exist_ok=True)
     for file, (template, files) in archives.items():
         write_archive(template, files, os.path.join(root, 'levels', file))
     shutil.copyfile(os.path.join(out, 'vcne.ttpf'), os.path.join(root, 'ttdb', name + '.ttpf'))
-    items = STORE_ITEM.format(name=name) + ''.join(pack.CHANGESET_ITEM.format(name=file, kind='') for file in archives) + ZONES_ITEM.format(name=name)
+    items = STORE_ITEM.format(name=name) + ''.join(pack.CHANGESET_ITEM.format(name=file, kind='') for file in archives) + (ZONES_ITEM.format(name=name) if name + '_zones.rpf' in archives else '') + more_items
     pack.write(os.path.join(root, 'setup2.xml'), pack.SETUP2.replace(pack.EARLY_GROUP, pack.GROUP).format(new=name))
     pack.write(os.path.join(root, 'content.xml'), pack.CONTENT.format(new=name))
     pack.write(os.path.join(root, 'changesets', 'ccs_%s_vehicle.meta' % name), pack.CHANGESET.format(new=name, items=items))

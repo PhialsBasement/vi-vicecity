@@ -329,12 +329,6 @@ static uint32_t add_shape(ViBlock *block, ViTriangle *t, uint32_t count, size_t 
 }
 
 // Fills the last page up if something lies across its start. Returns in how many pieces the game loads the block.
-static uint8_t close_block(ViBlock *block) {
-	size_t rest = block->size % VI_PAGE;
-	if (rest && block->across == block->size - rest) vi_block_add(block, VI_PAGE - rest), rest = 0;
-	return rest && block->size > VI_PAGE ? 2 : 1;
-}
-
 uint32_t vi_collision_write(ViFile *out, ViTriangle *t, uint32_t count) {
 	memset(out, 0, sizeof *out);
 	if (!count || count > VI_MOST_TRIANGLES) return 0;
@@ -343,28 +337,20 @@ uint32_t vi_collision_write(ViFile *out, ViTriangle *t, uint32_t count) {
 	uint32_t written = add_shape(&block, t, count, &root);
 	size_t page_map = vi_block_add(&block, PAGE_MAP);
 	vi_point(&block, root + 8, page_map);
-	uint8_t pieces = close_block(&block);
+	uint8_t pieces = vi_block_close(&block);
 	block.data[page_map + 8] = pieces;
 	if (written) *out = (ViFile){block.data, block.size, block.size}; else free(block.data);
 	return written;
 }
 
 uint32_t vi_model_add_collision(ViFile *model, ViTriangle *t, uint32_t count) {
-	enum { MODEL_PAGE_MAP = 0x08, MODEL_COLLISION = 0xC8 };
+	enum { MODEL_COLLISION = 0xC8 };
 	if (!count || count > VI_MOST_TRIANGLES) return 0;
-	size_t graphics = model->size - model->system_size, root;
-	ViBlock system = {malloc(model->system_size), model->system_size, model->system_size, 0};
-	memcpy(system.data, model->data, model->system_size);
+	size_t root;
+	ViBlock system = vi_model_open(model);
 	uint32_t written = add_shape(&system, t, count, &root);
 	if (!written) return free(system.data), 0;
 	vi_point(&system, MODEL_COLLISION, root);
-	uint64_t page_map;
-	uint8_t pieces = close_block(&system);
-	memcpy(&page_map, system.data + MODEL_PAGE_MAP, 8);
-	system.data[page_map - VI_SYSTEM + 8] = pieces;
-	uint8_t *data = malloc(system.size + graphics);
-	memcpy(data, system.data, system.size), memcpy(data + system.size, model->data + model->system_size, graphics);
-	free(system.data), free(model->data);
-	*model = (ViFile){data, system.size + graphics, system.size};
+	vi_model_close(model, &system);
 	return written;
 }

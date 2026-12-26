@@ -24,3 +24,9 @@ void vi_put32(ViBlock *block, size_t at, uint32_t value) { vi_put(block, at, &va
 void vi_put64(ViBlock *block, size_t at, uint64_t value) { vi_put(block, at, &value, 8); }
 void vi_put_float(ViBlock *block, size_t at, float value) { vi_put(block, at, &value, 4); }
 void vi_point(ViBlock *block, size_t at, size_t to) { vi_put64(block, at, VI_SYSTEM + to); }
+
+uint8_t vi_block_close(ViBlock *block) {
+	size_t rest = block->size % VI_PAGE;
+	if (rest && block->across == block->size - rest) vi_block_add(block, VI_PAGE - rest), rest = 0;
+	return rest && block->size > VI_PAGE ? 2 : 1;
+}

@@ -8,6 +8,7 @@ enum { IV_DETAIL_LEVELS = 4 };
 typedef struct {
 	float position[3], normal[3], uv[2];
 	uint8_t colour[4];
+	uint8_t bone;                    // that moves it most, in a model with weights
 } IvVertex;
 
 typedef struct {
@@ -16,6 +17,7 @@ typedef struct {
 	uint32_t vertex_count, index_count;
 	uint16_t shader;                 // into IvModel.shaders
 	uint8_t detail_level;            // 0 is the nearest
+	uint8_t bone;                    // that a .wdr's mesh moves with: its vertices are relative to it
 	uint8_t has_normals, has_uvs, has_colours;
 } IvMesh;
 
