@@ -76,7 +76,8 @@ def make_scene(name, description, arrays, skeleton, models, movers, originals, t
     length = (description["frames"] - 1) / FRAMES_PER_SECOND
     scene = SceneWriter(template)
     scene.set_origin(tuple(origin + city.SEA_SPOT))
-    clips = camera_clips(arrays, origin)
+    has_camera = "camera/position" in arrays
+    clips = camera_clips(arrays, origin) if has_camera else []
     people = [actor for actor in description["actors"] if scene_things.is_person(actor)]
     fittings = [fit_person(actor, arrays, skeleton, originals) for actor in people]
     for actor, fitting in zip(people, fittings):
@@ -89,16 +90,17 @@ def make_scene(name, description, arrays, skeleton, models, movers, originals, t
         scene.add_actor(part_role(part), title, length, model=models[part.name].name, kind="object")
     for vehicle in scene_vehicles.in_scene(description, arrays):
         clips.append(actor_clip(role_of(vehicle.actor), vehicle.bones, {}, vehicle.places - origin, vehicle.turns, FRAMES_PER_SECOND))
-        scene.add_actor(role_of(vehicle.actor), title, length, model=vehicle.model, kind="vehicle", preset=vehicle.preset)
+        scene.add_actor(role_of(vehicle.actor), title, min(vehicle.drives_for or length, length), model=vehicle.model, is_made=vehicle.is_made, kind="vehicle",
+                        preset=vehicle.preset if vehicle.is_made else None)
         if vehicle.engine_runs:
             scene.add_running_engine(role_of(vehicle.actor), 0.0, length)
     for line in description["subtitles"]:
         start = line["start_ms"] / MILLISECONDS
         scene.add_subtitle(start, min(start + line["length_ms"] / MILLISECONDS, length), TEXT_TABLE.upper(), line["id"], "")
     scene.add_sound(scene_sounds.sound_name(name), 0.0, length)
-    for i, (start, end) in enumerate(shots(arrays["camera/first_of_shot"])):
+    for i, (start, end) in enumerate(shots(arrays["camera/first_of_shot"]) if has_camera else []):
         scene.add_shot("shot_%d" % i, title, start / FRAMES_PER_SECOND, end / FRAMES_PER_SECOND)
-    return clip_dictionary(title, clips), scene.finish(length)
+    return clip_dictionary(title, clips) if clips else None, scene.finish(length)
 
 
 def standing(parts, models, movers):
@@ -167,9 +169,11 @@ def main(scenes, things, originals, templates, out):
     for name in scene_things.SCENES:
         description, arrays = scene_things.read_scene(scenes, name)
         title, lengths[name] = "vicecity@" + name, description["duration_ms"]
-        clips[title + ".zcd"], scene_files[title + ".zas"] = make_scene(name, description, arrays, skeleton, models, movers, originals, template)
+        made, scene_files[title + ".zas"] = make_scene(name, description, arrays, skeleton, models, movers, originals, template)
+        if made:
+            clips[title + ".zcd"] = made
         sets[name] = standing(scene_things.things(description, arrays), models, movers)
-        print("%s: %d kB of clips, %d kB of scene, %d things stand in it" % (name, len(clips[title + ".zcd"]) >> 10, len(scene_files[title + ".zas"]) >> 10, len(sets[name])))
+        print("%s: %d kB of clips, %d kB of scene, %d things stand in it" % (name, len(made or b"") >> 10, len(scene_files[title + ".zas"]) >> 10, len(sets[name])))
     lights = map_lights.read_lights([(os.path.join(things, "lights.tsv"), False)])
     stock = os.path.join(things, "template")
     more_items = add_sound_and_text(templates, os.path.join(out, "pack", PACK), {name: int(length) for name, length in lengths.items()})

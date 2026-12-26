@@ -20,6 +20,7 @@ import rpf9_sounds
 import scene_holds
 import scene_sounds
 import scene_things
+import scene_vehicles
 import vi_actor
 from rpf9_anim_write import MOVER_POSITION
 from rpf9_namehash import name_hash
@@ -29,6 +30,7 @@ from test_rpf9_anim_write import Resource
 
 PLACE_ROUNDING = 0.001            # metres
 HOLD_ROUNDING = 0.01              # metres
+DRIVE_ROUNDING = 0.05             # metres: the way turns with the car, so its lower origin leans with it
 TWO_HANDS = {"cs_delcase": 0.04}  # metres: held at both ends, it lies between the hands
 NEAR_A_HAND = 0.6                 # metres
 FULLY = 0.999                     # of a hold: not in the frames in which it begins or ends
@@ -71,8 +73,8 @@ class Pack:
         return {joaat(os.path.basename(a.name).removesuffix(".anim")): a for a in rpf9_anim.animations(resource)}
 
 
-def scene_file(pack, name):
-    return pack.scenes[stored("vicecity@" + name) + ".zas"], pack.clips[stored("vicecity@" + name) + ".zcd"]
+def scene_file(pack, name, has_clips=True):
+    return pack.scenes[stored("vicecity@" + name) + ".zas"], pack.clips[stored("vicecity@" + name) + ".zcd"] if has_clips else {}
 
 
 def number(text):
@@ -100,8 +102,26 @@ def check_helicopters(name, scene, clips, description):
     return check("%s: the game turns the rotors of its %d helicopters" % (name, len(helicopters)), wrong)
 
 
+def check_drive(name, scene, clips, description, arrays):
+    """Ken's car goes the recorded way, 0.12 m lower as it is another model, and stands long before he gets out"""
+    car = build_scene_pack.role_of(description["actors"][0]["name"])
+    lower = np.array(scene_vehicles.STAND_INS["admiral"].origin)
+    recorded = arrays[description["actors"][0]["name"] + "/positions"][:, 0] + lower
+    animation = clips[joaat(car)]
+    ours = animation.evaluate()[next(i for i, t in enumerate(animation.tracks) if t.kind == MOVER_POSITION)][:, :3] + np.array(description["offset"])
+    off = np.linalg.norm(ours - recorded, axis=1).max()
+    ok = check("%s: Ken's car goes the recorded way, %.1f m, at most %.3f m off" % (name, np.linalg.norm(np.diff(ours, axis=0), axis=1).sum(), off), [off] if off > DRIVE_ROUNDING else [])
+    stands_from = int(scene_vehicles.STAND_INS["admiral"].drives_for * build_scene_pack.FRAMES_PER_SECOND)
+    moved = np.ptp(ours[stands_from:], axis=0).max()
+    ok &= check("%s: it stands when the game gets it back" % name, [moved] if moved > PLACE_ROUNDING * 10 else [])
+    role = next(e for r, e in scene.entities.items() if number(r) == joaat(car))
+    wanted = (0, struct.unpack("<Q", name_hash(scene_vehicles.STAND_INS["admiral"].model))[0])
+    found = (role["createEntity"], int(role["modelHash64"], 16))
+    return ok & check("%s: the script brings the car, and the scene names its model" % name, [] if found == wanted else [found])
+
+
 def check_scene(pack, name, description, arrays, game_models, originals, skeleton_file):
-    scene, clips = scene_file(pack, name)
+    scene, clips = scene_file(pack, name, bool(description["actors"]))
     title = joaat("vicecity@" + name)
     played = played_clips(scene)
     ok = check("%s: all %d clips that it plays are in its file" % (name, len(played)), [c for c in played if c[0] != title or c[1] not in clips])
@@ -118,6 +138,10 @@ def check_scene(pack, name, description, arrays, game_models, originals, skeleto
     length = (description["frames"] - 1) / build_scene_pack.FRAMES_PER_SECOND
     ok &= check("%s: it lasts %.2f s, as the original" % (name, length), [] if abs(scene.length() - length) < PLACE_ROUNDING else [scene.length()])
     ok &= check_helicopters(name, scene, clips, description)
+    if name == "int_r":
+        ok &= check_drive(name, scene, clips, description, arrays)
+    if not any(scene_things.is_person(actor) for actor in description["actors"]):
+        return ok
     return ok & check_props(name, clips, description, arrays, originals, skeleton_file)
 
 

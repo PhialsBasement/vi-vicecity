@@ -17,11 +17,11 @@ import numpy as np
 
 import iv_skeleton
 
-SCENES = ("int_a", "int_m", "int_d", "int_b")
+SCENES = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l")       # the last two from scene_arrival.py
 FEWEST_PERSON_BONES = 24
 STILL = 0.002                          # metres, and as much of a quaternion: what a thing may move and count as standing
 SHOWN_FROM = 300                       # metres
-STOCK_VEHICLES = ("cs_merced", "cs_chop")      # GTA VI's own in place of these (scene_vehicles.py); the plane stays the original
+STOCK_VEHICLES = ("cs_merced", "cs_chop", "admiral")      # GTA VI's own in place of these (scene_vehicles.py); the plane stays the original
 LIT = ("cs_mbtbemp",)                 # a light belongs to a model: Sonny's table, which the scene's one light hangs over
 CHAIR, CHAIR_BASE, CHAIR_SEAT = "cs_schair", 1, 2        # its bones
 WHOLE, LOWER, UPPER, HUNG = "p", "l", "u", "h"           # kinds of parts

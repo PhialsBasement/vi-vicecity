@@ -19,11 +19,14 @@ class StandIn:
     bones: dict                    # {the original's: the stand-in's}
     engine_runs: bool              # turns a helicopter's rotors: the game takes them from no clip
     preset: int                    # its paint and parts: one that Rockstar's own scenes give this model; what the name is, is not known
+    is_made: bool = True           # by the scene; else the script puts a car of its own into the role
+    drives_for: float = None       # seconds, after which the game has the car back; None for all of the scene
 
 
 STAND_INS = {
     "cs_merced": StandIn("schafter3", (0.0, 1.796, 0.234), DOORS_AND_WHEELS, False, 0xCD4BD5B8),       # the front and rear doors' hinges lie around the original's
-    "cs_chop": StandIn("maverick", (0.0, 0.606, -1.095), {}, True, 0x780CCCC7)}                   # the main rotor is where the original's is
+    "cs_chop": StandIn("maverick", (0.0, 0.606, -1.095), {}, True, 0x780CCCC7),                   # the main rotor is where the original's is
+    "admiral": StandIn("schafter3", (0.0, 0.0, -0.12), DOORS_AND_WHEELS, False, 0, False, 4.5)}      # its origin is 0.69 m over the road, the stand-in's 0.57
 
 
 @dataclass
@@ -35,6 +38,8 @@ class Vehicle:
     bones: dict
     engine_runs: bool
     preset: int
+    is_made: bool
+    drives_for: float
 
 
 def in_scene(description, arrays):
@@ -45,7 +50,7 @@ def in_scene(description, arrays):
         stand_in, names = STAND_INS[actor["model"]], [bone["name"] for bone in actor["bones"]]
         body = scene_things.parts_of(actor, arrays)[0]
         own = arrays[actor["name"] + "/rotations"].astype(float)
-        bones = {theirs: scene_things.one_way_round(own[:, names.index(ours)]) for ours, theirs in stand_in.bones.items()}
+        bones = {theirs: scene_things.one_way_round(own[:, names.index(ours)]) for ours, theirs in stand_in.bones.items() if ours in names}
         places = body.places + rotate(body.turns, np.array([stand_in.origin]))
-        found.append(Vehicle(actor["name"], stand_in.model, places, body.turns, bones, stand_in.engine_runs, stand_in.preset))
+        found.append(Vehicle(actor["name"], stand_in.model, places, body.turns, bones, stand_in.engine_runs, stand_in.preset, stand_in.is_made, stand_in.drives_for))
     return found
