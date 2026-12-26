@@ -368,7 +368,7 @@ In `research/`, each at the commit in `research/SOURCES.md`. Read them; do not r
     game's South Beach (0x6DE3B1FA, set 0xE659E371), over the whole city. Zone 0x28DCCB9C is bigger, but its set 0x8E15D302 has no walkers.
   - **Save**: the game gives the saved place (0x04461C00) only until the player becomes Jason (sub_1457D65D0 applies and deletes it). `main` did that first, so the place was
     always 0, and the start fell back to Ocean Drive. `main` now asks first (`keep_saved_position`).
-  - Not yet seen in the game.
+  - Confirmed in the game, with the locks.
 - 20:28, seen by the owner: **people walk on the pavements**; a loaded save still goes to the mainland, after the flyover.
   - The start object (Class_38, `gamemodes` func_1f079c) puts the player down last, when the flyover ends, so after our `place_player`. For start kind 4 (resume at a mission's
     checkpoint, `gamemodes` func_1ff091) there is no place without a mission; it then falls back to -12.7, 11.0, 3.1 in Leonida. That our saves come as kind 4 is reasoned, not seen.
@@ -381,14 +381,14 @@ In `research/`, each at the commit in `research/SOURCES.md`. Read them; do not r
     that names an area; only spots in it count. The first provider asks for purpose 0, which no stock spot has. The others ask for 2.
   - The manager cuts the searched place to x -12000..3500, y -8000..10400: Leonida. The city lies north of that, so without an area it found Leonida's nearest spot.
   - Ours: `respawns.zmt` (`build_zones.py`), 7 spots with purpose 0 before the hospitals and police stations; `game/respawn.scr` is only the first provider's area function: in the
-    city it names our zone and gives the uncut place, elsewhere it names a zone without such spots, so that Rockstar's providers go on. Not yet seen in the game.
+    city it names our zone and gives the uncut place, elsewhere it names a zone without such spots, so that Rockstar's providers go on. Confirmed in the game, with the locks.
 - 21:00, seen by the owner: **a loaded save goes on where it was made.** The places to come back to after a death (installed 20:57) are not seen yet.
 - Crash 0x1410DB427 when Load is opened after a manual save in the same pause: PengVIn's, not ours (`pengvin_menu/save_names.rs`, `on_text`: it applies a name to the text node of a row
   that the game has freed). Close the pause menu in between. Not fixed; waits for the owner's go-ahead.
 - 21:14, seen by the owner: a death still leads to Leonida. The area function sat on the providers of `f_27e8a` (`s151c000` func_2b8d8e), which serve only the first spawn of a session
   (cause 0x8C56D5FD, `shared` func_233cee). Each death and arrest takes its setup from the first function of the object of `s151c000` func_2b90cc (func_2184eb): five providers, all purpose 2.
   Now `make_respawn_setup` in `game/respawn.scr` stands there: func_2184eb with func_227f46 for the chain, so ours comes first and Rockstar's five after it. Run offline beside
-  Rockstar's own (`/tmp/opencode/dq/rsrun.py`): the same five, ours before them, for both causes. Not yet seen in the game.
+  Rockstar's own (`/tmp/opencode/dq/rsrun.py`): the same five, ours before them, for both causes. Confirmed in the game, with the locks.
 - 21:25, seen by the owner: **after a death the player comes back in Vice City.** But a loaded save led to Leonida again: the 21:19 build had taken the area function off the providers of
   `f_27e8a`. They are the ones for loading a save (`s151c000` func_3407fd: the nearest place to the saved position), so the save had worked by them, not by the start position alone.
   Now both have it: `with_vice_city_respawns` (loading) and `vice_city_respawns` (death, arrest). Run offline: ours is first in all three. Loading in this build not yet seen.
@@ -542,3 +542,15 @@ GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); o
   away (0x142949528). The road graph is the one that the police use. Not yet seen.
 - Streets on the map: the land was over them at slopes. convert_minimap.py presses it down to 1 m under them. Not yet seen.
 - 27 December: the owner confirms the map, the minimap, the GPS routes and the streets. **The map is done**; next are the parked cars, then the missions by Story000's graph.
+
+## Parked cars (27 December)
+
+- GTA IV's spots: field 4 of the header of a streamed `.wpl` counts them, after the placements, 56 bytes each: position, direction (x, y), 0, hash of the car, four colours (-1: any), flags, 0, 0. The city has 1,222, all with a car named.
+- How GTA VI parks cars: a part `0xCED9A548` of a zone in the `gameshapes` files lists rows (0xB0ED90EE: middle, angle of the cars, kind, start, end, depth 5.5 m). The game fills a row with any cars of a set: which sets, by part 0xCDDAEE80, and how
+  full, by part 0x1B317E14 (hours), both also in the overview `levels/americas/gameshape_extra/vehiclegen_americascommon_overview`. No row can name a car, so the script makes ours.
+- `converter/parked_cars.py` writes the spots into `game/parked_spots.scr` (not published), with GTA VI's car for each from `converter/parked_cars.tsv`; `game/parking.scr` makes them within 130 m and deletes them beyond 145 m, 10 at a time, 60 at most. In the simulator all 56 at the busiest place stand; at 108 km/h 37 of 48 are there before the player is within 70 m. Confirmed in the game, with the locks.
+- Cars with doors are locked with state 7, which the game sets on its own parked cars (sub_1409F0A80): it can be broken into, and the door then gets state 1.
+- What a car is comes from its preset's spec (0x7204A391, an item whose 0x73B59518 is the hash of `VEHICLESPEC_<MODEL>_<BASE|POLICE|TAXI>_SPEC(_ITEM)`): `stanierg2` has 4 police and 3 taxi presets, `riot` 5 police ones. Colours of presets (0x5BDC13E3) are blue, green, red.
+- The creation call needs no model request: it only asks whether the model is known. Its field +8 is a set of vehicles (weighted), not a preset.
+- No match in GTA VI: the Stretch is an `emperor`, the Cheetah of the VCPD a plain `cheetah2`, the police's Pony a plain `youga2`, the Bus and the Fire Truck have the game's own look.
+- For people who hang around, later: `levels/americas/scenario/scenarioregions` has 348,667 spots (0x12B53255: group, type, position with heading, hours).

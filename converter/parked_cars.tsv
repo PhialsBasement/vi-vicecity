@@ -1,0 +1,104 @@
+# GTA VI's own car for each that Vice City NextGen parks. Its cars are in the slots of GTA IV's: the slot, what stands in it, GTA VI's, metres from its wheels to its
+# origin, and its look: the plain car's, the police's or the taxi's, or CHERRY_POPPER, an ice cream van.
+admiral	Admiral	primo	0.56	BASE
+airtug	Baggage Handler	airtug	0.45	BASE
+ambulance	Ambulance	ambulance	0.78	BASE
+annihilator	Hunter	buzzard	0.89	BASE
+banshee	Banshee	banshee	0.59	BASE
+benson	Benson	benson	0.78	BASE
+biff	Barracks OL	brigade	1.43	BASE
+blista	Blista Compact	blista2	0.50	BASE
+bobber	Freeway	nightblade2	0.55	BASE
+bobcat	Bobcat	bobcatxl	0.76	BASE
+boxville	Boxville	boxville	0.91	BASE
+buccaneer	Bucanneer	vamos	0.53	BASE
+burrito	Burrito	burrito	0.84	BASE
+burrito2	Gang Burrito	burrito	0.84	BASE
+bus	Coach	coach	1.88	BASE
+cabby	Kaufman Cab	stanierg2	0.63	TAXI
+cavalcade	Sandking	sandkingxt	1.00	BASE
+coastg	Coast Guard	coastguard	0.79	POLICE
+comet	Comet	cometretro	0.28	BASE
+coquette	Stinger	coquette2	0.27	BASE
+df8	FBI Washington	emperor	0.52	BASE
+dinghy	Boat	dinghy	0.48	BASE
+dukes	Cuban Hermes	hermes	0.39	BASE
+e109	a rusty pickup	declasse500	0.75	BASE
+emperor	Idaho	emperor	0.52	BASE
+esperanto	Esperanto	sungrazer	0.51	BASE
+faction	Blade	devanity	0.48	BASE
+faggio	Faggio	aphid	0.66	BASE
+feroci2	Air Taxi, a Seminole	hellion	0.63	BASE
+firetruk	Fire Truck	firetruk2	1.12	BASE
+flatbed	Flatbed	biff	0.84	BASE
+forklift	Forklift	forklift	0.47	BASE
+fortune	Glendale	impaler6	0.51	BASE
+futo	Deluxo	lasso	0.35	BASE
+habanero	BF Injection	bfinjection4	0.69	BASE
+hellfury	Faggio	aphid	0.66	BASE
+huntley	Caddy	caddy2	0.40	BASE
+infernus	Infernus	infernus2	0.54	BASE
+ingot	Regina	parkland	0.42	BASE
+jetmax	Cuban Jetmax	squalo	0.85	BASE
+landstalker	Landstalker	landstalker2	0.85	BASE
+manana	Manana	manana	0.55	BASE
+marbella	Glendale	impaler6	0.51	BASE
+marquis	Marquis	marquis	1.31	BASE
+maverick	Maverick	maverick	0.82	BASE
+merit	Merit, a Willard	primo	0.56	BASE
+moonbeam	Moonbeam	yougaxl	0.52	BASE
+mrtasty	Mr. Whoopee	boxville	0.91	CHERRY_POPPER
+mule	Mule	mule	0.80	BASE
+noose	VCPD Cheetah	cheetah2	0.62	BASE
+nrg900	BF-400	carbonrs	0.54	BASE
+nstockade	Enforcer	riot	0.62	POLICE
+packer	Packer	packer	1.14	BASE
+patriot	Patriot	patriot3	0.71	BASE
+pcj	PCJ 600	double	0.53	BASE
+perennial	Hermes	hermes	0.39	BASE
+perennial2	Baggage Handler	airtug	0.45	BASE
+phantom	Linerunner	phantom3	1.14	BASE
+pinnacle	Greenwood	impaler6	0.51	BASE
+pmp600	Oceanic	stanier55	0.39	BASE
+police	Police	stanierg2	0.63	POLICE
+polmav	Police Maverick	polmav	1.48	BASE
+polpatriot	Police Pony	youga2	1.02	BASE
+pony	Pony	youga2	1.02	BASE
+premier	BF Injection	bfinjection4	0.69	BASE
+primo	Greenwood	impaler6	0.51	BASE
+pstockade	Rhino	rhino	0.96	BASE
+rancher	Rancher	rancher	0.64	BASE
+rebla	Mesa Grande	riataclassic	0.38	BASE
+reefer	Reefer	hemming	1.60	BASE
+rio	Rio	squalo	0.85	BASE
+ripley	Bus	bus2	0.95	BASE
+ruiner	Phoenix	phoenix	0.40	BASE
+sabre	Sabre	tulip	0.40	BASE
+sabre2	Sabre	tulip	0.40	BASE
+sabregt	Sabre Turbo	gauntlet5	0.35	BASE
+sanchez	Sanchez	sanchez	0.49	BASE
+sentinel	Sentinel	sentinelclassic2	0.44	BASE
+sparrow	Helicopter	seasparrow	1.99	BASE
+speedo	Top Fun	speedo	0.83	BASE
+stalion	Stallion	stallion	0.51	BASE
+steed	Rumpo	rumpo	0.83	BASE
+stockade	Securicar	stockade	0.63	BASE
+stratum	Perennial	woodland	0.56	BASE
+stretch	Stretch	emperor	0.52	BASE
+sultanrs	Sentinel XS	sentinelclassic2	0.44	BASE
+supergt	Cheetah	cheetah2	0.62	BASE
+taxi	Taxi	stanierg2	0.63	TAXI
+taxi2	Cabbie	stanierg2	0.63	TAXI
+trash	Trashmaster	rubble	1.14	BASE
+tropic	Tropic	squalo	0.85	BASE
+tuga2	Yacht	calder	2.45	BASE
+turismo	Turismo	cheetah2	0.62	BASE
+vc_dinghy	Boat	dinghy	0.48	BASE
+vcnmav	VCN Maverick	maverick	0.82	BASE
+vigero	Savanna, a Warrener	futo	0.49	BASE
+vigero2	Pony	youga2	1.02	BASE
+virgo	Virgo	tulip2	0.49	BASE
+voodoo	Voodoo	devanity	0.48	BASE
+washington	Washington	emperor	0.52	BASE
+yankee	Yankee	benson	0.78	BASE
+zombieb	Angel	zombieb	0.50	BASE

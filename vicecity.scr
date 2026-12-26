@@ -56,6 +56,7 @@ class Story : object {
     Intro intro;
     Dresser dresser;
     Ride ride;
+    Parking parking;
     int woke_at;               // the game's time, 0 before
     int new_game;              // set when the player picks New Game in the pause menu
     Services services;
@@ -114,6 +115,8 @@ const var FACTORY_RUINED = 0x4107099b43facb9a;
 include "game/clothes.scr";
 include "game/intro.scr";
 include "game/ride.scr";
+include "game/parking.scr";
+include "game/parked_spots.scr";
 
 func void enter(Story self, int stage) {
     self.stage = stage;
@@ -327,6 +330,14 @@ func void start_new_game(Story self) {
     enter(self, STARTING_NEW_GAME);
 }
 
+// Whether the player walks and drives as they like: no cars appear in scenes.
+func bool is_out_in_city(Story self) {
+    if (self.stage != RIDING) {
+        return self.stage == FREE;
+    }
+    return self.ride.step >= RIDE_TO_DOOR && self.ride.step < RIDE_DONE;
+}
+
 func void tick(Story self) {
     self.waited = self.waited + 1;
     tick_services(self.services);
@@ -351,6 +362,9 @@ func void tick(Story self) {
         start_new_game(self);
         return;
     }
+    if (is_out_in_city(self)) {
+        tick_parking(self.parking);
+    }
     if (self.stage == RIDING) {
         tick_riding(self);
         return;
@@ -370,6 +384,7 @@ func void main() {
     CHANGE_PLAYER_CHARACTER(PLAYER_JASON, 0, 1, 1, 0, class_id(s2049000[0xfa]));
     enter(story, JOINING);
     story.dresser = new Dresser();
+    story.parking = begin_parking();
     story.services = start_services();
     story.menu_listener = engine_new(2, 0, story, &on_menu_message);
     UI_COMPONENT_ADD(PAUSE_MENU, story.menu_listener);

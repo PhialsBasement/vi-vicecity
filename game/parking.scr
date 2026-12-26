@@ -1,0 +1,189 @@
+// The cars that stand parked in Vice City, each at its place in the original game: game/parked_spots.scr has them, by converter/parked_cars.py.
+// A car is made as the player comes near and taken away as they leave. One that is driven off is the game's from then on, and its spot is
+// empty until the player has been far away. GTA VI's own parked cars are any of a set, in rows, so they cannot do this.
+
+native int IS_SPHERE_VISIBLE(var[2] at, float radius) = 0x03cd4a50;
+native void PLACE_ENTITY_ON_GROUND_PROPERLY(var[2] entity, int p1) = 0x03cd5410;      // needs the ground to be loaded
+native void DELETE_VEHICLE(var vehicle) = 0x04a80530;                                 // and sets it to none
+
+native void SET_VEHICLE_DOORS_LOCKED(var[2] vehicle, int state) = 0x04a92fe0;
+
+const int LOCKED_CAN_BE_BROKEN_INTO = 7;  // as the game has its own parked cars
+const int SPOT_EMPTY = 0;
+const int SPOT_MAKING = 1;
+const int SPOT_OVER_GROUND = 2;          // the car is there, and was not yet put on the ground
+const int SPOT_TAKEN = 3;                // it stands
+const int SPOT_LEFT = 4;                 // its car was driven off or is gone
+
+const int SPOTS_IN_A_FRAME = 40;         // so all are looked at about twice a second
+const int MOST_CARS = 60;                // in the city no more than 56 spots are within 130 m of each other
+const int MOST_MAKING = 10;             // with 3, a driver at 108 km/h passes two thirds of the places before their cars are there
+const int MAKING_LOOKS = 60;             // half a minute, after which a car is given up
+const float COMES_AT = 130.0;            // metres from the player
+const float SEEN_FROM = 70.0;            // nearer than this none appears in sight
+const float ON_GROUND_AT = 60.0;
+const float GOES_AT = 145.0;
+const float BACK_AT = 250.0;
+const float DRIVEN_OFF = 4.0;
+const float CAR_RADIUS = 3.0;
+
+class Spot : object {
+    float x;
+    float y;
+    float z;
+    float heading;                       // radians
+    var model;
+    int look;                            // its preset, 0 for the game's choice
+    int is_boat;
+    int has_doors;
+    int state;
+    int looks;                           // since the making began
+    var task;
+    var car_lo;
+    var car_hi;
+    Spot next;
+}
+
+class Parking : object {
+    Spot first;
+    Spot current;
+    int standing;                        // cars, with those that are being made
+    int making;
+}
+
+func void add_spot(Parking self, float x, float y, float z, float heading, var model, int look, int is_boat, int has_doors) {
+    Spot spot = new Spot();
+    spot.x = x;
+    spot.y = y;
+    spot.z = z;
+    spot.heading = heading;
+    spot.model = model;
+    spot.look = look;
+    spot.is_boat = is_boat;
+    spot.has_doors = has_doors;
+    spot.next = self.first;
+    self.first = spot;
+}
+
+func Parking begin_parking() {
+    Parking self = new Parking();
+    add_all_spots(self);
+    self.current = self.first;
+    return self;
+}
+
+func bool is_within(Spot spot, var[2] at, float distance) {
+    float x = load32(&at, 0);
+    float y = load32(&at, 4);
+    x = x - spot.x;
+    y = y - spot.y;
+    return x * x + y * y < distance * distance;
+}
+
+func void leave_spot(Parking self, Spot spot, int state) {
+    self.standing = self.standing - 1;
+    spot.state = state;
+    spot.task = 0;
+    spot.car_lo = 0;
+    spot.car_hi = 0;
+}
+
+func void make_parked_car(Parking self, Spot spot, var[2] player) {
+    if (self.standing >= MOST_CARS || self.making >= MOST_MAKING || !is_within(spot, player, COMES_AT)) {
+        return;
+    }
+    if (is_within(spot, player, SEEN_FROM) && IS_SPHERE_VISIBLE(position_of(spot.x, spot.y, spot.z), CAR_RADIUS)) {
+        return;
+    }
+    var what[12];
+    s2049000::func_0d151(&what, spot.model, position_of(spot.x, spot.y, spot.z));
+    store32(&what, 0x30, spot.heading);
+    store8(&what, 0x38, 0);
+    spot.task = MAKE_VEHICLE(what, 0, class_id(s2049000[0xafa]));
+    spot.state = SPOT_MAKING;
+    spot.looks = 0;
+    self.standing = self.standing + 1;
+    self.making = self.making + 1;
+}
+
+func void await_parked_car(Parking self, Spot spot) {
+    spot.looks = spot.looks + 1;
+    if (!is_made(spot.task) && spot.looks < MAKING_LOOKS) {
+        return;
+    }
+    self.making = self.making - 1;
+    if (!is_made(spot.task)) {
+        leave_spot(self, spot, SPOT_LEFT);
+        return;
+    }
+    var car[2] = s2049000::func_0f428(spot.task);
+    if (!DOES_ENTITY_EXIST(car)) {
+        leave_spot(self, spot, SPOT_LEFT);
+        return;
+    }
+    spot.car_lo = load64(&car, 0);
+    spot.car_hi = load64(&car, 8);
+    spot.task = 0;
+    spot.state = SPOT_OVER_GROUND;
+    if (spot.look != 0) {
+        APPLY_VEHICLE_PRESET(car, spot.look);
+    }
+}
+
+func void watch_parked_car(Parking self, Spot spot, var[2] player) {
+    var car[2] = pair(spot.car_lo, spot.car_hi);
+    if (!DOES_ENTITY_EXIST(car)) {
+        leave_spot(self, spot, SPOT_LEFT);
+        return;
+    }
+    if (!is_within(spot, GET_ENTITY_COORDS(car, 0), DRIVEN_OFF)) {
+        SET_VEHICLE_AS_NO_LONGER_NEEDED(&car);
+        leave_spot(self, spot, SPOT_LEFT);
+        return;
+    }
+    if (!is_within(spot, player, GOES_AT)) {
+        DELETE_VEHICLE(&car);
+        leave_spot(self, spot, SPOT_EMPTY);
+        return;
+    }
+    if (spot.state == SPOT_OVER_GROUND && is_within(spot, player, ON_GROUND_AT)) {
+        spot.state = SPOT_TAKEN;
+        if (!spot.is_boat) {
+            PLACE_ENTITY_ON_GROUND_PROPERLY(car, 0);
+        }
+        if (spot.has_doors) {
+            SET_VEHICLE_DOORS_LOCKED(car, LOCKED_CAN_BE_BROKEN_INTO);
+        }
+    }
+}
+
+func void tick_spot(Parking self, Spot spot, var[2] player) {
+    if (spot.state == SPOT_EMPTY) {
+        make_parked_car(self, spot, player);
+        return;
+    }
+    if (spot.state == SPOT_MAKING) {
+        await_parked_car(self, spot);
+        return;
+    }
+    if (spot.state != SPOT_LEFT) {
+        watch_parked_car(self, spot, player);
+        return;
+    }
+    if (!is_within(spot, player, BACK_AT)) {
+        spot.state = SPOT_EMPTY;
+    }
+}
+
+func void tick_parking(Parking self) {
+    var player[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
+    int i = 0;
+    while (i < SPOTS_IN_A_FRAME) {
+        tick_spot(self, self.current, player);
+        self.current = self.current.next;
+        if (self.current == 0) {
+            self.current = self.first;
+        }
+        i += 1;
+    }
+}
