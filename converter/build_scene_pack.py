@@ -90,6 +90,8 @@ def make_scene(name, description, arrays, skeleton, models, movers, originals, t
     for vehicle in scene_vehicles.in_scene(description, arrays):
         clips.append(actor_clip(role_of(vehicle.actor), vehicle.bones, {}, vehicle.places - origin, vehicle.turns, FRAMES_PER_SECOND))
         scene.add_actor(role_of(vehicle.actor), title, length, model=vehicle.model, kind="vehicle", preset=vehicle.preset)
+        if vehicle.engine_runs:
+            scene.add_running_engine(role_of(vehicle.actor), 0.0, length)
     for line in description["subtitles"]:
         start = line["start_ms"] / MILLISECONDS
         scene.add_subtitle(start, min(start + line["length_ms"] / MILLISECONDS, length), TEXT_TABLE.upper(), line["id"], "")

@@ -1,4 +1,4 @@
-"""GTA VI's own vehicles in the place of the scenes' cars and helicopter: the way of each, and how its doors, wheels and rotors turn.
+"""GTA VI's own vehicles in the place of the scenes' cars and helicopter: the way of each, and how its doors and wheels turn.
 
 Both games model a car along +y, and the moving parts' bones have the car's axes in both, so a part's turn is taken as it is."""
 from dataclasses import dataclass
@@ -10,7 +10,6 @@ from iv_skeleton import rotate
 
 DOORS_AND_WHEELS = {"door_lf": "door_dside_f", "door_rf": "door_pside_f", "door_lr": "door_dside_r", "door_rr": "door_pside_r",
                     "whel_lf": "wheel_lf", "whel_rf": "wheel_rf", "whel_lr": "wheel_lr", "whel_rr": "wheel_rr"}
-ROTORS = {"rot_top": "rotor_main", "rotback": "rotor_rear"}
 
 
 @dataclass
@@ -18,12 +17,13 @@ class StandIn:
     model: str
     origin: tuple                  # metres, in the original's axes from its origin: where the stand-in's origin is
     bones: dict                    # {the original's: the stand-in's}
+    engine_runs: bool              # turns a helicopter's rotors: the game takes them from no clip
     preset: int                    # its paint and parts: one that Rockstar's own scenes give this model; what the name is, is not known
 
 
 STAND_INS = {
-    "cs_merced": StandIn("schafter3", (0.0, 1.796, 0.234), DOORS_AND_WHEELS, 0xCD4BD5B8),       # the front and rear doors' hinges lie around the original's
-    "cs_chop": StandIn("maverick", (0.0, 0.606, -1.095), ROTORS, 0x780CCCC7)}                   # the main rotor is where the original's is
+    "cs_merced": StandIn("schafter3", (0.0, 1.796, 0.234), DOORS_AND_WHEELS, False, 0xCD4BD5B8),       # the front and rear doors' hinges lie around the original's
+    "cs_chop": StandIn("maverick", (0.0, 0.606, -1.095), {}, True, 0x780CCCC7)}                   # the main rotor is where the original's is
 
 
 @dataclass
@@ -33,6 +33,7 @@ class Vehicle:
     places: np.ndarray
     turns: np.ndarray
     bones: dict
+    engine_runs: bool
     preset: int
 
 
@@ -46,5 +47,5 @@ def in_scene(description, arrays):
         own = arrays[actor["name"] + "/rotations"].astype(float)
         bones = {theirs: scene_things.one_way_round(own[:, names.index(ours)]) for ours, theirs in stand_in.bones.items()}
         places = body.places + rotate(body.turns, np.array([stand_in.origin]))
-        found.append(Vehicle(actor["name"], stand_in.model, places, body.turns, bones, stand_in.preset))
+        found.append(Vehicle(actor["name"], stand_in.model, places, body.turns, bones, stand_in.engine_runs, stand_in.preset))
     return found

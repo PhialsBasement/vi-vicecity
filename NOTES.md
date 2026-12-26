@@ -461,6 +461,11 @@ GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); o
   Outfits belong to a character by name; his own clothes are 0x9D26590D. "Tommy" in Kerosene's list is a tattoo. Open: whether a save keeps the clothes, as they are not added to his inventory.
 - 27 December: the owner has seen the four scenes with everything after 23:05 (things that move, guns, chair, plane, Abe, the times, one room) and says that all of it works.
 - 27 December: first dressing failed: named outfits only count when the game makes a character, and `_REFRESH_PED_CHARACTER_OUTFIT` left his clothes and drew two lines over his face.
-  Now `game/clothes.scr` takes his body from the ped (0x03E835F0), adds the clothes and puts them on with 0x03E829C0, as shared func_3dc2d4 and finalecontinue func_00444. Not seen in the game yet.
-  Abe's usual outfit is for a building site (helmet); his scenes use 0x7698AB05, that of his office scenes. Rotors turn by the engine: SET_VEHICLE_ENGINE_ON 0x04A93160 and SET_HELI_BLADES_FULL_SPEED 0x04A8FC00 while int_d plays.
+  Second try, body and clothes in one outfit and straight to 0x03E829C0: did nothing either. sub_1427782F0 puts on only what has bytes 124 and 125 set, and only the merge 0x03E841C0 sets 125 (sub_142773C10).
+  Now `game/clothes.scr` merges body (0x03E835F0, from the ped) and clothes and then puts them on, as finalecontinue func_00444. Not seen in the game yet.
+  Abe's usual outfit is for a building site (helmet); his scenes use 0x7698AB05, that of his office scenes: seen, right.
+  Rotors: the clip turned `rotor_main`, and the script ran the engine: neither showed. Stock scenes have an event 0xB95EFA8B with the action 0x90E02E97 (engine on) at 0.0 s, and the stock clip looked at has no rotor tracks.
+  int_d now has the same. The template is the stock scene 152ffaab68832c49.zas, which has that event; the other three scenes are the same as before, field by field.
+  Its first build crashed as int_d loaded (0x14067EDF6): the list of actions was in the block of the action's struct, where the game writes vtables over whatever is there. Lists of pointers belong in block type 7;
+  the writer now refuses the other. The merged clothes: seen on Jason at the airport, right. The owner has seen it all work: rotors, clothes in all scenes and in play, and after saving and loading.
   The hotel scene and the first ride are at 20:00 (the owner: for the neon).

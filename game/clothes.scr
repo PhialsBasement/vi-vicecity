@@ -1,6 +1,7 @@
 // What Tommy wears when a new game begins: the shirt with the teal palms, jeans and white shoes, all clothes that the game has for Jason.
 // A character has outfits by name, which only say how the game makes him the next time. Whoever is there already is dressed as well:
-// his body as he has it and the clothes, put together as shared func_3dc2d4 does and put on as finalecontinue func_00444 does.
+// his body as he has it and the clothes, merged and put on as finalecontinue func_00444 does. Only merging makes an outfit ready to put on (sub_142773C10):
+// DRESS_ENTITY does nothing with any other.
 
 native int CREATE_OUTFIT() = 0x03e8f4a0;
 native int ADD_TO_OUTFIT(int outfit, var item) = 0x03e82810;
@@ -8,6 +9,7 @@ native int TAKE_BODY(var[2] ped, int into) = 0x03e835f0;                        
 native int KEEP_AS_OUTFIT(int character, int outfit, int name) = 0x03e83650;          // copies it
 native void RELEASE_OUTFIT(int outfit) = 0x03e8ee50;
 native void WEAR_OUTFIT(int character, int name, int over_others) = 0x03e8fda0;
+native var MERGE_OUTFITS(int into, var outfits, var more_items, int p3, var canceller, int promise) = 0x03e841c0;
 native var DRESS_ENTITY(var[2] entity, int outfit, var canceller, int promise) = 0x03e829c0;
 
 const int BODY = 0x3db5f65a;                     // the name of the outfit with body and hair
@@ -19,12 +21,15 @@ const int WHITE_LOW_TOPS = 0x7260c7bb;           // garment_s01_shoessneakers_mr
 // Steps
 const int DRESSED = 0;
 const int TAKING_BODY = 1;
-const int PUTTING_ON = 2;
+const int MERGING = 2;
+const int PUTTING_ON = 3;
 
 class Dresser : object {
     int step;
-    int whole;                                   // the outfit of body and clothes
-    var task;                                    // done once he wears it
+    int body;                                    // outfits
+    int clothes;
+    int whole;                                   // both
+    var task;                                    // of this step
 }
 
 func void add_garment(int outfit, int garment) {
@@ -40,12 +45,9 @@ func void add_tommys_clothes(int outfit) {
 }
 
 // For whenever the game makes him anew.
-func void keep_outfits(int body) {
-    KEEP_AS_OUTFIT(PLAYER_JASON, body, BODY);
-    int clothes = CREATE_OUTFIT();
-    add_tommys_clothes(clothes);
-    KEEP_AS_OUTFIT(PLAYER_JASON, clothes, OWN_CLOTHES);
-    RELEASE_OUTFIT(clothes);
+func void keep_outfits(Dresser self) {
+    KEEP_AS_OUTFIT(PLAYER_JASON, self.body, BODY);
+    KEEP_AS_OUTFIT(PLAYER_JASON, self.clothes, OWN_CLOTHES);
     WEAR_OUTFIT(PLAYER_JASON, OWN_CLOTHES, 1);
     WEAR_OUTFIT(PLAYER_JASON, OWN_CLOTHES, 0);
 }
@@ -58,28 +60,44 @@ func void begin_dressing(Dresser self) {
     }
 }
 
-func void put_clothes_on(Dresser self) {
-    int whole = CREATE_OUTFIT();
-    if (!TAKE_BODY(PLAYER_PED_ID(), whole)) {    // he is not there yet
-        RELEASE_OUTFIT(whole);
+func void merge_body_and_clothes(Dresser self) {
+    self.body = CREATE_OUTFIT();
+    if (!TAKE_BODY(PLAYER_PED_ID(), self.body)) {         // he is not there yet
+        RELEASE_OUTFIT(self.body);
         return;
     }
-    keep_outfits(whole);
-    add_tommys_clothes(whole);
-    self.whole = whole;
-    self.task = DRESS_ENTITY(PLAYER_PED_ID(), whole, 0, class_id(s2049000[0xadf]));
+    self.clothes = CREATE_OUTFIT();
+    add_tommys_clothes(self.clothes);
+    keep_outfits(self);
+    self.whole = CREATE_OUTFIT();
+    var parts = box(s2049000[0xe8], 2);
+    aset(parts, 0, self.body);
+    aset(parts, 1, self.clothes);
+    self.task = MERGE_OUTFITS(self.whole, parts, box(s2049000[0xd93], 0), 0, 0, class_id(s2049000[0xadf]));
+    self.step = MERGING;
+}
+
+func void put_on(Dresser self) {
+    self.task = DRESS_ENTITY(PLAYER_PED_ID(), self.whole, 0, class_id(s2049000[0xadf]));
     self.step = PUTTING_ON;
 }
 
-func void tick_dressing(Dresser self) {
-    if (self.step == TAKING_BODY) {
-        put_clothes_on(self);
-        return;
-    }
-    if (self.step != PUTTING_ON || int(engine_call(0x2e, 0, self.task)) == 0) {
-        return;
-    }
+func void end_dressing(Dresser self) {
+    RELEASE_OUTFIT(self.body);
+    RELEASE_OUTFIT(self.clothes);
     RELEASE_OUTFIT(self.whole);
     self.task = 0;
     self.step = DRESSED;
+}
+
+func bool is_task_done(Dresser self) { return int(engine_call(0x2e, 0, self.task)) != 0; }
+
+func void tick_dressing(Dresser self) {
+    if (self.step == TAKING_BODY) {
+        merge_body_and_clothes(self);
+    } else if (self.step == MERGING && is_task_done(self)) {
+        put_on(self);
+    } else if (self.step == PUTTING_ON && is_task_done(self)) {
+        end_dressing(self);
+    }
 }

@@ -32,6 +32,7 @@ HOLD_ROUNDING = 0.01              # metres
 TWO_HANDS = {"cs_delcase": 0.04}  # metres: held at both ends, it lies between the hands
 NEAR_A_HAND = 0.6                 # metres
 FULLY = 0.999                     # of a hold: not in the frames in which it begins or ends
+HELICOPTER, ENGINE_EVENT = "cs_chop", "0xb95efa8b"
 
 
 def extracted(archive, folder):
@@ -88,6 +89,17 @@ def played_clips(scene):
     return found
 
 
+def check_helicopters(name, scene, clips, description):
+    """Their engines run from the start, and their clips leave the rotors to the game: only then do these turn"""
+    helicopters = [build_scene_pack.role_of(actor["name"]) for actor in description["actors"] if actor["model"] == HELICOPTER]
+    if not helicopters:
+        return True
+    started = {number(e.entity) for e in scene.events() if e.data["_type"] == ENGINE_EVENT and e.start == 0.0}
+    rotors = {joaat("rotor_main"), joaat("rotor_rear")}
+    wrong = [h for h in helicopters if joaat(h) not in started or rotors & {track.bone for track in clips[joaat(h)].tracks}]
+    return check("%s: the game turns the rotors of its %d helicopters" % (name, len(helicopters)), wrong)
+
+
 def check_scene(pack, name, description, arrays, game_models, originals, skeleton_file):
     scene, clips = scene_file(pack, name)
     title = joaat("vicecity@" + name)
@@ -105,6 +117,7 @@ def check_scene(pack, name, description, arrays, game_models, originals, skeleto
     ok &= check("%s: it shows all %d subtitles" % (name, len(lines)), sorted(set(l["id"] for l in description["subtitles"]) ^ set(lines)))
     length = (description["frames"] - 1) / build_scene_pack.FRAMES_PER_SECOND
     ok &= check("%s: it lasts %.2f s, as the original" % (name, length), [] if abs(scene.length() - length) < PLACE_ROUNDING else [scene.length()])
+    ok &= check_helicopters(name, scene, clips, description)
     return ok & check_props(name, clips, description, arrays, originals, skeleton_file)
 
 
