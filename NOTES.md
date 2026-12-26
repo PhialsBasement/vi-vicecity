@@ -554,3 +554,17 @@ GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); o
 - The creation call needs no model request: it only asks whether the model is known. Its field +8 is a set of vehicles (weighted), not a preset.
 - No match in GTA VI: the Stretch is an `emperor`, the Cheetah of the VCPD a plain `cheetah2`, the police's Pony a plain `youga2`, the Bus and the Fire Truck have the game's own look.
 - For people who hang around, later: `levels/americas/scenario/scenarioregions` has 348,667 spots (0x12B53255: group, type, position with heading, hours).
+
+## The mission graph (27 December)
+
+- **Confirmed in the game** (27 December; read from its memory after finishing An Old Friend, and after loading the save): `game/graph.scr` runs Vice City's missions in Rockstar's runner; An Old Friend is the first node. `port/test_story.py` runs it on the libraries' real code
+  (`port/alive.py`): new game, finishing, saving, loading, a save from the middle, one from before the graph, one of Rockstar's story. With a second node put in by hand it follows, also from a save made when there was one.
+- `run_story` puts the runner together as `shared` func_9c2e89 does. Ours are the provider (interface 0x6eeb, from class 0x1c33), the definition (0x4992, from 0x39fb), the maker of steps (0x6ec2) and the state (from 0x3d85).
+- Not everything goes through the definition: func_7b892a asks the engine's file what a node is before it starts it. It is called from the state's tick, in the same tick that a node ends. So the definition says that
+  nothing follows any node, and `follow_finished_steps` starts what does.
+- The runner saves the active nodes and forgets a done one; its list of finished ones is for nodes that end before all their inputs came. `keep_finished` puts ours in it, or a save from after the last mission would know nothing.
+- The save has the graph's id (gate +0x10, +0x14). With another id, `provide_id` clears it and the runner begins anew; a loaded save without our id counts An Old Friend as done.
+- A step (from `shared` 0x65ab) returns 0x3dfb when it is done at once, or 0x58ac and later calls that one's delegate at +0x10 with a 0x3dfb: {node, node, kind 0, output, 0}. `completed` is 0x362e5b2f.
+- **How Rockstar's missions are made**, for the next step: a script of its own, with a class from `s35b000` 0x97. Each stage is a checkpoint with a place. `s35b000` func_18d77 fails it with a reason;
+  `WorldEvents` func_02a9e shows Retry Checkpoint, Restart Mission, Quit Mission. Smallest example: `billionairevisitlawyer` (0x8b3000), 29 KB. `shared` func_87e415 is a minigame's screen, not this one.
+- `shared` func_4b6dd1 starts a script (native 0x03DDF420). Tools: `research/graph/` (`cls.py`, `impl.py`, `owner.py`, `f.sh`), which expect to be in /tmp/opencode/graph.

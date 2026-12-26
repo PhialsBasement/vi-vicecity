@@ -21,7 +21,7 @@ DECOMPILED = "/mnt/gta6x/decomp/0x2bdd000_Story000.c"
 # Where Vice City's story takes the place of Rockstar's (story.scr has what they call)
 VICE_CITY = {
     0x4BC06: {r"f_3eccf\(.*\)": "0",                                   # the steps of the story
-              r"shared::func_9c2e89\((?:[^,]+, ){4}(\w+), .*\)": r"new_story_runner(\1)",
+              r"shared::func_9c2e89\((\w+), [^,]+, [^,]+, (\w+), (\w+), [^,]+, [^,]+, (\w+), .*\)": r"run_story(\1, \2, \3, \4)",
               r"f_4347a\(": "vice_city_missions(",
               r"^((\w+) = s151c000::func_2b90cc\((\S+), \S+, \S+, \S+, (\S+), .*\);)$": r"\1\n    \2.ref_8 = vice_city_respawns(\3, \4);",      # after a death or an arrest
               r"s2049000::func_2b042\(PLAYER_LUCIA\)": "s2049000::func_2b042(PLAYER_JASON)",      # whom a new game starts with

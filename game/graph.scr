@@ -1,0 +1,401 @@
+// Vice City's story as a graph, in Rockstar's own runner (shared 0x45d9 and what it is made of): a node starts when all that lead to it are done.
+// Story000's graph is a file that the engine reads. Ours is story_node and next_mission below; the classes here answer in the file's place.
+// The numbers of the nodes are in the player's save: never change or reuse one.
+
+const int AN_OLD_FRIEND = 0x5ec70001;
+const int NODE_COUNT = 1;
+const int NO_NODE = 0;
+
+const int GRAPH_ID_LOW = 0x56435354;             // whose progress a save has: ours has these two
+const int GRAPH_ID_HIGH = 0x00000001;
+const int COMPLETED = 0x362e5b2f;                // the output by which a mission leaves its node
+const int TASK_WITH_RESULT = 13;                 // the engine's method that gives a task that is over, with what it brought
+
+func int node_at(int index) {
+    if (index == 0) {
+        return AN_OLD_FRIEND;
+    }
+    return NO_NODE;
+}
+
+// The mission that follows. There is none yet after the first.
+func int next_mission(int node) {
+    return NO_NODE;
+}
+
+func bool is_node(int node) {
+    int i = 0;
+    while (i < NODE_COUNT) {
+        if (node_at(i) == node) {
+            return true;
+        }
+        i += 1;
+    }
+    return false;
+}
+
+// What a node holds; its class tells the runner which kind of step to make.
+class MissionNode : object {
+    int mission;
+}
+
+class StoryDefinition : shared[0x39fb] {
+    method 4 = definition_root;
+    method 5 = definition_node;
+    method 6 = definition_node_with;
+    method 7 = definition_type;
+    method 8 = definition_count;
+    method 9 = definition_node_at;
+    method 10 = definition_inputs;
+    method 11 = definition_no_node;              // what a node starts, StoryState does
+    method 12 = definition_no_number;
+    method 13 = definition_none;
+    method 14 = definition_no_node;              // and none of ours ends another one
+    method 15 = definition_no_number;
+    method 16 = definition_none;
+}
+
+func var make_node(int node) {
+    if (!is_node(node)) {
+        return 0;
+    }
+    MissionNode held = new MissionNode();
+    held.mission = node;
+    var conditions = new shared[0x1a13]();
+    conditions.ref_8 = box(shared[0x6f3b], 0);
+    var record = new shared[0x3dea]();
+    record.u32_8 = node;
+    record.ref_10 = held;
+    record.ref_18 = conditions;
+    return record;
+}
+
+func var definition_root(StoryDefinition self) { return make_node(node_at(0)); }
+func var definition_node(StoryDefinition self, var node) { return make_node(node); }
+func var definition_node_with(StoryDefinition self, var node, var data) { return make_node(node); }
+func var definition_type(StoryDefinition self, var node) { return 0; }
+func var definition_count(StoryDefinition self) { return NODE_COUNT; }
+func var definition_node_at(StoryDefinition self, var index) { return make_node(node_at(index)); }
+func var definition_inputs(StoryDefinition self, var node) { return 1; }
+
+func var definition_no_node(StoryDefinition self, var node, var output, var index) { return 0; }
+func var definition_no_number(StoryDefinition self, var node, var output, var index, var target) {
+    store32(target, 0, 0);
+    return 0;
+}
+func var definition_none(StoryDefinition self, var node, var output) { return 0; }
+
+// Gives the runner the graph and its id. The makers of steps come with the game's own part.
+class StoryProvider : shared[0x1c33] {
+    var gate;                                    // keeps the progress in the save
+    var definition;
+    method 4 = provide_id;
+    method 5 = provide_definition;
+}
+
+func var story_id() {
+    var id = new shared[0x5116]();
+    id.u32_8 = GRAPH_ID_LOW;
+    id.u32_c = GRAPH_ID_HIGH;
+    return id;
+}
+
+// The runner asks for this first. A save of another story, or from before there was a graph, has another id: its progress is not ours, so the story begins.
+func var provide_id(StoryProvider self, var canceller) {
+    bool is_ours = int(self.gate.u32_14) == GRAPH_ID_LOW && int(self.gate.u32_10) == GRAPH_ID_HIGH;
+    if (!story_graph.knows_save) {
+        story_graph.knows_save = 1;
+        story_graph.has_progress = is_ours;
+    }
+    if (!is_ours) {
+        self.gate.u32_10 = 0;
+        self.gate.u32_14 = 0;
+    }
+    var id = story_id();
+    return engine_call(TASK, TASK_WITH_RESULT, &id, class_id(shared[0x1428]), class_id(shared[0x5116]));
+}
+
+func var provide_definition(StoryProvider self, var canceller) {
+    if (self.definition == 0) {
+        StoryDefinition made = new StoryDefinition();
+        made.ref_18 = story_id();
+        var nodes = new shared[0x4aa1]();
+        nodes.ref_8 = made;
+        made.ref_20 = nodes;
+        self.definition = made;
+    }
+    var definition = self.definition;
+    return engine_call(TASK, TASK_WITH_RESULT, &definition, class_id(shared[0x13cd]), class_id(shared[0x4992]));
+}
+
+// A mission as a step of the graph. It runs until the main script says that the mission is done.
+class MissionStep : shared[0x65ab] {
+    int has_told;                                // the runner knows that it is done
+    int was_followed;                            // and what follows it was started
+    MissionStep next;
+    method 6 = step_skip;
+    method 7 = step_start;
+    method 10 = step_stop;
+    method 11 = step_may_start;
+}
+
+func var step_done(int node) {
+    var done = new shared[0x3dfb]();
+    done.u32_8 = node;
+    done.u32_c = node;
+    done.u32_10 = 0;                             // the kind of signal: an output
+    done.u32_14 = COMPLETED;
+    done.u8_18 = 0;
+    return done;
+}
+
+func var step_start(MissionStep self, var data, var node, var p3, var p4, var p5) {
+    int number = node;
+    self.next = story_graph.steps;
+    story_graph.steps = self;
+    if (is_mission_over(number)) {
+        self.has_told = 1;
+        return step_done(number);
+    }
+    var pending = new shared[0x58ac]();
+    pending.u32_8 = number;
+    return pending;
+}
+
+func var step_may_start(MissionStep self, var data, var node) { return 1; }
+
+func var step_skip(MissionStep self, var data, var node, var p3, var p4) {
+    var yes = 1;
+    return engine_call(TASK, TASK_WITH_RESULT, &yes, class_id(shared[0x1eee]), class_id(shared[0x3f0a]));
+}
+
+func var step_stop(MissionStep self, var data, var node, var p3, var p4) {
+    self.has_told = 1;
+    self.was_followed = 1;                       // stopped, not done: nothing follows
+    var yes = 1;
+    return engine_call(TASK, TASK_WITH_RESULT, &yes, class_id(shared[0x897]), class_id(shared[0x1c2d]));
+}
+
+// The runner asks for a step by the class of what the node holds.
+class StepMaker : object, shared[0x6ec2] at 4 {
+    method new = make_step;
+    method new = make_condition;
+}
+
+func var make_step(StepMaker self, var kind, var made) {
+    MissionStep step = new MissionStep();
+    store_ref(made, 0, step);
+    return 1;
+}
+
+func var make_condition(StepMaker self, var kind, var made) {
+    store64(made, 0, 0);
+    return 0;
+}
+
+// The state of the graph. Rockstar's asks the engine's file what a node is before it starts it (func_7b892a), so ours starts what follows a done one.
+class StoryState : shared[0x3d85] {
+    int has_caught_up;
+    method 6 = state_work;
+    method 12 = state_hurry;
+}
+
+func bool is_active(StoryState self, int node) {
+    return int(shared::func_5f4229(self.u64_8.u64_18, node)) != 0;
+}
+
+func void start_node(StoryState self, int node) {
+    int seen = 0;
+    if (is_active(self, node)) {
+        shared::func_31cca1(self, node);         // one more of those that lead to it is done
+        return;
+    }
+    if (int(shared::func_2c02f6(self.u64_8.u64_20, node, &seen))) {
+        return;
+    }
+    shared::func_31cb0c(self, make_node(node));
+}
+
+// The runner itself keeps only what runs, and forgets a mission that is over. Its list of finished ones goes in the save too, so ours go there.
+func void keep_finished(StoryState self, int node) {
+    int seen = 0;
+    if (int(shared::func_2c02f6(self.u64_8.u64_20, node, &seen))) {
+        return;
+    }
+    shared::func_2c0256(self.u64_8.u64_20, node, node);
+    shared::func_142a8c(self.u64_d0, node);
+}
+
+func void start_what_follows(StoryState self, int node) {
+    if (next_mission(node) != NO_NODE) {
+        start_node(self, next_mission(node));
+    }
+}
+
+func void follow_finished_steps(StoryState self) {
+    MissionStep step = story_graph.steps;
+    while (step != 0) {
+        if (step.has_told != 0 && step.was_followed == 0) {
+            step.was_followed = 1;
+            keep_finished(self, step.u32_8);
+            start_what_follows(self, step.u32_8);
+        }
+        step = step.next;
+    }
+}
+
+// A save may be from when the story was shorter: then what follows its last mission was never started.
+func void catch_up(StoryState self) {
+    self.has_caught_up = 1;
+    int seen = 0;
+    int i = 0;
+    while (i < NODE_COUNT) {
+        int node = node_at(i);
+        if (int(shared::func_2c02f6(self.u64_8.u64_20, node, &seen)) && !is_active(self, next_mission(node))) {
+            start_what_follows(self, node);
+        }
+        i += 1;
+    }
+}
+
+func void work_on_ours(StoryState self) {
+    if (int(self.u8_20) == 0 || int(self.u8_ec) == 0) {      // it does not run, or has not yet started what the save says
+        return;
+    }
+    if (self.has_caught_up == 0) {
+        catch_up(self);
+    }
+    follow_finished_steps(self);
+}
+
+func var state_work(StoryState self) {
+    work_on_ours(self);
+    return shared::func_81b5b8(self);
+}
+
+func void state_hurry(StoryState self) {
+    work_on_ours(self);
+    shared::func_81b887(self);
+}
+
+// What the main script knows of the story.
+class StoryGraph : object {
+    MissionStep steps;                           // missions that run
+    int knows_save;
+    int has_progress;                            // the save has progress of ours
+    int is_friend_over;                          // An Old Friend
+}
+
+static StoryGraph story_graph;
+
+func bool is_mission_over(int node) {
+    // a save without progress of ours: from before the graph, when only the first mission existed, or Rockstar's
+    if (node == AN_OLD_FRIEND && from_save && story_graph.has_progress == 0) {
+        return true;
+    }
+    return node == AN_OLD_FRIEND && story_graph.is_friend_over;
+}
+
+func void finish_step(MissionStep step) {
+    step.has_told = 1;
+    if (step.u64_10 == 0 || step.u64_10.u64_10 == 0) {
+        return;
+    }
+    call_delegate(0, step.u64_10.u64_10, step_done(step.u32_8));
+}
+
+func void tick_graph() {
+    MissionStep step = story_graph.steps;
+    while (step != 0) {
+        if (step.has_told == 0 && is_mission_over(step.u32_8)) {
+            finish_step(step);
+        }
+        step = step.next;
+    }
+}
+
+func bool is_running(int node) {
+    MissionStep step = story_graph.steps;
+    while (step != 0) {
+        if (step.has_told == 0 && int(step.u32_8) == node) {
+            return true;
+        }
+        step = step.next;
+    }
+    return false;
+}
+
+// Rockstar's runner with our graph, put together as shared func_9c2e89 does it. ticks: what runs each frame; the other three are the game's services
+// that Story000 hands over: gate keeps the progress in the save.
+func var run_story(var ticks, var activities, var gate, var asset_owner) {
+    story_graph = new StoryGraph();
+    var made_steps = new scriptbase[0x5de]();
+    made_steps.ref_8 = box(scriptbase[0x6a5], 0);
+    var watcher = new scriptbase[0x104]();
+    watcher.ref_10 = made_steps;
+    var maker = new shared[0x6a24]();
+    maker.ref_10 = watcher;
+    StepMaker steps = new StepMaker();
+    maker.ref_8 = steps;
+    scriptbase::func_8bd44(ticks, maker);
+    StoryProvider provider = new StoryProvider();
+    provider.gate = gate;
+    scriptbase::func_8bd44(ticks, provider);
+    var listener = new shared[0x2ad6]();
+    var record = new shared[0x14ef]();
+    scriptbase::func_8bd44(ticks, record);
+    StoryState state = new_state(maker, gate, record);
+    var visits = new shared[0x3b40]();           // whom the steps tell of a visit
+    shared::func_2f3b15(visits);
+    var executor = new shared[0x2efb]();
+    shared::func_8d68ad(executor, maker, visits);
+    var bridge = new shared[0x5053]();
+    shared::func_413d76(bridge, state, executor, executor);
+    scriptbase::func_8bd44(ticks, executor);
+    scriptbase::func_8bd44(ticks, state);
+    scriptbase::func_8bd44(ticks, bridge);
+    var loader = new shared[0x6162]();
+    loader.ref_8 = provider;
+    loader.ref_10 = new shared[0x4589]();
+    var restorer = new shared[0xee5]();
+    restorer.ref_18 = provider;
+    restorer.ref_20 = maker;
+    scriptbase::func_8bd44(ticks, restorer);
+    var runner = new shared[0x45d9]();
+    shared::func_6f7ad4(runner, provider, loader, restorer, state, activities, listener, asset_owner, gate, record, steps, 1);
+    scriptbase::func_8bd44(ticks, runner);
+    return runner;
+}
+
+func StoryState new_state(var maker, var gate, var record) {
+    StoryState state = new StoryState();
+    var signals = new shared[0x425b]();
+    signals.ref_8 = box(shared[0x4e5], 0);
+    state.ref_a0 = signals;
+    var signal_counts = new headerdata[0x253f]();
+    headerdata::func_1f3450(signal_counts);
+    state.ref_a8 = signal_counts;
+    var arriving = new shared[0x3521]();
+    arriving.ref_8 = box(shared[0x42b4], 0);
+    state.ref_b0 = arriving;
+    var started = new shared[0x204]();
+    started.ref_8 = box(shared[0x698f], 0);
+    state.ref_b8 = started;
+    var changed = new shared[0x204]();
+    changed.ref_8 = box(shared[0x698f], 0);
+    state.ref_c0 = changed;
+    var ended = new shared[0x426a]();
+    ended.ref_8 = box(shared[0x133a], 0);
+    state.ref_c8 = ended;
+    var finished = new shared[0x1934]();
+    finished.ref_8 = box(shared[0x2e83], 0);
+    state.ref_d0 = finished;
+    var reopened = new shared[0x1934]();
+    reopened.ref_8 = box(shared[0x2e83], 0);
+    state.ref_d8 = reopened;
+    state.ref_78 = maker;
+    state.ref_90 = gate;
+    state.ref_98 = record;
+    vcall_open(0, gate, shared[0x3b73], 11, engine_new(2, 0, state, &shared::func_7b7ca8));
+    return state;
+}

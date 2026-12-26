@@ -9,6 +9,7 @@ source of our own language that `scrcc` builds. It has been run; change `game/se
 | `render.py` | statements to text: fewer variables, declarations, classes, natives |
 | `port.py` | which functions, their names, and the four places where Vice City's story takes Rockstar's place (`VICE_CITY`) |
 | `machine.py`, `check.py` | run each original function and ours side by side with the same made-up answers from the rest of the game, and compare all they do |
+| `alive.py`, `test_story.py` | run our script on the libraries' real code, objects and all: the story's graph through new games, saves and loads |
 | `check_classes.py` | compares our class records with the originals: size, references, interfaces, flags, methods |
 
 ```

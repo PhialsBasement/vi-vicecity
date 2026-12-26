@@ -117,6 +117,8 @@ include "game/intro.scr";
 include "game/ride.scr";
 include "game/parking.scr";
 include "game/parked_spots.scr";
+include "game/story.scr";
+include "game/graph.scr";
 
 func void enter(Story self, int stage) {
     self.stage = stage;
@@ -235,6 +237,10 @@ func void tick_loading(Story self) {
         hand_over(self);
         return;
     }
+    begin_old_friend(self);
+}
+
+func void begin_old_friend(Story self) {
     begin_dressing(self.dresser);                    // for the scenes and after them
     self.intro = begin_scenes(0, SCENES_BEFORE_RIDE);
     enter(self, INTRO);
@@ -296,6 +302,7 @@ func void tick_waking(Story self) {
     }
     stop_looking(self.ride);
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
+    story_graph.is_friend_over = 1;
     enter(self, FREE);
 }
 
@@ -342,6 +349,7 @@ func void tick(Story self) {
     self.waited = self.waited + 1;
     tick_services(self.services);
     tick_dressing(self.dresser);
+    tick_graph();
     if (self.stage == STARTING_NEW_GAME) {
         tick_starting_new_game(self);
         return;
@@ -360,6 +368,10 @@ func void tick(Story self) {
     }
     if (self.new_game != 0) {                        // picked while the game was starting, it waits until here
         start_new_game(self);
+        return;
+    }
+    if (self.stage == FREE && is_running(AN_OLD_FRIEND)) {       // a save from the middle of it
+        begin_old_friend(self);
         return;
     }
     if (is_out_in_city(self)) {
@@ -391,7 +403,6 @@ func void main() {
     SET_TICK(engine_new(2, 0, story, &tick));
 }
 
-include "game/story.scr";
 include "game/services.scr";
 
 static int from_save;                // whether a save was loaded; make_services finds out

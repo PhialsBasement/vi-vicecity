@@ -1,61 +1,6 @@
 // Vice City's story, in the place of Rockstar's: what the rest of the game asks its story for.
 
-native void SET_MISSION_PAUSED(int paused) = 0x04464980;
-
-// The game's parts ask it whether a mission runs, which, and which are done. There are no missions yet, so it says none.
-class StoryRunner : object, shared[0x4642] at 4, scriptbase[0x7d2] at 16, scriptbase[0x3a5] at 17, scriptbase[0x1a4] at 18 {
-    flags = 0x102;                              // as the class of Rockstar's runner has
-    var gate;                                   // tells the free-time activities whether they may start
-    int paused;
-    method new = runner_pause;
-    method new = runner_resume;
-    method new = runner_is_paused;
-    method new = runner_is_mission_done;
-    method new = runner_current_mission;
-    method new = runner_is_closed;
-    method new = runner_add_listener;
-    method new = runner_remove_listener;
-    method new = runner_replay_mission;
-    method new = runner_running_missions;
-    method new = runner_find_mission;
-    method new = runner_mission_list;
-    method new = runner_begin;
-    method new = runner_prepare;
-    method new = runner_close;
-}
-
 const int TASK = 0x2e;                          // the engine's type of something that takes time
-const int TASK_DONE = 12;                       // its method that gives one that is over already
-const int GATE_SET_CLOSED = 5;
-
-func void set_paused(StoryRunner self, int paused) {
-    self.paused = paused;
-    vcall_open(0, self.gate, shared[0x3b73], 5, paused);
-    SET_MISSION_PAUSED(paused);
-}
-
-func void runner_pause(StoryRunner self) { set_paused(self, 1); }
-func void runner_resume(StoryRunner self) { set_paused(self, 0); }
-func var runner_is_paused(StoryRunner self) { return self.paused; }
-func var runner_is_mission_done(StoryRunner self, var mission) { return 0; }
-func var runner_current_mission(StoryRunner self) { return 0; }
-func var runner_is_closed(StoryRunner self) { return 0; }
-func void runner_add_listener(StoryRunner self, var listener) { }
-func void runner_remove_listener(StoryRunner self, var listener) { }
-func var runner_replay_mission(StoryRunner self, var mission, var stage, var options, var fast) { return engine_call(0x2e, 12); }
-func var runner_running_missions(StoryRunner self, var cancel) { return 0; }
-func var runner_find_mission(StoryRunner self, var test) { return 0; }
-func var runner_mission_list(StoryRunner self) { return 0; }
-func void runner_begin(StoryRunner self) { }
-func var runner_prepare(StoryRunner self) { return engine_call(0x2e, 12); }
-func var runner_close(StoryRunner self, var cancel) { return engine_call(0x2e, 12); }
-
-func var new_story_runner(var gate) {
-    StoryRunner runner = new StoryRunner();
-    runner.gate = gate;
-    set_paused(runner, 0);
-    return runner;
-}
 
 // The table of the story's missions, as Story000's func_4347a builds it, without a mission in it.
 func var[2] vice_city_missions(var services) {
