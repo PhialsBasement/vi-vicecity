@@ -368,7 +368,7 @@ In `research/`, each at the commit in `research/SOURCES.md`. Read them; do not r
     game's South Beach (0x6DE3B1FA, set 0xE659E371), over the whole city. Zone 0x28DCCB9C is bigger, but its set 0x8E15D302 has no walkers.
   - **Save**: the game gives the saved place (0x04461C00) only until the player becomes Jason (sub_1457D65D0 applies and deletes it). `main` did that first, so the place was
     always 0, and the start fell back to Ocean Drive. `main` now asks first (`keep_saved_position`).
-  - Confirmed in the game, with the locks.
+  - Not yet seen in the game.
 - 20:28, seen by the owner: **people walk on the pavements**; a loaded save still goes to the mainland, after the flyover.
   - The start object (Class_38, `gamemodes` func_1f079c) puts the player down last, when the flyover ends, so after our `place_player`. For start kind 4 (resume at a mission's
     checkpoint, `gamemodes` func_1ff091) there is no place without a mission; it then falls back to -12.7, 11.0, 3.1 in Leonida. That our saves come as kind 4 is reasoned, not seen.
@@ -381,14 +381,14 @@ In `research/`, each at the commit in `research/SOURCES.md`. Read them; do not r
     that names an area; only spots in it count. The first provider asks for purpose 0, which no stock spot has. The others ask for 2.
   - The manager cuts the searched place to x -12000..3500, y -8000..10400: Leonida. The city lies north of that, so without an area it found Leonida's nearest spot.
   - Ours: `respawns.zmt` (`build_zones.py`), 7 spots with purpose 0 before the hospitals and police stations; `game/respawn.scr` is only the first provider's area function: in the
-    city it names our zone and gives the uncut place, elsewhere it names a zone without such spots, so that Rockstar's providers go on. Confirmed in the game, with the locks.
+    city it names our zone and gives the uncut place, elsewhere it names a zone without such spots, so that Rockstar's providers go on. Not yet seen in the game.
 - 21:00, seen by the owner: **a loaded save goes on where it was made.** The places to come back to after a death (installed 20:57) are not seen yet.
 - Crash 0x1410DB427 when Load is opened after a manual save in the same pause: PengVIn's, not ours (`pengvin_menu/save_names.rs`, `on_text`: it applies a name to the text node of a row
   that the game has freed). Close the pause menu in between. Not fixed; waits for the owner's go-ahead.
 - 21:14, seen by the owner: a death still leads to Leonida. The area function sat on the providers of `f_27e8a` (`s151c000` func_2b8d8e), which serve only the first spawn of a session
   (cause 0x8C56D5FD, `shared` func_233cee). Each death and arrest takes its setup from the first function of the object of `s151c000` func_2b90cc (func_2184eb): five providers, all purpose 2.
   Now `make_respawn_setup` in `game/respawn.scr` stands there: func_2184eb with func_227f46 for the chain, so ours comes first and Rockstar's five after it. Run offline beside
-  Rockstar's own (`/tmp/opencode/dq/rsrun.py`): the same five, ours before them, for both causes. Confirmed in the game, with the locks.
+  Rockstar's own (`/tmp/opencode/dq/rsrun.py`): the same five, ours before them, for both causes. Not yet seen in the game.
 - 21:25, seen by the owner: **after a death the player comes back in Vice City.** But a loaded save led to Leonida again: the 21:19 build had taken the area function off the providers of
   `f_27e8a`. They are the ones for loading a save (`s151c000` func_3407fd: the nearest place to the saved position), so the save had worked by them, not by the start position alone.
   Now both have it: `with_vice_city_respawns` (loading) and `vice_city_respawns` (death, arrest). Run offline: ours is first in all three. Loading in this build not yet seen.
