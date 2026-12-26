@@ -28,6 +28,9 @@ native void DISABLE_CONTROL_ACTION(int kind, int control, int off) = 0x04bc94f0;
 native int BLIP_ADD_FOR_COORDS(int style, var[2] at) = 0x044bbfe0;
 native int BLIP_OVERRIDE_COLOUR(int blip, int on, int colour) = 0x044bc410;
 native void REMOVE_BLIP(var blip) = 0x044c2080;
+native int BLIP_ADD_MODIFIER(int blip, int modifier) = 0x044bc2f0;
+native void SET_GPS_ROUTE_TO_BLIP(int kind, int blip) = 0x045043d0;                               // kind 0 is the player's own waypoint, which Rockstar's missions set
+native void CLEAR_GPS_ROUTE(int kind) = 0x044fcf20;
 native void DRAW_LIGHT_WITH_RANGE(var[2] at, int red, int green, int blue, float range, float strength) = 0x03c07a90;
 native int CREATE_CAM_WITH_PARAMS(int kind, var[2] at, var[2] turn, float field_of_view, int active, int order) = 0x03ccfee0;
 native void SET_CAM_ACTIVE(int camera, int active) = 0x03cd64a0;
@@ -71,6 +74,8 @@ const int HELP_BOX = 0xede11bcf;                 // the part of the screen
 const int STORY_TITLE = 0x5c512fb8;              // the look that all of the story's titles have
 
 const int BLIP_STYLE_OBJECTIVE = 0x1857a152;
+const int BLIP_MODIFIER_OBJECTIVE = 0xe80a86f4;
+const int GPS_WAYPOINT = 0;
 const int COLOR_PINK = 0x561646e4;
 const int DEFAULT_SCRIPTED_CAMERA = 0x019286a9;
 const float FIELD_OF_VIEW = 45.0;                // degrees
@@ -142,6 +147,7 @@ class Ride : object {
     var scene;
     int camera;
     int blip;
+    int has_route;                               // the GPS leads to the blip
     int told;                                    // how many of the step's messages have been shown
     int told_near;
     int has_looked;                              // at the marker in the lobby
@@ -201,7 +207,17 @@ func bool player_in_area(float west, float south, float east, float north) {
 
 func void add_blip(Ride self, float x, float y, float z) {
     self.blip = BLIP_ADD_FOR_COORDS(BLIP_STYLE_OBJECTIVE, position_of(x, y, z));
+    BLIP_ADD_MODIFIER(self.blip, BLIP_MODIFIER_OBJECTIVE);
     BLIP_OVERRIDE_COLOUR(self.blip, 1, COLOR_PINK);
+}
+
+// Once: a waypoint that the player sets later stays theirs.
+func void lead_to_blip(Ride self) {
+    if (self.has_route != 0) {
+        return;
+    }
+    self.has_route = 1;
+    SET_GPS_ROUTE_TO_BLIP(GPS_WAYPOINT, self.blip);
 }
 
 func void take_blip_away(Ride self) {
@@ -209,6 +225,10 @@ func void take_blip_away(Ride self) {
         int blip = self.blip;
         REMOVE_BLIP(&blip);
         self.blip = 0;
+    }
+    if (self.has_route != 0) {
+        self.has_route = 0;
+        CLEAR_GPS_ROUTE(GPS_WAYPOINT);
     }
 }
 
@@ -660,6 +680,9 @@ func void tick_blip(Ride self, int time) {
     bool shown = time >= BLINKS_END || (time - BLIP_AT) / BLINK % 2 == 0;
     if (shown && self.blip == 0) {
         add_blip(self, DOOR_X, DOOR_Y, DOOR_Z);
+    }
+    if (time >= BLINKS_END) {
+        lead_to_blip(self);
     }
     if (!shown) {
         take_blip_away(self);

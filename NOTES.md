@@ -568,3 +568,5 @@ GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); o
 - **How Rockstar's missions are made**, for the next step: a script of its own, with a class from `s35b000` 0x97. Each stage is a checkpoint with a place. `s35b000` func_18d77 fails it with a reason;
   `WorldEvents` func_02a9e shows Retry Checkpoint, Restart Mission, Quit Mission. Smallest example: `billionairevisitlawyer` (0x8b3000), 29 KB. `shared` func_87e415 is a minigame's screen, not this one.
 - `shared` func_4b6dd1 starts a script (native 0x03DDF420). Tools: `research/graph/` (`cls.py`, `impl.py`, `owner.py`, `f.sh`), which expect to be in /tmp/opencode/graph.
+- An objective on the map, as Rockstar's missions have it: BLIP_STYLE_OBJECTIVE, with BLIP_MODIFIER_OBJECTIVE (0xe80a86f4), and a route: native 0x045043D0 (0, blip), cleared by 0x044FCF20 (0). It is the player's own waypoint,
+  so it is set once, after the blip has stopped blinking (`lead_to_blip`). Not yet seen.
