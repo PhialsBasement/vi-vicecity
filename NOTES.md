@@ -231,7 +231,7 @@ In `research/`, each at the commit in `research/SOURCES.md`. Read them; do not r
   still flooded.
 - Seen by the owner: with ground heights the flood only lost its waves. The list of water rectangles found (read live); ours made.
 - Seen by the owner: the sunken square is dry, and it all works.
-- Lights: 2,329 of 248 models, 3,954 standing in the city. Checked in the files, not yet seen. The start is at 21:00 to see them.
+- Lights: 2,329 of 248 models, 3,954 standing in the city. Checked in the files, not yet seen. (A new game began at 21:00 to see them; since 21:50 at 7:30.)
 - Seen by the owner: a car wrecks itself on a lamp post, which should break. The game has 79 breakable street lights to make ours from.
 - Seen by the owner: no light at all, in or out: they were in the extension with names. Moved to the plain one.
 - Seen by the owner: all lights work as intended. Lit windows, neon and glowing bulbs made. Not yet seen.
@@ -401,10 +401,66 @@ Not in this part: Lucia (stays off), parked cars and people who hang around (aft
 1. `int_a` 20:00, clear, at 664.411 -744.707 21.0, 70.2 s; card Intro_1 fades in from 1.5 s and out from 6 s. Actors Sonny, two friends, two goons; glasses, chair, tables, tray.
 2. `int_m` 6:00, at -1168.536 -15.298 9.679, 30.6 s, card Intro_2; goons, Ken, Tommy, plane, car, case. Five cars drive by at 5 to 5.5 m/s while it plays.
 3. `int_d` 6:30, card Intro_3; the deal and the ambush: Tommy, Ken, two goons, three gunmen, dealer, helicopter, cases, muzzle flashes at given times.
-4. Movie `GTAtitles`, 79 s, may be skipped.
+4. The titles: the film `GTAtitles.bik` (97.8 s at 30 a second, stopped by the script after 79 s, may be skipped). **The original film itself goes in, unchanged** (the owner: exact, no
+   replica). The four cutscenes are live scenes, with the original's animations, cameras, times and voices.
 5. 19:45: Ken's car plays recording 2992 at 1.15 speed from 555.13 -304.68 5.41, Tommy as passenger; lines INTRO1 to INTRO4 (R1_AA, R1_BA, R1_BB, R1_BC); cameras (549.583 -263.821 5.423 to 549.573 -264.821 5.414; 2 s later 537.880 -275.433 6.108 to 538.771 -275.888 6.091), 45 degrees; card Intro_4 fades out. Ken gets out and walks off; the player stands at 568.261 -284.221 5.156, heading 210.
 6. Control. HELP42, blip at 671.029 -747.042 4.934, radar blinks; BRID_CL; in a car the line R1_BD. Near the hotel HELP44; marker 1.3 m; a look at 696.6 -777.6 (HELP16, 4 s); blip and marker at 642.789 -755.855 5.974; on entering 656.296..660.846, -748.324..-740.824 a look at it (HELP19, 3 s).
 7. At the marker (1.8 m): wanted level cleared, camera, Tommy walks to 637.021 -754.877, fade out 1 s; 19:00; `int_b` at 664.411 -744.707 22.0, 81.2 s, title INT_B.
 8. Mission passed S_INT_B; 7:30; player at 660.337 -733.43 14.48; NEHELP1 for 5 s; control.
 
 GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); ours are to be the same, in the pack.
+- 26 December, 22:10: the titles need no conversion: the game's own `Bink2Scarlett.dll` opens the untouched `GTAtitles.bik` (3840x2160) and decodes it in 3.7 ms a frame. Eight frames
+  across the film agree with ffmpeg's decoder at 40 dB or better. The game's scripts have calls that make, play and draw a film full screen (`rykers-mod/sandbox/gametv.h`: make
+  0x41A3B779106F0024, play 0xA5016779EEC949E3, progress 0xCACA84DF879BF2D4); a change set names films as BINK_FILE. Not yet in the pack.
+- The four cutscenes are decoded (`converter/iv_*.py`, `export_scenes.py`): 62 of 62 checks of `test_iv_scenes.py` passed.
+- 22:30: **the titles are in the pack and play in New Game** (`game/film.scr`, `build_pack.py` with FILMS): the untouched file as `movies/gtatitles.bk2`, listed as BINK_FILE; its name for
+  scripts is the joaat of the path after `movies/` without the ending. Request 0x03c12810, state 0x03c08cd0 (2: ready), volume 0x03c128e0, play 0x03c0fcd0, draw each frame
+  0x03c07a00(film, 0.5, 0.5, 1, 1, 0, 255 x 4), progress 0x03c08d90 (per cent), stop 0x03c173c0, release 0x03c10830: as `shared` func_2b66f. It ends at 80.8%, 79 s, or with accept
+  or sprint. Seen by the owner: the picture plays; no sound, and the world's
+  sound went on. The film's sound needs 0x03c127c0(film, 1) (front end; `shared` func_41508d does it for a full screen), else the game wants a screen in the world for it (sub_1409F00C0).
+  In since 23:00, not yet heard. Open: to silence the world meanwhile; presets for 0x04bf0730 are objects of type 148 in `audio.rpf/224809cfb0444ed7.rpf/1f59393d72ae05bb`, 24 of them,
+  not read further.
+- 26 December, 22:15: **the title film is dropped** (the owner). It is out of the script and the pack; what was learnt about films stays above.
+- 26 December: **the cast is GTA VI's own people and cars** (the owner), with the original's movements, cameras and voices; sets and props are the original's. Ken's Mercedes is `schafter3`
+  (the owner asked for a Mercedes-like car; of the two Benefactor saloons it is the squarer one and 5.3 m long, the original 5.5 m), in the scenes and on the drive. Lined up by the
+  doors, its origin is 1.796 m in front of the original's rear axle and 0.234 m above it.
+- The scenes' converter: `vi_actor.py` fits people's movements (19 of 19, feet within 7 cm and heads within 12 cm of the original's), `scene_things.py` the sets and props. Not yet in the pack.
+- Which vehicles are ported (the owner): Vice City's special ones stay the originals, such as Cortez' yacht, the tycoon's limousine and the airport's plane. Ordinary ones are GTA VI's own:
+  Ken's Mercedes is `schafter3`, the helicopter of the ambush `maverick`.
+- 26 December, late: **the four cutscenes are in the pack `vicecity_scenes` and New Game plays them** (`game/intro.scr`), not yet seen. Built by `converter/`: `scene_things.py`, `convert_models`,
+  `convert_textures`, `build_scene_sound.sh`, `build_scene_text.sh`, `build_scene_pack.py`; `test_scene_pack.py` reads the pack back: all passed. A scene's methods (class 0xc27 of `native`):
+  0 request, 2 **ready** (state 5 and up; not "still loading"), 1 loading, 26 start, 28 stop, 30 playing, 31 over, 56 bind to a role.
+- Sound: `OpenVI/openvi/rpf9_sounds.py` reads and writes the sound tables (two stock ones back byte for byte). The waves are mounted by the archive's name (audio:/sfx/NAME/), the
+  tables by `config/chunklist.txt`. No list of packs is needed.
+- Left out so far: faces (GTA IV's have 24 bones, GTA VI's 90 tracks), the cards Intro_1 to 4, the cars that drive by in `int_m`, the muzzle flashes of `int_d`, and steps 5 to 7 (the drive).
+  Our own guesses: the strength of the restaurant's light (11.2), and which kind of name the subtitles' list needs (both kinds are there).
+- 26 December, 22:51: first run of the scenes: the pack mounted whole, and the game crashed at 0x144DD6E63 as it loaded `int_a`: a clip without intervals had no list for them, which the game
+  reads unasked. All 1,452 stock clips looked at have one, 579 of them empty. Fixed in `rpf9_anim_write.py`; every field of our clips and scenes now has a form that stock ones have.
+- 26 December, 23:05: **the four scenes play in the game** (seen by the owner). Wrong: things not in the hands or people not on the seats, white where dock plants are see-through, a white object
+  before the camera at the airport. Done about it, not yet seen:
+  - `scene_holds.py`: what is held goes with the stand-in's palm; who sits keeps the original's hip height; palms meet, not wrists; no IK (`ikFlags` 0); each person is made in the size as modelled
+    (0xFF8220B9: 1 four times), as stock scenes show that people have sizes of their own.
+  - `convert_models`: a solid material (bucket 0) whose texture is see-through in over 5% is cut out; 75 models of the city changed (`dockgrass`, bushes, fences).
+  - The white object is probably Ken's car: the original's camera is at its bonnet too (it fills 40 to 64% of those shots) and it is white there too; nothing else of ours comes near the camera.
+    Its paint preset was left out; now 0xCD4BD5B8, which a stock scene gives `schafter3`. `maverick` has 0x780CCCC7.
+- The scene template is now `story000.rpf/664c591c880ee1ee.rpf/9c75dccc13336e2a.zas`; what it has of its own scene is reset, checked field by field against the scenes that ran.
+- 26 December, 23:25 to midnight: **the people stay as they were first seen** (the owner): the changes of 23:05 to hips, hands, IK and size are taken back; `vi_actor.py` gives the first version's
+  numbers exactly. The white object was the plane: none of our objects moved at all. Causes, by 360 definitions and 36 plain models that stock scenes move:
+  - an object that a scene moves is of class 3, a thing (all 36), with the flags 0x1D20000; ours were 1, a part of the city, which stays where it is made (`moved_definition`);
+  - its model has a skeleton (all 36), if only of one bone (`vi_skeleton.c`, `test_skeletons.py`); ours had none.
+- The gunmen's guns are pieces of their bodies in GTA IV: cut out (`iv_pieces.c`, kind h) and moved with the right hand. The swivel chair's mesh is all on the base's bone, but the scenes turn and
+  tilt the seat's: its upper pieces go with that (kinds l and u); by the arm rests, that is how the sitters fit in it. `scene_holds.py` moves only what is held, never people.
+- 26 December, 23:40: crash at 0x144FB0715 on skipping from `int_a` to `int_m`: the game destroys a model's skeleton as a C++ array when the model is unloaded, and reads the number of bones from
+  the 16 bytes in front of the bones (sub_144FB05E0). All 36 stock models have it there; ours had 0xFFFFFFFF. Fixed in `vi_skeleton.c`, checked by `test_skeletons.py`.
+  A core dump of the game holds no game memory (it is shared memory, recorded with 0 bytes): the registers in the run log are what there is.
+- Ken is played by `cs_abe_gonzales`, the lawyer of GTA VI's story (the owner); `cs_statewide_attorney` is a woman.
+- 26 December, late: Sonny's room was there twice: the city has it (`vc_cut_int.wpl`, `mob_...`), and `int_a` and `int_b` animate a copy (`cs_sintlc`, `cs_sintlc2`) that is not in their cast.
+  The copies are out: only what the cast names is shown.
+- The airport scene (`int_m`) plays at 12:00, not 6:00: GTA VI is still dark then (the owner). The docks (`int_d`) play at 18:00, as in the Vice City of 2002 (the owner, from footage); NextGen has 6:30.
+- 27 December: a new game dresses Jason as Tommy (`game/clothes.scr`): Hawaiian Shirt (Teal Palms), Slinger Straight Jeans (Light Faded Indigo), Classic Low Tops (White & Almond), as the owner chose.
+  Outfits belong to a character by name; his own clothes are 0x9D26590D. "Tommy" in Kerosene's list is a tattoo. Open: whether a save keeps the clothes, as they are not added to his inventory.
+- 27 December: the owner has seen the four scenes with everything after 23:05 (things that move, guns, chair, plane, Abe, the times, one room) and says that all of it works.
+- 27 December: first dressing failed: named outfits only count when the game makes a character, and `_REFRESH_PED_CHARACTER_OUTFIT` left his clothes and drew two lines over his face.
+  Now `game/clothes.scr` takes his body from the ped (0x03E835F0), adds the clothes and puts them on with 0x03E829C0, as shared func_3dc2d4 and finalecontinue func_00444. Not seen in the game yet.
+  Abe's usual outfit is for a building site (helmet); his scenes use 0x7698AB05, that of his office scenes. Rotors turn by the engine: SET_VEHICLE_ENGINE_ON 0x04A93160 and SET_HELI_BLADES_FULL_SPEED 0x04A8FC00 while int_d plays.
+  The hotel scene and the first ride are at 20:00 (the owner: for the neon).

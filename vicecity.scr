@@ -59,6 +59,8 @@ class Story : object {
     var objective_lo;          // the conversation the objectives show on, two slots
     var objective_hi;
     var menu_listener;
+    Intro intro;
+    Dresser dresser;
     int new_game;              // set when the player picks New Game in the pause menu
     Services services;
 }
@@ -70,6 +72,7 @@ const int TO_MARKER = 3;
 const int TO_START = 4;
 const int STARTING_NEW_GAME = 5;
 const int ENDING = 6;
+const int INTRO = 7;            // a new game's scenes
 
 const int STORY_MODE = 0x5b5eeffe;       // joaat story000: the mode's name, whichever script runs it
 const int NEW_GAME = 1;
@@ -85,6 +88,7 @@ const int NEW_GAME_ITEM = 0xfabac191;
 
 const int JOINING_FRAMES = 600;          // then go on with whatever ped the player has
 const int LOADING_FRAMES = 300;
+const int DRESSING_LIMIT = 300;          // frames; then the scenes begin with whatever he wears
 // make_services begins it for a new game, as Rockstar's; there the first mission ends it.
 const int NEW_GAME_BLACKOUT = 0xa577f7ea;
 const int NEW_GAME_FADE_IN = 500;        // milliseconds, as most of Rockstar's
@@ -101,7 +105,8 @@ const float START_Z = 5.17;              // a metre over the ground
 const float MARKER_X = 660.0;
 const float MARKER_Y = 14384.0;
 const float MARKER_Z = 4.17;
-const int START_HOUR = 21;               // to see the street lights
+const int START_HOUR = 7;                // the morning after the hotel, as Vice City hands over
+const int START_MINUTE = 30;
 const float REACHED = 6.0;               // metres
 const float LOADED_RADIUS = 30.0;        // metres
 
@@ -114,6 +119,9 @@ const var FACTORY_RUINED = 0x4107099b43facb9a;
 const int GO_TO_LOCATION = 0x734a6b58;   // "Go to the ~o~location~s~", of the block of texts that is always loaded
 const int LINE_ID = 0x67e4d2d0;          // the usual objective line id
 const int TEXT_ID = 0x79301c77;          // the text record's default id
+
+include "game/clothes.scr";
+include "game/intro.scr";
 
 func void enter(Story self, int stage) {
     self.stage = stage;
@@ -266,11 +274,8 @@ func void tick_joining(Story self) {
     if (!DOES_ENTITY_EXIST(PLAYER_PED_ID())) {
         return;
     }
-    place_player();
     show_buildings_whole();
-    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);      // until there is ground to stand on
-    NEW_LOAD_SCENE_START_SPHERE(start_position(), LOADED_RADIUS, 0);
-    enter(self, LOADING);
+    load_start(self);
 }
 
 func void tick_loading(Story self) {
@@ -279,13 +284,44 @@ func void tick_loading(Story self) {
     }
     NEW_LOAD_SCENE_STOP();
     place_player();
-    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
-    if (!from_save) {
-        SET_CLOCK_TIME(START_HOUR, 0, 0, 0);
+    if (self.intro != 0) {
+        hand_over(self);
+        return;
     }
     SET_INITIAL_PLAYER_SPAWN_DONE();
     ANNOUNCE_MODE_STARTED();
     close_start_link();
+    if (from_save) {
+        hand_over(self);
+        return;
+    }
+    begin_dressing(self.dresser);                    // for the scenes and after them
+    self.intro = new Intro();
+    enter(self, INTRO);
+}
+
+func void load_start(Story self) {
+    place_player();
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);      // until there is ground to stand on
+    NEW_LOAD_SCENE_START_SPHERE(start_position(), LOADED_RADIUS, 0);
+    enter(self, LOADING);
+}
+
+// Its scenes play elsewhere, so the start has to load once more after them.
+func void tick_introduction(Story self) {
+    if (self.intro.number == 0 && self.intro.step == SCENE_PREPARING && is_dressing(self.dresser) && self.waited < DRESSING_LIMIT) {
+        return;                                      // the screen is black until then
+    }
+    if (tick_intro(self.intro)) {
+        return;
+    }
+    SET_CLOCK_TIME(START_HOUR, START_MINUTE, 0, 0);
+    begin_dressing(self.dresser);                    // the wardrobe service may have changed it meanwhile
+    load_start(self);
+}
+
+func void hand_over(Story self) {
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
     END_BLACKOUT(NEW_GAME_BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
     send_to(self, MARKER_X, MARKER_Y, MARKER_Z);
     enter(self, TO_MARKER);
@@ -316,6 +352,7 @@ func void start_new_game(Story self) {
 func void tick(Story self) {
     self.waited = self.waited + 1;
     tick_services(self.services);
+    tick_dressing(self.dresser);
     if (self.stage == STARTING_NEW_GAME) {
         tick_starting_new_game(self);
         return;
@@ -326,6 +363,10 @@ func void tick(Story self) {
     }
     if (self.stage == LOADING) {
         tick_loading(self);
+        return;
+    }
+    if (self.stage == INTRO) {
+        tick_introduction(self);
         return;
     }
     if (self.new_game != 0) {                        // picked while the game was starting, it waits until here
@@ -351,6 +392,7 @@ func void main() {
     Story story = new Story();
     CHANGE_PLAYER_CHARACTER(PLAYER_JASON, 0, 1, 1, 0, class_id(s2049000[0xfa]));
     enter(story, JOINING);
+    story.dresser = new Dresser();
     story.services = start_services();
     story.menu_listener = engine_new(2, 0, story, &on_menu_message);
     UI_COMPONENT_ADD(PAUSE_MENU, story.menu_listener);
