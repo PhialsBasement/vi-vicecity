@@ -9,7 +9,7 @@ work=$(realpath "$2") name=vicecity_map tools=$(realpath "$2")/tools
 sea=(0 15200 -0.7) ground=(-3072 18944)            # SEA_SPOT and GROUND_ of build_map_pack.py
 make -s -C "$here" BUILD="$tools"
 [ -d "$work/wdr" ] || "$here/unpack.sh" "$game" "$work"
-[ -f "$work/template/pavements.rpf" ] && [ -f "$work/template/navmesh.rpf" ] && [ -f "$work/template/zones.rpf" ] || "$here/templates.sh" "$work"
+[ -f "$work/template/pavements.rpf" ] && [ -f "$work/template/navmesh.rpf" ] && [ -f "$work/template/zones.rpf" ] && [ -f "$work/template/minimap.rpf" ] || "$here/templates.sh" "$work"
 cd "$work"
 python3 -W ignore "$here/test_map_files.py" template
 python3 -W ignore "$here/test_states.py"
@@ -28,6 +28,8 @@ python3 -W ignore "$here/test_ground.py" template out
 python3 -W ignore "$here/plan_water.py" "$game/common/data/water.dat" out "$name"            # out/water.json goes in the loader mod's folder
 python3 -W ignore "$here/convert_roads.py" nod out template city.tsv
 python3 -W ignore "$here/test_roads.py" out template
+python3 -W ignore "$here/convert_minimap.py" nod out            # out/minimap.json goes in the loader mod's folder too
+python3 -W ignore "$here/test_minimap.py" out
 python3 -W ignore "$here/plan_graph.py" out "$name"            # out/graph.json too
 python3 -W ignore "$here/test_graph.py" out
 python3 -W ignore "$here/plan_junctions.py" nod out city.tsv "$name"            # out/junctions.json goes in the loader mod's folder too

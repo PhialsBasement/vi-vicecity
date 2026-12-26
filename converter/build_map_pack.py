@@ -10,6 +10,7 @@ low-detail versions: each model shows in full as far as GTA IV's stand-in for it
 """
 import collections
 import itertools
+import json
 import math
 import os
 import shutil
@@ -397,6 +398,15 @@ def model_files(out, models):
         yield file, sized(data, model.system_size)
 
 
+def minimap_files(out):
+    """The tiles of the map and the minimap"""
+    with open(os.path.join(out, 'minimap_sizes.json')) as f:
+        sizes = json.load(f)
+    for file, system_size in sizes.items():
+        with open(os.path.join(out, 'minimap', file), 'rb') as f:
+            yield file, sized(f.read(), system_size)
+
+
 def folder_files(folder):
     """(file name, content) of each file there, all of them of one part"""
     for file in sorted(os.listdir(folder)):
@@ -454,6 +464,7 @@ def main(unpacked, out, name, folder):
         name + '_ground.rpf': (os.path.join(templates, 'ground.rpf'),
                                [(file, sized(data, size)) for file, data, size in ground_files(templates, out, GROUND_WEST, GROUND_NORTH)]),
         name + '_collision.rpf': (os.path.join(templates, 'models.rpf'), folder_files(os.path.join(out, 'collision'))),
+        name + '_minimap.rpf': (os.path.join(templates, 'minimap.rpf'), minimap_files(out)),
         name + '_roads.rpf': (os.path.join(templates, 'roads.rpf'), folder_files(os.path.join(out, 'roads'))),
         name + '_navmesh.rpf': (os.path.join(templates, 'navmesh.rpf'), folder_files(os.path.join(out, 'navmesh'))),
         name + '_pavements.rpf': (os.path.join(templates, 'pavements.rpf'), plain_files(os.path.join(out, 'pavements'))),

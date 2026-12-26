@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Takes the stock files that new ones start from out of the game. usage: templates.sh UNPACKED      makes UNPACKED/template
-# Needs RPF9_GAME and VICERPF. They are North Beach's archives, that of the sliding doors, that of the ground heights and that of the road nodes, found by the hash of their path.
+# Needs RPF9_GAME and VICERPF. They are North Beach's archives, that of the sliding doors, that of the ground heights, that of the road nodes and that of the map's tiles, found by the hash of their path.
 set -euo pipefail
 [ $# = 1 ] || { sed -n 2,3p "$0"; exit 2; }
-models=7394702d1570f964 metadata=ea7019705e178511 doors=cb3415e4608824c7 ground=56c320e9ffaba360 roads=b7602f9ff0471984 exe=$RPF9_GAME/game_scarlett_master.exe
+models=7394702d1570f964 metadata=ea7019705e178511 doors=cb3415e4608824c7 ground=56c320e9ffaba360 roads=b7602f9ff0471984 minimap=e35bbde809a4d16a exe=$RPF9_GAME/game_scarlett_master.exe
 work=$1/template
 mkdir -p "$work"
-for name in models metadata doors ground roads; do
+for name in models metadata doors ground roads minimap; do
 	"$VICERPF" extract --exe "$exe" "$RPF9_GAME/levels.rpf" -p "*${!name}*" -o "$work"
 	mv "$work/levels.rpf/${!name}.rpf" "$work/$name.rpf"
 done
