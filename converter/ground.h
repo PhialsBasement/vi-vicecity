@@ -8,6 +8,7 @@ typedef struct {
 	float west, north;                   // the corner of the first metre; the rows go south
 	float *highest, *lowest, *under;     // surfaces in each metre; under: the highest that is not above the sea
 	uint8_t *in_sea;
+	uint32_t *material;                  // of the highest surface
 } Ground;
 
 int ground_start(Ground *ground, float west, float north);
@@ -18,4 +19,6 @@ int ground_read_sea(Ground *ground, const char *water_dat, const float move[3]);
 int ground_write(const Ground *ground, const char *path);
 // Writes the lowest surface of each metre in the same form, for plan_water.py: a floor under a roof, or -300 m.
 int ground_write_floors(const Ground *ground, const char *path);
+// Writes a byte for each metre: whether its highest surface is earth or a street, and so no roof. For convert_minimap.py.
+int ground_write_earth(const Ground *ground, const char *path);
 void ground_free(Ground *ground);

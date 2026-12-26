@@ -224,6 +224,8 @@ int main(int argc, char **argv) {
 	if (!ground_write(&world.ground, path)) return perror(path), 1;
 	snprintf(path, sizeof path, "%s/floors.raw", folder);
 	if (!ground_write_floors(&world.ground, path)) return perror(path), 1;
+	snprintf(path, sizeof path, "%s/earth.raw", folder);
+	if (!ground_write_earth(&world.ground, path)) return perror(path), 1;
 	ground_free(&world.ground);
 	printf("the ground is written; the sea has %d areas\n", sea);
 	if (!find_road_floors(&world, folder)) return fprintf(stderr, "no road_points.txt in %s\n", folder), 1;
