@@ -1,6 +1,6 @@
 // The main script of the story: the game starts it where it would start Story000.
 // It starts all that a game needs besides a story: police, shops, phone, saves and so on (game/services.scr, Story000's own, in our source).
-// Then it brings the player into the world and offers one marker after the other, which is all the story there is yet.
+// Then a new game plays the introduction and its mission; a loaded one goes on where it was saved.
 script "vicecity";
 
 import 0x08d17348 as shared;
@@ -30,8 +30,6 @@ native void SET_CLOCK_TIME(int hour, int minute, int second, int p3) = 0x03cd69a
 native void REQUEST_IPL(var name) = 0x04469f30;
 native void REMOVE_IPL(var name) = 0x04469d40;
 native void SET_INITIAL_PLAYER_SPAWN_DONE() = 0x04462b80;          // also lifts the engine's own black screen
-native var[2] CREATE_NEW_SCRIPTED_CONVERSATION() = 0x04bf3240;
-native void ADD_PED_FOR_DIALOGUE(var[2] conversation, int slot, var[2] ped) = 0x04bf0ae0;
 native void UI_COMPONENT_ADD(int component, var listener) = 0x044ccf90;      // the game calls the listener with each message
 native void UI_COMPONENT_REMOVE(int component, var listener) = 0x044ce510;
 // The engine starts story mode through a link, and refuses any other link until the script says that it is done with this one.
@@ -47,8 +45,6 @@ native int REQUEST_MODE(int mode, int new_game) = 0x03c0fe80;
 native int IS_MODE_STARTING() = 0x04461d70;
 // The engine reads the latest save at each start, and restarts nothing until the script has taken what it wants of it. We keep nothing there yet.
 native int IS_SAVE_WAITING(var mode, var character) = 0x04461dc0;
-native void CLEAR_SCRIPTED_SCENE_SLOT(var[2] conversation, int slot) = 0x04bf2a40;
-native void PLAY_SCRIPTED_SCENE_SLOT(var[2] conversation, var definition, var text, int slot, int a, int b) = 0x04bf99b0;
 
 include "game/start.scr";
 include "game/respawn.scr";
@@ -56,11 +52,11 @@ include "game/respawn.scr";
 class Story : object {
     int stage;
     int waited;                // frames in this stage
-    var objective_lo;          // the conversation the objectives show on, two slots
-    var objective_hi;
     var menu_listener;
     Intro intro;
     Dresser dresser;
+    Ride ride;
+    int woke_at;               // the game's time, 0 before
     int new_game;              // set when the player picks New Game in the pause menu
     Services services;
 }
@@ -68,11 +64,13 @@ class Story : object {
 // Stages
 const int JOINING = 1;         // waiting for the character
 const int LOADING = 2;         // the world round the start loads
-const int TO_MARKER = 3;
-const int TO_START = 4;
 const int STARTING_NEW_GAME = 5;
 const int ENDING = 6;
-const int INTRO = 7;            // a new game's scenes
+const int INTRO = 7;           // a new game's scenes up to the ambush
+const int RIDING = 8;          // from there to the hotel, game/ride.scr
+const int AT_HOTEL = 9;        // the scene there
+const int WAKING = 10;         // the morning after
+const int FREE = 11;
 
 const int STORY_MODE = 0x5b5eeffe;       // joaat story000: the mode's name, whichever script runs it
 const int NEW_GAME = 1;
@@ -94,7 +92,7 @@ const int NEW_GAME_BLACKOUT = 0xa577f7ea;
 const int NEW_GAME_FADE_IN = 500;        // milliseconds, as most of Rockstar's
 const int BLACKOUT_KIND = 21;
 
-// Ocean Drive, and a point 56 m further along it. Vice City stands 15,200 m north of where GTA IV had it, and 0.7 m lower (converter/build_map_pack.py).
+// Ocean Drive. Vice City stands 15,200 m north of where GTA IV had it, and 0.7 m lower (converter/build_map_pack.py).
 const float CITY_WEST = -1900.0;
 const float CITY_EAST = 1900.0;
 const float CITY_SOUTH = 13200.0;
@@ -102,12 +100,9 @@ const float CITY_NORTH = 17600.0;
 const float START_X = 655.0;
 const float START_Y = 14328.0;
 const float START_Z = 5.17;              // a metre over the ground
-const float MARKER_X = 660.0;
-const float MARKER_Y = 14384.0;
-const float MARKER_Z = 4.17;
 const int START_HOUR = 7;                // the morning after the hotel, as Vice City hands over
 const int START_MINUTE = 30;
-const float REACHED = 6.0;               // metres
+const int WAKING_TIME = 5000;            // milliseconds
 const float LOADED_RADIUS = 30.0;        // metres
 
 // Two buildings that a mission blows up, each as it was and as it is left: vicecity_map_building_site_whole and so on.
@@ -116,12 +111,9 @@ const var SITE_RUINED = 0x1c166638f8e51ba3;
 const var FACTORY_WHOLE = 0x0b00823314d39cb9;
 const var FACTORY_RUINED = 0x4107099b43facb9a;
 
-const int GO_TO_LOCATION = 0x734a6b58;   // "Go to the ~o~location~s~", of the block of texts that is always loaded
-const int LINE_ID = 0x67e4d2d0;          // the usual objective line id
-const int TEXT_ID = 0x79301c77;          // the text record's default id
-
 include "game/clothes.scr";
 include "game/intro.scr";
+include "game/ride.scr";
 
 func void enter(Story self, int stage) {
     self.stage = stage;
@@ -138,6 +130,7 @@ func void show_buildings_whole() {
     swap_map(FACTORY_RUINED, FACTORY_WHOLE);
 }
 
+// For the missions that blow them up.
 func void show_buildings_ruined() {
     swap_map(SITE_WHOLE, SITE_RUINED);
     swap_map(FACTORY_WHOLE, FACTORY_RUINED);
@@ -201,65 +194,13 @@ func var[2] position_of(float x, float y, float z) {
     return at;
 }
 
-func var objective_text(int label) {
-    var lines = box(s2049000[0x63e], 1);
-    var line = aref(lines, 0);
-    s2049000::func_11e2b(line, LINE_ID);
-    store32(line, 0x84, label);
-    var text = new s2049000[0x4b7]();
-    s2049000::func_11e2b(ptradd(text, 8), TEXT_ID);
-    store_ref(text, 0xf8, lines);
-    store32(text, 0x6c, 2);
-    return text;
-}
-
-// A place with a map marker, as 0x2d39000 func_023c3 builds it.
-func var position_target(float x, float y, float z) {
-    var position = new s2049000[0x27]();
-    store32(position, 8, 0);
-    store32(position, 0xa8, x);
-    store32(position, 0xac, y);
-    store32(position, 0xb0, z);
-    var styles = box(s2049000[0xf84], 3);
-    aset(styles, 0, 0x6097d231);
-    aset(styles, 1, 0xda5e1f53);
-    aset(styles, 2, 0xedf7d6cb);
-    position.u8_18 = 1;                              // the marker's look: as WorldEvents func_142a3 fills it
-    position.ref_20 = styles;
-    position.u8_50 = 1;
-    position.u8_53 = 1;
-    var target = new shared[0x4373]();
-    store_ref(target, 0x28, position);
-    var flags = new s2049000[0xc1f]();
-    store32(flags, 8, 0);
-    store32(flags, 0xc, 0);
-    store_ref(target, 0x30, flags);
-    return target;
-}
-
-func void send_to(Story self, float x, float y, float z) {
-    if (self.objective_lo == 0 && self.objective_hi == 0) {
-        var made[2] = CREATE_NEW_SCRIPTED_CONVERSATION();
-        ADD_PED_FOR_DIALOGUE(made, 0, PLAYER_PED_ID());
-        self.objective_lo = load64(&made, 0);
-        self.objective_hi = load64(&made, 8);
-    }
-    var handle[2];
-    store64(&handle, 0, self.objective_lo);
-    store64(&handle, 8, self.objective_hi);
-    CLEAR_SCRIPTED_SCENE_SLOT(handle, 0);
-    var target = position_target(x, y, z);
-    vcall(target, s2049000[0x7ba], 4, handle, 0);
-    PLAY_SCRIPTED_SCENE_SLOT(handle, vcall(target, s2049000[0x7ba], 5), objective_text(GO_TO_LOCATION), 0, -1, 0);
-}
-
-func bool player_at(float x, float y) {
+func bool player_within(float x, float y, float distance) {
     var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
     float dx = load32(&at, 0);
     float dy = load32(&at, 4);
     dx = dx - x;
     dy = dy - y;
-    return dx * dx + dy * dy < REACHED * REACHED;
+    return dx * dx + dy * dy < distance * distance;
 }
 
 func void place_player() {
@@ -284,10 +225,6 @@ func void tick_loading(Story self) {
     }
     NEW_LOAD_SCENE_STOP();
     place_player();
-    if (self.intro != 0) {
-        hand_over(self);
-        return;
-    }
     SET_INITIAL_PLAYER_SPAWN_DONE();
     ANNOUNCE_MODE_STARTED();
     close_start_link();
@@ -296,7 +233,7 @@ func void tick_loading(Story self) {
         return;
     }
     begin_dressing(self.dresser);                    // for the scenes and after them
-    self.intro = new Intro();
+    self.intro = begin_scenes(0, SCENES_BEFORE_RIDE);
     enter(self, INTRO);
 }
 
@@ -307,7 +244,6 @@ func void load_start(Story self) {
     enter(self, LOADING);
 }
 
-// Its scenes play elsewhere, so the start has to load once more after them.
 func void tick_introduction(Story self) {
     if (self.intro.number == 0 && self.intro.step == SCENE_PREPARING && is_dressing(self.dresser) && self.waited < DRESSING_LIMIT) {
         return;                                      // the screen is black until then
@@ -315,16 +251,55 @@ func void tick_introduction(Story self) {
     if (tick_intro(self.intro)) {
         return;
     }
+    self.ride = begin_ride();
+    enter(self, RIDING);
+}
+
+func void tick_riding(Story self) {
+    if (tick_ride(self.ride)) {
+        return;
+    }
+    self.intro = begin_scenes(HOTEL_SCENE, HOTEL_SCENE + 1);
+    enter(self, AT_HOTEL);
+}
+
+func void tick_at_hotel(Story self) {
+    if (tick_intro(self.intro)) {
+        return;
+    }
     SET_CLOCK_TIME(START_HOUR, START_MINUTE, 0, 0);
     begin_dressing(self.dresser);                    // the wardrobe service may have changed it meanwhile
-    load_start(self);
+    put_player(WAKE_X, WAKE_Y, WAKE_Z, 0.1);
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);
+    NEW_LOAD_SCENE_START_SPHERE(position_of(WAKE_X, WAKE_Y, WAKE_Z), LOADED_RADIUS, 0);
+    enter(self, WAKING);
+}
+
+func void tick_waking(Story self) {
+    if (self.waited < LOADING_FRAMES) {
+        return;
+    }
+    if (self.woke_at == 0) {
+        self.woke_at = GET_GAME_TIMER();
+        NEW_LOAD_SCENE_STOP();
+        put_player(WAKE_X, WAKE_Y, WAKE_Z, 0.1);
+        look_from(self.ride, position_of(663.181, 14465.059, 15.365), -16.82, 25.13);
+        show_help(BED_SAVES, WAKING_TIME);
+        END_BLACKOUT(NEW_GAME_BLACKOUT, 1000, BLACKOUT_KIND);
+        return;
+    }
+    if (GET_GAME_TIMER() - self.woke_at < WAKING_TIME) {
+        return;
+    }
+    stop_looking(self.ride);
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
+    enter(self, FREE);
 }
 
 func void hand_over(Story self) {
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
     END_BLACKOUT(NEW_GAME_BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
-    send_to(self, MARKER_X, MARKER_Y, MARKER_Z);
-    enter(self, TO_MARKER);
+    enter(self, FREE);
 }
 
 // As shared func_25d60e: until the engine takes it. Then it ends this script and starts it anew.
@@ -341,6 +316,9 @@ func void tick_starting_new_game(Story self) {
 
 func void start_new_game(Story self) {
     self.new_game = 0;
+    if (self.ride != 0) {
+        break_off_ride(self.ride);
+    }
     UI_COMPONENT_REMOVE(PAUSE_MENU, self.menu_listener);         // it would outlive this script
     stop_services(self.services);
     close_start_link();
@@ -373,17 +351,16 @@ func void tick(Story self) {
         start_new_game(self);
         return;
     }
-    // Until there are missions, the markers try the two states of the buildings.
-    if (self.stage == TO_MARKER && player_at(MARKER_X, MARKER_Y)) {
-        show_buildings_ruined();
-        send_to(self, START_X, START_Y, START_Z);
-        enter(self, TO_START);
+    if (self.stage == RIDING) {
+        tick_riding(self);
         return;
     }
-    if (self.stage == TO_START && player_at(START_X, START_Y)) {
-        show_buildings_whole();
-        send_to(self, MARKER_X, MARKER_Y, MARKER_Z);
-        enter(self, TO_MARKER);
+    if (self.stage == AT_HOTEL) {
+        tick_at_hotel(self);
+        return;
+    }
+    if (self.stage == WAKING) {
+        tick_waking(self);
     }
 }
 

@@ -469,3 +469,44 @@ GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); o
   Its first build crashed as int_d loaded (0x14067EDF6): the list of actions was in the block of the action's struct, where the game writes vtables over whatever is there. Lists of pointers belong in block type 7;
   the writer now refuses the other. The merged clothes: seen on Jason at the airport, right. The owner has seen it all work: rotors, clothes in all scenes and in play, and after saving and loading.
   The hotel scene and the first ride are at 20:00 (the owner: for the neon).
+
+## The first mission, An Old Friend (27 December, seen and confirmed by the owner)
+
+- `game/ride.scr`: Ken's car arrives at his office at 20:00, he gets out and runs off, the player has control; help, blip, marker before the hotel, look at its door, marker in the lobby, `int_b`, 7:30 in Tommy's room.
+- The arrival is the scene `int_r` (`converter/scene_arrival.py`): car recording 2992 (`carrec.img`, an encrypted version 3 archive) at 1.15 speed, the script's three cameras, INTRO1 to INTRO4. The script makes the car
+  (`schafter3` for the Admiral) and Ken with 0x04A80260 and 0x04BC8CF0, sits them in, and gives the car to the scene for 4.5 s. Ken's outfit: 0x03E8F5E0 finds it, the ped is made with it.
+- `int_l` is only a sound, the storm warning R1_BD, played while the player sits in a car 14 to 24 s after he got control.
+- Help boxes: the service that `make_services` keeps in ref_108 (`shared` 0x2a86, method 1: label, priority, ms, -1, 9, 0, empty box).
+- Not as the original: no pink marker on the ground (GTA VI has none; a pink light instead), 0.25 s between the lines (the original waits for each to load), the title as a help box, no blinking radar (the blip blinks),
+  no car radio station, the bed does not save yet. 0x04BC9550 is not DISABLE_ALL_CONTROL_ACTIONS, whatever lists say (sub_144BED200).
+- First test: the arrival was left out, the help boxes were empty, the cameras looked anywhere, and an objective of the test markers was still on the map. Causes:
+  0x04A8D750 and 0x04A83BF0 take 32-bit names; cars and people need 0x04461060, 0x044695E0, 0x04460770 with the 64-bit ones. A table's texts show by hash only once a script has asked for it
+  (0x044CB470, joaat of the table's name). Angles are radians everywhere but in a field of view. The test markers are out; what a script leaves on the map outlives it, so `break_off_ride` clears up before a new game.
+- Second test: cameras right; boxes still empty, arrival still left out. A request for a table (0x044CB470) that finds it not loaded lets go of it at once, so asking each frame may never load it;
+  the help service asks properly, holds it and waits if its sixth argument names the table (`shared` func_3427dc). The arrival: run offline with a made-up game (`work/scenes/simulate_ride.py`, STORY_LISTING needed)
+  the script plays all of it, so something in the game says no. Found: the car's role named no model; 282 of 287 vehicles that scripts bring in stock scenes name theirs. Now it does. Not proven to be the cause.
+  If it fails again, a box shows a word of the game's own: Character (models), Car, Outfit, Driver (Ken), Vehicle (the scene).
+- Third test: boxes empty, arrival left out, still. The boxes: a pack's `textdatabases_*` has three lists; the first is the tables that are always loaded and searched for a text without a table named
+  (sub_14375B340, sub_1409B3270), the third is all tables, those of the first too. Ours was only in the third. Now in both; what the second test says of requests was beside the point.
+  The arrival: cause still not known. `game/ride.scr` now goes on without what fails: Ken's usual clothes, no Ken, the car made without waiting for its model, and the script itself drives the car on the
+  recorded way with the three cameras if the scene does not play (then without voices). `work/scenes/simulate_ride.py` runs all these cases offline.
+- Fourth test, with the game's memory read (allowed by the owner): the causes of both. The car: byte 0x46 of what 0x04A80260 gets was 1, which means that the model's name is of 32 bits (sub_144AB91F0); 0 now.
+  The boxes: our index of tables was loaded with all lists empty. vicerpf had changed only the first of each list's two sizes; they have to be the same (`converter/fix_text_lists.py`).
+- Fifth test: the arrival plays. The boxes were still empty, and by the memory the index of tables was never handed over: the game finds it by a tag of its archive entry (column 0x90456C0FBC4D5746,
+  value 0xD5C873E9070F64F7), which a file that is added does not get. Now ours takes the place of the stock index and is then renamed, and `build_scene_text.sh` stops if the tag or a name's hash is missing.
+  Ken was invisible: the fifth argument of 0x04BC8CF0 means hidden (sub_144BED9C0). The storm warning is 11 dB louder, as the owner found it lost beside the engine.
+- Sixth test: boxes still empty. By the memory our table is loaded with its texts, but the index still counts as empty, so the table is not in the list that is searched when no table is named (why is not known).
+  The help service names none (`shared` func_34289f). `show_help` in `game/ride.scr` now builds the box itself and names the table in 0x037589B0, whose first argument it is. The service is no longer used.
+- Texts: `converter/scene_texts.py` makes LINES.json for `build_scene_text.sh`.
+
+## Next, in this order (the owner, 27 December), once An Old Friend is confirmed
+
+1. Vice City on the main map and the minimap, in GTA VI's style.
+2. Parked cars where the original Vice City has them.
+- 27 December: the owner says that Ken is visible and that the rest of An Old Friend works. Open: whether the boxes that the script builds itself show their texts.
+3. The missions the way Story000 has them (the owner): its graph, not our stages. In Story000 func_4347a makes the table (`s151c000` func_a8ded adds a node by its name, func_fded5 hangs what unlocks it on that),
+   func_3eccf the story's steps, `shared` func_9c2e89 the runner. Ours are there but empty (`vice_city_missions`, 0, `StoryRunner`). An Old Friend becomes the first node, in place of the stages of `vicecity.scr`.
+- 27 December: the mission's name shows as those of Story000 (the owner): the feed `hud/feeds/mission_name`, by `scriptbase` func_33f1e (native 0x044C1A30, kind 6) with the look 0x5C512FB8 and 4 s, as the player gets
+  control. `s35b000` func_0b6e2 does it for Rockstar's. Vice City had it over the hotel scene. Not yet seen.
+- 27 December: seen by the owner: the help boxes that the script builds show their texts.
+- 27 December: seen by the owner: the mission's name shows as Story000's do. **An Old Friend is done**; next is the map.

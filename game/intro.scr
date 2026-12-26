@@ -17,7 +17,9 @@ const int SPRINT = 0x8ffc75d6;                   // joaat input_sprint
 const int TOMMY = 0x5411fee5;                    // joaat cstommy, his role
 const float SCENE_LOADED_RADIUS = 60.0;          // metres
 
-const int SCENE_COUNT = 4;
+const int SCENES_BEFORE_RIDE = 3;
+const int HOTEL_SCENE = 3;
+const int KEEP_CLOCK = -1;                       // as an hour
 
 // Steps of one scene
 const int SCENE_PREPARING = 0;
@@ -27,6 +29,7 @@ const int SCENE_FADING = 3;
 
 class Intro : object {
     int number;                                  // of the scene
+    int end;                                     // the first scene that is not to play
     int step;
     int waited;                                  // frames in this step
     var scene;
@@ -63,7 +66,7 @@ func SceneInfo scene_info(int number) {
         fill_scene(info, 0xb4103919, 0, 18, 0, 1);
         place_scene(info, -257.0, 14165.0, 6.8);
     } else {                                     // the hotel
-        fill_scene(info, 0x888b6210, 0x9a3237c09c72243c, 20, 0, 1);    // late enough for the neon (the owner)
+        fill_scene(info, 0x888b6210, 0x9a3237c09c72243c, KEEP_CLOCK, 0, 1);       // the ride there began at 20:00
         place_scene(info, 657.0, 14446.0, 21.0);
     }
     return info;
@@ -94,7 +97,9 @@ func void prepare_scene(Intro self, SceneInfo info) {
     SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), place, 0.0, 0, 1, -1.0);
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);
     SET_ENTITY_VISIBLE(PLAYER_PED_ID(), info.has_tommy);
-    SET_CLOCK_TIME(info.hour, info.minute, 0, 0);
+    if (info.hour != KEEP_CLOCK) {
+        SET_CLOCK_TIME(info.hour, info.minute, 0, 0);
+    }
     if (info.room != 0) {
         REQUEST_IPL(info.room);
     }
@@ -127,15 +132,15 @@ func void load_scene(Intro self) {
     go_to_step(self, SCENE_PLAYING);
 }
 
-func bool is_skipped(Intro self) {
-    if (self.waited < SKIP_AFTER) {
+func bool is_skip_pressed(int frames) {
+    if (frames < SKIP_AFTER) {
         return false;
     }
     return IS_CONTROL_PRESSED(0, ACCEPT) != 0 || IS_CONTROL_PRESSED(0, SPRINT) != 0;
 }
 
 func void play_scene(Intro self) {
-    if (!is_scene_over(self.scene) && !is_skipped(self)) {
+    if (!is_scene_over(self.scene) && !is_skip_pressed(self.waited)) {
         return;
     }
     BEGIN_BLACKOUT(NEW_GAME_BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
@@ -159,9 +164,16 @@ func void leave_scene(Intro self, SceneInfo info) {
     go_to_step(self, SCENE_PREPARING);
 }
 
+func Intro begin_scenes(int first, int end) {
+    Intro self = new Intro();
+    self.number = first;
+    self.end = end;
+    return self;
+}
+
 // Whether it goes on. It begins and ends with a black screen.
 func bool tick_intro(Intro self) {
-    if (self.number == SCENE_COUNT) {
+    if (self.number == self.end) {
         return false;
     }
     self.waited = self.waited + 1;
