@@ -393,3 +393,18 @@ In `research/`, each at the commit in `research/SOURCES.md`. Read them; do not r
   `f_27e8a`. They are the ones for loading a save (`s151c000` func_3407fd: the nearest place to the saved position), so the save had worked by them, not by the start position alone.
   Now both have it: `with_vice_city_respawns` (loading) and `vice_city_respawns` (death, arrest). Run offline: ours is first in all three. Loading in this build not yet seen.
 - 21:3x, seen by the owner: **the first load at the start of the game and a load from the menu both go on in Vice City** (build of 21:26). A death in this build is not reported yet; it worked in the one before.
+
+## The opening: introduction and drive to the hotel (from `intro.sco`, read with `converter/iv_script.py`)
+
+Not in this part: Lucia (stays off), parked cars and people who hang around (after the first mission).
+
+1. `int_a` 20:00, clear, at 664.411 -744.707 21.0, 70.2 s; card Intro_1 fades in from 1.5 s and out from 6 s. Actors Sonny, two friends, two goons; glasses, chair, tables, tray.
+2. `int_m` 6:00, at -1168.536 -15.298 9.679, 30.6 s, card Intro_2; goons, Ken, Tommy, plane, car, case. Five cars drive by at 5 to 5.5 m/s while it plays.
+3. `int_d` 6:30, card Intro_3; the deal and the ambush: Tommy, Ken, two goons, three gunmen, dealer, helicopter, cases, muzzle flashes at given times.
+4. Movie `GTAtitles`, 79 s, may be skipped.
+5. 19:45: Ken's car plays recording 2992 at 1.15 speed from 555.13 -304.68 5.41, Tommy as passenger; lines INTRO1 to INTRO4 (R1_AA, R1_BA, R1_BB, R1_BC); cameras (549.583 -263.821 5.423 to 549.573 -264.821 5.414; 2 s later 537.880 -275.433 6.108 to 538.771 -275.888 6.091), 45 degrees; card Intro_4 fades out. Ken gets out and walks off; the player stands at 568.261 -284.221 5.156, heading 210.
+6. Control. HELP42, blip at 671.029 -747.042 4.934, radar blinks; BRID_CL; in a car the line R1_BD. Near the hotel HELP44; marker 1.3 m; a look at 696.6 -777.6 (HELP16, 4 s); blip and marker at 642.789 -755.855 5.974; on entering 656.296..660.846, -748.324..-740.824 a look at it (HELP19, 3 s).
+7. At the marker (1.8 m): wanted level cleared, camera, Tommy walks to 637.021 -754.877, fade out 1 s; 19:00; `int_b` at 664.411 -744.707 22.0, 81.2 s, title INT_B.
+8. Mission passed S_INT_B; 7:30; player at 660.337 -733.43 14.48; NEHELP1 for 5 s; control.
+
+GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); ours are to be the same, in the pack.
