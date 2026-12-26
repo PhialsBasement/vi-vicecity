@@ -510,3 +510,35 @@ GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); o
   control. `s35b000` func_0b6e2 does it for Rockstar's. Vice City had it over the hotel scene. Not yet seen.
 - 27 December: seen by the owner: the help boxes that the script builds show their texts.
 - 27 December: seen by the owner: the mission's name shows as Story000's do. **An Old Friend is done**; next is the map.
+
+## The map and the minimap (27 December, seen and confirmed by the owner)
+
+- Settings: `data.rpf` `data/ui/loose/map/data/map_data` (PSIN, `vicerpf convert` makes XML of it). The map is 21504 x 24576 m from its north-west corner -14336, 13312, in 21 x 24 tiles of 1024 m; the origin is at
+  column 14, row 13. Colours are in the same file. The edge comes from there. Our city is north of it: row 13 must become 18 and 24 rows 29 for an edge at 18432. Not yet tried.
+- Tiles: models in `levels.rpf` `levels/americas/map/minimap`, named `minimap_n01e02_LAYER`: 3d01_water_std (all 504), 3d01_terrain_std, 3d01_routes_std, 3d01_buildings_std, 3d01_buildings_ind, 3d01_reflections.
+  1,198 of 1,204 named. The 2,152 of `minimap_maps` are not known. sub_14168BD30 makes the names, sub_14168C1D0 the n01e02.
+- `map_buildings` counts tiles by number (row x columns + column, by sub_14168BD30), so rows added in the north shift its numbers. To check: the lists of 137, 13 and 10 in `map_data`.
+- `levels.rpf` e35bbde809a4d16a.rpf/d7daa4f068d0516b.zmt holds a 2048 x 2048 grid for -13000, -9000 to 7000, 11000 with -50 to 500: the heights, it seems. What uses it is not known.
+- The owner, after the second test: Leonida stays on the map.
+- Done: the grid keeps its size and moves north by 5 rows (row of the origin 18, north edge 18432). The loader mod's `minimap.rs` does it at 0x142A71BA1, between reading the settings and making the tiles, by `minimap.json`.
+  It also makes the layer `buildings_ind` be drawn whole (kind 1, not 2), as `map_buildings` counts the tiles of the stock grid. So no building of ours can be picked out alone.
+- `converter/convert_minimap.py` makes 142 tiles: 105 of sea, 15 with land, 9 with roads, 13 with buildings. Land and buildings are cut out of ground.raw; earth.raw (new, by convert_collision) says what is no roof.
+  Roads come from the nodes, without side ways. `vi_map_tile.py` writes the files; test_map_tile.py makes stock tiles again: same fields, points and triangles. test_minimap.py checks ours.
+- Colours: the second colour of a point is a number in the map's settings, the same as Leonida's for each kind.
+- Open: whether tiles of an added archive are found (sub_142A5A7D0 seems to be for that); the map's view held to Vice City; names of streets and districts; landmarks; lanes; reflections; the three other states of the mountain
+  tile n07w03 are by row 6 and column 11 of the grid, which is another tile now (the story sets them, so not in ours).
+- First test of the map: crash 0x145312EFF as the first tiles loaded, so tiles of an added archive are found. The record at +0xB0 of a tile's model is 0x70 bytes and was written with 0x50, so the game took the next record for a list
+  (+0x60 count, +0x68 list); the model's head is 0xE0, not 0xD0. +0x40 has a box for each piece of a mesh, now a real one. test_map_tile.py follows all pointers now and compares the size of every record. Not yet seen.
+- Second test: tiles load, crash 0x142A6B820 on opening the pause map: it goes through the layer `buildings_ind` by building (list at +56, count at +64 of a tile of kind 2), and we had made it kind 1. And the view stopped at 10228.
+  Now, in place of what is said above: the grid gets 5 rows more (29, 609 tiles) and all of Leonida stays; the kind stays; the tile numbers of `map_buildings` get 105 added as they are read (0x14168C087); the view's rectangle in
+  `data/ui/loose/map/controllers/mapcontroller` (-12288, -8198 to 4096, 10228) reaches 18232, changed as it is read (0x145B21377). Not yet seen.
+- To look at: `fog_data` covers -12288, -8192 to 4096, 10240 only.
+- Third test: the pause map opens and shows the city, but the cursor is pulled back to 13182 north: 5050 inside of the rectangle's side at 18232. Where the 5050 comes from is not known (not in `mapcontroller`), nor whether it changes with the
+  zoom. The side is at 23482 now, so that the cursor reaches 18432. Not yet seen. The dark area on the pause map is the fog of `fog_data`, which ends at 10240 north; left as it is.
+- **What holds the pause map's cursor**: not the rectangle in `mapcontroller` (left as the game has it again; the 5050 above was chance). sub_1422C94E0 copies a box from 0x1491C1BA0 as the map opens, and sub_1422C76A0 clamps to it. The box is that of
+  the navmesh `water_gps` (sub_140F91DE0), to 5118, 13182. The loader mod raises its north to 18432 at 0x1422C94E8. Not yet seen.
+- Seen by the owner: the cursor reaches the city, and the map shows its streets and buildings. Open then: no GPS route to a waypoint, and streets with gaps.
+- **GPS**: the route's slot is taken up at sub_142946270; sub_1429493C0 looks for the road next to the player and to the waypoint, and first moves both into a fixed box, to 4712 east and 10742 north. The loader mod takes the upper edges
+  away (0x142949528). The road graph is the one that the police use. Not yet seen.
+- Streets on the map: the land was over them at slopes. convert_minimap.py presses it down to 1 m under them. Not yet seen.
+- 27 December: the owner confirms the map, the minimap, the GPS routes and the streets. **The map is done**; next are the parked cars, then the missions by Story000's graph.
