@@ -15,7 +15,8 @@ This repository has the tools and the scripts that make it, and **no file of eit
 
 You need:
 - GTA VI's folder, with `game_scarlett_master.exe`, and Vice City NextGen's, with `GTAIV.exe`. Both are only read.
-- [vi-interiors](https://github.com/PhialsBasement/vi-interiors) beside this folder, set up with its own `./setup.sh GTA_VI_FOLDER`. That gets OpenVI, and finds the keys in your copy of the game.
+- [vi-interiors-vicecity](https://github.com/PhialsBasement/vi-interiors-vicecity) beside this folder and called `vi-interiors`: it is vi-interiors with the loader mod that this needs, and private as long as this is.
+  `git clone https://github.com/PhialsBasement/vi-interiors-vicecity vi-interiors`. Set it up with its own `./setup.sh GTA_VI_FOLDER`. That gets OpenVI, and finds the keys in your copy of the game.
 - Linux with gcc, make, Rust, Python, ffmpeg, OpenSSL, zlib and Capstone; `pip install -r OpenVI/requirements.txt`; about 16 GB of room.
 
 ```
