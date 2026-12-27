@@ -75,7 +75,7 @@ def make_scene(name, description, arrays, skeleton, models, movers, originals, t
     fittings = [fit_person(actor, arrays, skeleton, originals) for actor in people]
     for actor, fitting in zip(people, fittings):
         clips.append(actor_clip(role_of(actor["name"]), *vi_actor.tracks(fitting, origin), FRAMES_PER_SECOND))
-        scene.add_actor(role_of(actor["name"]), title, length, model=cast.model(actor["model"]), outfit=cast.look(actor["model"]))
+        scene.add_actor(role_of(actor["name"]), title, length, model=cast.model(actor), outfit=cast.look(actor))
     moving = [part for part in scene_things.things(description, arrays) if part.name in movers and part.name in models]
     held = scene_holds.moves(moving, {actor["name"]: fitting for actor, fitting in zip(people, fittings)})
     for part in moving:

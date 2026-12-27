@@ -9,7 +9,9 @@ import sys
 import iv_text
 import scene_things
 
-MISSION_TEXTS = ("HELP42", "BRID_CL", "HELP44", "HELP16", "HELP19", "NEHELP1", "S_INT_B", "S_LAW_1", "LAW1_1", "LAW1_2", "LAW1_3", "LAW1_4", "NE_LAWYER", "NE_LEFT", "NECLOTH1", "NE_SHOP", "NE_POINT")
+MISSION_TEXTS = ("HELP42", "BRID_CL", "HELP44", "HELP16", "HELP19", "NEHELP1", "S_INT_B", "S_LAW_1", "LAW1_1", "LAW1_2", "LAW1_3", "LAW1_4", "NE_LAWYER", "NE_LEFT", "NECLOTH1", "NE_SHOP", "NE_POINT",
+                 "S_LAW_2", "LAW2_6", "LAW2_7", "LAW2_10", "LAW2_11", "LAW2_12", "LAW2_15",
+                 "NE_FIGHT", "NE_IN_CAR", "NE_LANCE", "NE_CAR", "MO_TARGET", "IN_VEH", "COK2_26")
 FAILURES = {"VC_NO_MODELS": "Arrival left out: the car or Ken did not load.", "VC_NO_CAR": "Arrival left out: the car could not be made.",
             "VC_NO_OUTFIT": "Ken's clothes were not found.", "VC_NO_KEN": "Ken could not be made.",
             "VC_NO_ARRIVAL": "The scene of the arrival did not play."}       # ours; seen only if something is wrong

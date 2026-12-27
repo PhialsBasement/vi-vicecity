@@ -657,6 +657,7 @@ weight, and whether it is ever picked at random. A look is a whole person: 1,061
 2,740 scenes of Rockstar's are in the list of their model; those looked at of the rest are lead characters'.
 `converter/cast.py` has who plays whom and in which look, `make_person_later` makes somebody with one in play, and `test_scene_pack.py` fails on anybody without one, or twice the same person in a scene.
 `game_looks.json` (not published) is made of that file. The looks of generic people were picked by number, not seen; whether the owner likes them is open.
+Kent Paul wears 0xCEF81632 (Cuban shirt, gold chain; the owner's choice) and Diaz is GTA VI's own `cs_ricardo_diaz`, one whole body with two materials (outfit_01 and 0xDF1EE101). `cs_bj` and `cs_phil_cassidy` exist as well.
 
 ### One command (27 December)
 
@@ -672,3 +673,22 @@ was not looked at. From the wallet, and what that lacks from the bank. `game/fee
 - The event has the wanted level of that moment at 0x44, and the cause of death at 0x38.
 - The money of `pay` goes into the wallet, in the same units: hangoutpartnerfreeroamintro @22ec gives the same award times 3 if there is less than 3 in the wallet.
 - `port/test_fees.py` runs it with a purse that is counted, and Rockstar's rule as the control.
+
+### Back Alley Brawl (27 December; begun)
+
+Ken's second mission, line 1320 to 2884 of LAWYER. Its scenes `law_2a`, `law_2b`, `law_2c` and seven lines (`law_t_look` to `law_t_watch`) convert and pass their tests; the script is not written yet. The owner chose: Lance is
+`cs_jerry_turner` as he is, with suit, tie and glasses; Phil Cassidy (`cs_phil_cassidy`) stands in Ammu-Nation. Lance's Infernus is `infernus2`, colour 112 of GTA IV.
+Steps: Ken 18:40; the Malibu (925.6, 453.8) `law_2b`; the chef with a phone (869.5, -38.0), three lines, a fist fight, pick the phone up; `law_2c`: Lance gives a pistol, three cooks attack with weapons 23, 3 and 23; Lance runs
+to his car (867.5, -116.0); drive to Ammu-Nation (379.1, -948.9), its round of six help texts; to the hotel (671.4, -747.3); recordings 2994 and 2995, `law_t_watch`; $200. Failed if Lance dies or gets out.
+Not in the texts yet: LAW3_11 to 14, HELP46, HELP47, which explain GTA IV's shop and its buttons.
+
+### How a GTA VI gun shop is made (27 December; read in its files, nothing built or tried)
+
+The owner wants Ammu-Nation exactly as GTA VI's. There are 24, all named `ammunation_BLOCK_sgNUMBER`; joaat of that is also the label of the name shown. Phil's Ammu-Nation is `ammunation_ss_72_sg11352` at -1792.8, -2462.6, 5.8.
+Script: `worldshops` (0x3104000, on library s30bf000), shared by all kinds of shop. A shop is in these files (S = story000.rpf):
+- `levels.rpf/eb2d6d2681ac8a78.rpf/8b661fde7ad273a2.zmt`: its room, as a turned box (middle, turn, half sizes), its clerks by character name, the shop's name.
+- `S/adb7eb2135e25386.rpf/7770a5c1e0538492.zmt` and `levels.rpf/a45e03f9f92bed82.zmt`: the tree everything/shops/kind; an entry has name, place and clerks. Three kinds seen: 0x96DA0717, 0xBE77C0FD, 0x5869864A.
+- `S/2d62fc3c0ed1c8f0.rpf/24d8a811d6e1dab7.zmt`: the event of class `shop` with its place. `S/98b264c880a63667.rpf/f686df80aea1bb66.zmt`: two to four records each with place, not understood.
+- `S/595bff1ff5668f53.rpf/87b4d574e51be485.zmt`: one 32-bit name each, not understood. `S/e9512ea7a3eb8362.zmt`: lists of all shops.
+- Clerks are characters: `data.rpf/2ecbb68a25ad2b5a.zmt`. `levels.rpf/eb2d6d2681ac8a78.rpf/6fb244a155f2aa25.zmt`: which clerks belong to an area.
+Open: stock and prices, the counter's and the locker's places, whether the game takes a shop from a pack, and where the game decides that cash is "only for minor purchases": the owner wants everything paid in cash, as Vice City has no bank.

@@ -19,7 +19,7 @@ import iv_cutscene
 import iv_skeleton
 import iv_text
 
-SCENES = ("int_a", "int_m", "int_d", "int_b", "law_1a", "law_1b")
+SCENES = ("int_a", "int_m", "int_d", "int_b", "law_1a", "law_1b", "law_2a", "law_2b", "law_2c")
 MILLISECONDS = 1000.0
 FRAMES_PER_SECOND = iv_animation.FRAMES_PER_SECOND
 

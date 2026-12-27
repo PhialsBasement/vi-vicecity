@@ -19,7 +19,15 @@ TALKS = {"law_t_suit": ("R14_VR", None),
          "law_t_may2": ("R1_BF", "LAW1_8"),
          "law_t_dad": ("R1_BF_XXX1", "LAW1_9"),
          "law_t_bye": ("R1_BG", "LAW1_10"),
-         "law_t_sure": ("R1_BH", "LAW1_11")}
+         "law_t_sure": ("R1_BH", "LAW1_11"),
+         # Back Alley Brawl
+         "law_t_look": ("R1_BH_XXX2", "LAW2_1"),
+         "law_t_talk": ("R1_BI", "LAW2_2"),
+         "law_t_make": ("R1_BI_XXX1", "LAW2_3"),
+         "law_t_way": ("R1_BI_XXX2", "LAW2_4"),
+         "law_t_heat": ("R1_BI_XXX3", "LAW2_16"),
+         "law_t_shop": ("R1_BJ", "LAW2_17"),
+         "law_t_watch": ("R1_BK", "LAW2_5")}
 TUNE = "passed"                                  # at the end of a mission
 NOWHERE = (555.0, -285.0, 5.0)                   # a scene has a place; a voice alone is heard everywhere
 

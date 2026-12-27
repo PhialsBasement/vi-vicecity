@@ -197,7 +197,7 @@ def check_props(name, clips, description, arrays, originals, skeleton_file):
             lying = np.ones(len(ours), bool)
         if lying.any() and np.median(np.linalg.norm(ours - part.places, axis=1)[lying]) > PLACE_ROUNDING:
             wrong.append((part.name, "lies elsewhere"))
-    if parts and not held_frames:
+    if any(part.model in scene_holds.HELD for part in parts) and not held_frames:       # furniture is held by nobody, and compared above
         wrong.append("nothing is held, so nothing was checked")
     return check("%s: %d props are in the hands that hold them (%d frames looked at)" % (name, len(parts), held_frames), wrong)
 

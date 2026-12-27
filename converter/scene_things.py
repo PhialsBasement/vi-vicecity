@@ -19,7 +19,7 @@ import numpy as np
 import iv_skeleton
 from scene_talk import TALKS
 
-SCENES = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l", "law_1a", "law_1b", "law_r", *TALKS, "t_passed")       # int_r, int_l and law_r from scene_arrival.py
+SCENES = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l", "law_1a", "law_1b", "law_2a", "law_2b", "law_2c", "law_r", *TALKS, "t_passed")       # int_r, int_l and law_r from scene_arrival.py
 FEWEST_PERSON_BONES = 24
 STILL = 0.002                          # metres, and as much of a quaternion: what a thing may move and count as standing
 SHOWN_FROM = 300                       # metres
