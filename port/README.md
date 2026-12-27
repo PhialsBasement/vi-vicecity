@@ -10,13 +10,14 @@ source of our own language that `scrcc` builds. It has been run; change `game/se
 | `port.py` | which functions, their names, and the four places where Vice City's story takes Rockstar's place (`VICE_CITY`) |
 | `machine.py`, `check.py` | run each original function and ours side by side with the same made-up answers from the rest of the game, and compare all they do |
 | `alive.py`, `test_story.py` | run our script on the libraries' real code, objects and all: the story's graph through new games, saves and loads |
+| `test_fees.py` | what a death and an arrest cost, by the wanted level, with Rockstar's own rule as the control |
 | `check_classes.py` | compares our class records with the originals: size, references, interfaces, flags, methods |
 
 `make_services.sh WORK` does it all; `build_all.sh` calls it. By hand, with OPENVI, RPF9_VM_CFG and RPF9_SCRIPT_ARCHIVE set:
 
 ```
 scrasm_dis VM.cfg 0x2bdd000.bin story.sasm; export STORY_LISTING=story.sasm
-python3 check.py vicecity.bin vicecity.sasm game/start.scr,game/respawn.scr,vicecity.scr,game/story.scr,game/services.scr
+python3 check.py vicecity.bin vicecity.sasm game/start.scr,game/respawn.scr,game/fees.scr,vicecity.scr,game/story.scr,game/services.scr
 ```
 
 `names.tsv` has the names of the numbers that Story000 uses.

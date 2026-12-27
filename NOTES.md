@@ -662,9 +662,13 @@ weight, and whether it is ever picked at random. A look is a whole person: 1,061
 
 `build_all.sh` makes all three packs and the loader mod's files from the two games, with nothing else of ours. Where the scenes' stock files come from is in `converter/scene_templates.sh`.
 
-### What an arrest or a death costs (27 December, read in the scripts, not tried in the game)
+### What an arrest or a death costs (27 December; in the simulator and installed, not yet seen in the game)
 
-`gamemodes` func_26a6a2 (busted) and func_26ac96 (wasted), by the fees FEE_BUSTED_DYNAMIC and FEE_WASTED_DYNAMIC. Busted: all cash in the wallet, and a share of the bank (func_22dcf4, func_158acc): 1.25% up to $50,000,
-1.5% up to 200,000, 1.75% up to 500,000, 2% up to 1,000,000, 2.25% above; at least $25, at most 15,000, never so that less than $100 is left, and nothing from $100 or less. Three better sets of rates belong to
-something that the player owns (`shared` func_43e55e); what is not known. Wasted: the same only if field +0x38 of the event is 2 or 3 or +0x44 is above 0, most likely the police; with +0xB8 above 0 alone, only the wallet.
-Open: whether both run in our game mode, and whether `pay` puts the money in the wallet or the bank.
+Vice City's prices, as the owner wants: arrest $100, 200, 400, 600, 900, 1,500 by the stars (one or none first), any death $100, never below $0. These are the first Vice City's; the NextGen scripts have none of their own, and its exe
+was not looked at. From the wallet, and what that lacks from the bank. `game/fees.scr`: class `ViceCityFees` on gamemodes 0x13FB, made in `make_services`; it charges, then calls Rockstar's method with its fee switched off.
+
+- Rockstar's own rule, now unused: all of the wallet, and 1.25% to 2.25% of the bank, $25 to $15,000 (gamemodes func_26a6a2 for an arrest, func_26ac96 for a death by the police, func_22dcf4 the share).
+- Flags at 0x30 of the class: 0x80 makes an arrest free and 0x100 a death (`shared` func_4f7df3 sets both). Where Rockstar sets them, ours are free too.
+- The event has the wanted level of that moment at 0x44, and the cause of death at 0x38.
+- The money of `pay` goes into the wallet, in the same units: hangoutpartnerfreeroamintro @22ec gives the same award times 3 if there is less than 3 in the wallet.
+- `port/test_fees.py` runs it with a purse that is counted, and Rockstar's rule as the control.

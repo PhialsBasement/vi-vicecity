@@ -39,6 +39,7 @@ native int IS_SAVE_WAITING(var mode, var character) = 0x04461dc0;
 
 include "game/start.scr";
 include "game/respawn.scr";
+include "game/fees.scr";
 
 class Story : object {
     int stage;

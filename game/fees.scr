@@ -1,0 +1,103 @@
+// What a death or an arrest costs: Vice City's prices in place of Rockstar's, which take the whole wallet and a share of the bank.
+// Rockstar's own methods still do all that follows (the police, lost things): they only find their fee switched off.
+
+const int HOSPITAL_PRICE = 100;                  // dollars
+const int FEE_BUSTED_DYNAMIC = 0xb302bb03;       // fees whose amount the script says
+const int FEE_WASTED_DYNAMIC = 0x927de13d;
+const int CURRENCY_CASH = 0x7c407083;
+const int FROM_WALLET = 0xe4df46d5;
+const int FROM_BANK = 0x59f0b5b9;
+const int BANK_LOSS = 2;                         // the game's statistics of what the player alone has lost
+const int WALLET_LOSS = 3;
+const int FEE_REASON = 0x039094f0;               // both as in Rockstar's calls
+const int FEE_SOURCE = 0x73988b76;
+const int ARREST_IS_FREE = 128;                  // Rockstar's flags at 0x30
+const int DEATH_IS_FREE = 256;
+
+class ViceCityFees : gamemodes[0x13fb] {
+    method 7 = pay_for_arrest;
+    method 8 = pay_for_death;
+}
+
+// By the stars at the arrest, as the first Vice City has it.
+func int bail_price(int stars) {
+    if (stars <= 1) { return 100; }
+    if (stars == 2) { return 200; }
+    if (stars == 3) { return 400; }
+    if (stars == 4) { return 600; }
+    if (stars == 5) { return 900; }
+    return 1500;
+}
+
+// A part of the player, by its class number; 0 if there is none.
+func var player_part(var player, var part_class) {
+    if (player == 0) {
+        return 0;
+    }
+    var parts = vcall_open(1, player, shared[0x6e3b], 56);
+    if (parts == 0) {
+        return 0;
+    }
+    var found = 0;
+    if (!int(vcall_open(1, parts, shared[0x66f2], 4, engine_call(0x5, 1, part_class), &found))) {
+        return 0;
+    }
+    return found;
+}
+
+func void take_money(var money, int fee, int dollars, int account, int statistic) {
+    if (dollars <= 0) {
+        return;
+    }
+    shared::func_96d489(money, fee, dollars, FEE_REASON, FEE_SOURCE, 0, 1, 0, 1, 0, account, 0, 0, 0);
+    var lost = box_engine(0, 1);
+    aset_ref(lost, 0, box_value(11, dollars));
+    shared::func_5640b(statistic, lost);
+}
+
+// From the wallet, and what it lacks from the bank: Vice City has one purse. Nobody goes below nothing.
+func void charge(var player, int fee, int price) {
+    var part = player_part(player, class_id(shared[0x53a9]));
+    if (part == 0) {
+        return;
+    }
+    var money = cast(shared[0x53a9], part);
+    if (!int(vcall_open(1, money, shared[0x55df], 4))) {
+        return;
+    }
+    int in_wallet = shared::func_43f0cd(money, CURRENCY_CASH);
+    int in_bank = shared::func_43e7c9(money, CURRENCY_CASH);
+    int from_wallet = min_int(price, in_wallet);
+    take_money(money, fee, from_wallet, FROM_WALLET, WALLET_LOSS);
+    take_money(money, fee, min_int(price - from_wallet, in_bank), FROM_BANK, BANK_LOSS);
+}
+
+func int min_int(int a, int b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+func bool is_free(ViceCityFees self, int flag) { return (int(self.u32_30) & flag) == flag; }
+
+// The event has the wanted level of the moment it happened at 0x44.
+func void pay_for_arrest(ViceCityFees self, var event) {
+    if (is_free(self, ARREST_IS_FREE)) {
+        gamemodes::func_26a6a2(self, event);
+        return;
+    }
+    charge(self.u64_20, FEE_BUSTED_DYNAMIC, bail_price(event.u32_44));
+    self.u32_30 = int(self.u32_30) + ARREST_IS_FREE;
+    gamemodes::func_26a6a2(self, event);
+    self.u32_30 = int(self.u32_30) - ARREST_IS_FREE;
+}
+
+func void pay_for_death(ViceCityFees self, var event) {
+    if (is_free(self, DEATH_IS_FREE)) {
+        gamemodes::func_26ac96(self, event);
+        return;
+    }
+    charge(self.u64_20, FEE_WASTED_DYNAMIC, HOSPITAL_PRICE);
+    self.u32_30 = int(self.u32_30) + DEATH_IS_FREE;
+    gamemodes::func_26ac96(self, event);
+    self.u32_30 = int(self.u32_30) - DEATH_IS_FREE;
+}

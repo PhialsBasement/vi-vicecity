@@ -22,7 +22,7 @@ m.code, m.a, m.l, m.depth, m.next, m.stack = c, 0, 0, 0, 0, []
 
 STATICS = statics(c, '../vicecity.scr')
 
-OURS = [n for f in 'stdlib/common.scr stdlib/scenes.scr stdlib/actors.scr game/start.scr game/respawn.scr vicecity.scr stdlib/clothes.scr game/intro.scr game/ride.scr game/parking.scr game/parked_spots.scr game/story.scr game/graph.scr game/launch.scr game/contact.scr game/services.scr'.split() for n in re.findall(r'^class (\w+) :', open('../' + f).read(), re.M)]
+OURS = [n for f in 'stdlib/common.scr stdlib/scenes.scr stdlib/actors.scr game/start.scr game/respawn.scr game/fees.scr vicecity.scr stdlib/clothes.scr game/intro.scr game/ride.scr game/parking.scr game/parked_spots.scr game/story.scr game/graph.scr game/launch.scr game/contact.scr game/services.scr'.split() for n in re.findall(r'^class (\w+) :', open('../' + f).read(), re.M)]
 
 class Player:
     """One start of the game: the script's story parts, run by hand"""
