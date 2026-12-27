@@ -1,8 +1,9 @@
 """Makes an add-on pack that holds scripts, for the loader mod of vi-interiors.
 
-usage: build_pack.py NAME OUT SCRIPT.bin...      writes OUT/pack/NAME; a script's file has the script's name
+usage: build_pack.py NAME OUT SCRIPT.bin...      writes OUT/pack/NAME, and OUT/scripts.json for the loader mod's folder; a script's file has the script's name
 Needs VI_INTERIORS, the vi-interiors folder; its settings give the rest.
 """
+import json
 import os
 import struct
 import sys
@@ -81,7 +82,15 @@ def write_pack(name, archive, out):
     print('%s: %d bytes' % (file, len(archive)))
 
 
+def write_list(scripts, out):
+    """What each script needs; the game forgets it, and the loader mod (story.rs) tells it again"""
+    with open(os.path.join(out, 'scripts.json'), 'w') as f:
+        json.dump({'scripts': [{'name': name, 'libraries': libraries_of(script)} for name, script in scripts.items()]}, f, indent=1)
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 4:
         raise SystemExit(__doc__)
-    write_pack(sys.argv[1], script_archive(rpf9_fs.Browser(), read_scripts(sys.argv[3:])), sys.argv[2])
+    found = read_scripts(sys.argv[3:])
+    write_pack(sys.argv[1], script_archive(rpf9_fs.Browser(), found), sys.argv[2])
+    write_list(found, sys.argv[2])

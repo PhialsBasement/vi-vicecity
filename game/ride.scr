@@ -2,41 +2,7 @@
 // The drive is a scene of the pack (converter/scene_arrival.py): the car's recorded way, the cameras, the lines. The car and the two in it are the script's.
 // Places are Vice City's, 15,200 m north of GTA IV's and 0.7 m lower.
 
-native int GET_GAME_TIMER() = 0x03e85810;                                                         // milliseconds
 // By the 64-bit names of cars and people; 0x04a8d750 and its like take 32-bit names and know none of these.
-native void REQUEST_MODEL(var model, int p1) = 0x04461060;
-native int HAS_MODEL_LOADED(var model) = 0x044695e0;
-native void SET_MODEL_AS_NO_LONGER_NEEDED(var model) = 0x04460770;
-native var MAKE_VEHICLE(var[12] what, var canceller, int promise) = 0x04a80260;
-native var REQUEST_OUTFIT_OF_MODEL(var model, int outfit, var canceller, int promise) = 0x03e8f5e0;
-native var MAKE_PED(var model, var[2] at, float heading, int hidden, int p5, int p6, int p7, var[2] outfit, int p10, var p11, var canceller, int promise) = 0x04bc8cf0;
-native int IS_OUTFIT_THERE(var[2] outfit) = 0x03e8bfd0;
-native void APPLY_VEHICLE_PRESET(var[2] vehicle, int preset) = 0x04a7e950;
-native void SET_PED_INTO_VEHICLE(var[2] ped, var[2] vehicle, int seat) = 0x04bf8ea0;
-native int IS_PED_SITTING_IN_ANY_VEHICLE(var[2] ped) = 0x04bf6260;
-native var[2] GET_VEHICLE_PED_IS_IN(var[2] ped, int entering) = 0x04bf5050;
-native void SET_VEHICLE_AS_NO_LONGER_NEEDED(var vehicle) = 0x03c13060;
-native void DELETE_PED(var ped) = 0x04bc9280;
-native void TASK_LEAVE_ANY_VEHICLE(var[2] ped, int delay, int flags) = 0x044c7440;
-native void CLEAR_PED_TASKS_IMMEDIATELY(var[2] ped, int p1, int p2) = 0x044bd5c0;               // out of a car too
-native void TASK_GO_STRAIGHT_TO_COORD(var[2] ped, var[10] way) = 0x044c5be0;
-native void CLEAR_PED_WANTED_LEVEL(var[2] ped) = 0x03e83400;
-native int REQUEST_TEXTS(int table) = 0x044cb470;                                                // and keeps them
-native var MAKE_MESSAGE(int table, int label, var values) = 0x037589b0;
-native int SHOW_BOX(var box) = 0x044c1970;
-native void DISABLE_CONTROL_ACTION(int kind, int control, int off) = 0x04bc94f0;
-native int BLIP_ADD_FOR_COORDS(int style, var[2] at) = 0x044bbfe0;
-native int BLIP_OVERRIDE_COLOUR(int blip, int on, int colour) = 0x044bc410;
-native void REMOVE_BLIP(var blip) = 0x044c2080;
-native int BLIP_ADD_MODIFIER(int blip, int modifier) = 0x044bc2f0;
-native void SET_GPS_ROUTE_TO_BLIP(int kind, int blip) = 0x045043d0;                               // kind 0 is the player's own waypoint, which Rockstar's missions set
-native void CLEAR_GPS_ROUTE(int kind) = 0x044fcf20;
-native void DRAW_LIGHT_WITH_RANGE(var[2] at, int red, int green, int blue, float range, float strength) = 0x03c07a90;
-native int CREATE_CAM_WITH_PARAMS(int kind, var[2] at, var[2] turn, float field_of_view, int active, int order) = 0x03ccfee0;
-native void SET_CAM_ACTIVE(int camera, int active) = 0x03cd64a0;
-native void DESTROY_CAM(int camera, int p1) = 0x03cd00e0;
-native void RENDER_SCRIPT_CAMS(int render, int ease, int ease_time, int p3, int p4, int p5) = 0x03cd5ee0;
-native void RESET_GAMEPLAY_CAM_ORIENTATION() = 0x03cd6210;
 
 const int ARRIVAL = 0x278a1f9f;                  // joaat vicecity@int_r
 const int STORM_WARNING = 0x4300d6fc;            // joaat vicecity@int_l, only its sound
@@ -45,8 +11,6 @@ const var CAR_MODEL = 0x503d4b6178ed53ff;        // schafter3
 const var KEN_MODEL = 0x7d5c1964d94f2d9d;        // cs_abe_gonzales
 const int KENS_OUTFIT = 0x7698ab05;              // as in his scenes
 const int KENS_PAINT = 0xcd4bd5b8;               // the car's preset, as in his scenes
-const int USUAL_OUTFIT = 0xff0f0403;             // with no name, as the game's own calls have it
-const int DRIVER = -1;
 const int BEHIND_DRIVER = 1;
 
 const int RIDE_HOUR = 20;                        // the owner, for the neon; 19:45 in Vice City
@@ -69,21 +33,9 @@ const int NO_CAR = 0xe6305294;
 const int NO_OUTFIT = 0xf1220c85;
 const int NO_KEN = 0x5e4ca56e;
 const int NO_ARRIVAL = 0x14878d32;
-const int OUR_TEXTS = 0xe1335bf7;                // joaat vcint, the table that all of these are in
-const int HELP_BOX = 0xede11bcf;                 // the part of the screen
-const int STORY_TITLE = 0x5c512fb8;              // the look that all of the story's titles have
 
-const int BLIP_STYLE_OBJECTIVE = 0x1857a152;
-const int BLIP_MODIFIER_OBJECTIVE = 0xe80a86f4;
-const int GPS_WAYPOINT = 0;
-const int COLOR_PINK = 0x561646e4;
-const int DEFAULT_SCRIPTED_CAMERA = 0x019286a9;
-const float FIELD_OF_VIEW = 45.0;                // degrees
 const int VEHICLE_EXIT = 0xfefab9b4;             // joaat input_veh_exit
 
-const float RADIANS = 0.01745329;                // in a degree; the game has all angles in radians but a camera's field of view
-const float WALK = 1.0;
-const float SPRINT_SPEED = 3.0;
 
 const float DOOR_X = 671.029;                    // the marker in front of the hotel
 const float DOOR_Y = 14452.958;
@@ -146,8 +98,7 @@ class Ride : object {
     int ken_does;
     var scene;
     int camera;
-    int blip;
-    int has_route;                               // the GPS leads to the blip
+    Objective objective;
     int told;                                    // how many of the step's messages have been shown
     int told_near;
     int has_looked;                              // at the marker in the lobby
@@ -167,36 +118,8 @@ func void ride_step(Ride self, int step) {
 
 func int step_time(Ride self) { return GET_GAME_TIMER() - self.began; }
 
-func var[2] pair(var lo, var hi) {
-    var both[2];
-    store64(&both, 0, lo);
-    store64(&both, 8, hi);
-    return both;
-}
-
 func var[2] kens_car(Ride self) { return pair(self.car_lo, self.car_hi); }
 func var[2] ken(Ride self) { return pair(self.ken_lo, self.ken_hi); }
-
-func bool is_made(var task) { return int(engine_call(0x2e, 0, task)) != 0; }
-
-func float radians(float degrees) { return degrees * RADIANS; }
-
-// A box with help, built as shared func_34289f does, but with the table that its text is in: the game's own service names none, and then only the tables
-// that are always loaded are searched.
-func void show_help_of(int table, int label, int milliseconds) {
-    var box = new s2049000[0x508]();
-    box.u32_8 = HELP_BOX;
-    box.u32_c = float(milliseconds) / 1000.0;
-    box.ref_20 = MAKE_MESSAGE(table, label, box_engine(0, 0));
-    SHOW_BOX(box);
-}
-
-func void show_help(int label, int milliseconds) { show_help_of(OUR_TEXTS, label, milliseconds); }
-
-// A mission's name in the lower right corner, as s35b000 func_0b6e2 shows those of Rockstar's story as they begin.
-func void show_mission_name(int label) {
-    scriptbase::func_33f1e(MAKE_MESSAGE(OUR_TEXTS, label, box_engine(0, 0)), STORY_TITLE, 4.0);
-}
 
 func bool player_in_area(float west, float south, float east, float north) {
     var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
@@ -205,77 +128,17 @@ func bool player_in_area(float west, float south, float east, float north) {
     return x > west && x < east && y > south && y < north;
 }
 
-func void add_blip(Ride self, float x, float y, float z) {
-    self.blip = BLIP_ADD_FOR_COORDS(BLIP_STYLE_OBJECTIVE, position_of(x, y, z));
-    BLIP_ADD_MODIFIER(self.blip, BLIP_MODIFIER_OBJECTIVE);
-    BLIP_OVERRIDE_COLOUR(self.blip, 1, COLOR_PINK);
-}
-
-// Once: a waypoint that the player sets later stays theirs.
-func void lead_to_blip(Ride self) {
-    if (self.has_route != 0) {
-        return;
-    }
-    self.has_route = 1;
-    SET_GPS_ROUTE_TO_BLIP(GPS_WAYPOINT, self.blip);
-}
-
-func void take_blip_away(Ride self) {
-    if (self.blip != 0) {
-        int blip = self.blip;
-        REMOVE_BLIP(&blip);
-        self.blip = 0;
-    }
-    if (self.has_route != 0) {
-        self.has_route = 0;
-        CLEAR_GPS_ROUTE(GPS_WAYPOINT);
-    }
-}
-
-// GTA VI has no such marker on the ground as GTA IV; a light of the same colour is in its place.
-func void light_marker(float x, float y, float z) {
-    DRAW_LIGHT_WITH_RANGE(position_of(x, y, z + 0.6), 246, 151, 255, 3.0, 30.0);
-}
-
 // Angles in degrees, here and in put_player.
 func void look_from(Ride self, var[2] from, float pitch, float heading) {
-    self.camera = CREATE_CAM_WITH_PARAMS(DEFAULT_SCRIPTED_CAMERA, from, position_of(radians(pitch), 0.0, radians(heading)), FIELD_OF_VIEW, 1, 2);
-    SET_CAM_ACTIVE(self.camera, 1);
-    RENDER_SCRIPT_CAMS(1, 0, 0, 1, 0, 0);
+    self.camera = camera_at(from, pitch, heading);
 }
 
 func void stop_looking(Ride self) {
     if (self.camera == 0) {
         return;
     }
-    RESET_GAMEPLAY_CAM_ORIENTATION();
-    RENDER_SCRIPT_CAMS(0, 0, 0, 1, 0, 0);
-    DESTROY_CAM(self.camera, 0);
+    drop_camera(self.camera);
     self.camera = 0;
-}
-
-func void go_straight_to(var[2] ped, var[2] place, float speed) {
-    var way[10];
-    store64(&way, 0, load64(&place, 0));
-    store64(&way, 8, load64(&place, 8));
-    store32(&way, 0x10, speed);
-    store32(&way, 0x14, 20000);                  // milliseconds at most
-    store32(&way, 0x1c, 0.25);                   // metres, near enough
-    store32(&way, 0x18, 0);
-    store32(&way, 0x20, 40000.0);                // no heading to end with
-    store32(&way, 0x24, 0);
-    store64(&way, 0x28, 0);
-    store64(&way, 0x30, 0);
-    store64(&way, 0x38, 0);
-    store64(&way, 0x40, 0);
-    store64(&way, 0x48, 0);
-    TASK_GO_STRAIGHT_TO_COORD(ped, way);
-}
-
-func void put_player(float x, float y, float z, float heading) {
-    var place[2] = position_of(x, y, z);
-    SET_CHARACTER_COORDS(GET_CHARACTER_BY_NAME(PLAYER_JASON), place);
-    SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), place, radians(heading), 0, 1, -1.0);
 }
 
 func void stand_by_car() { put_player(568.261, 14915.779, 4.75, 210.0); }
@@ -327,6 +190,7 @@ func int missing_part(Ride self) {
 
 func Ride begin_ride() {
     Ride self = new Ride();
+    self.objective = new Objective();
     SET_CLOCK_TIME(RIDE_HOUR, 0, 0, 0);
     stand_by_car();
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);
@@ -432,7 +296,7 @@ func void tick_ride_loading(Ride self) {
     NEW_LOAD_SCENE_STOP();
     FREEZE_ENTITY_POSITION(kens_car(self), 0);
     start_scene(self.scene);
-    END_BLACKOUT(NEW_GAME_BLACKOUT, 1000, BLACKOUT_KIND);
+    END_BLACKOUT(BLACKOUT, 1000, BLACKOUT_KIND);
     ride_step(self, RIDE_ARRIVING);
 }
 
@@ -531,7 +395,7 @@ func void begin_acting(Ride self) {
     FREEZE_ENTITY_POSITION(kens_car(self), 1);
     put_car_on_way(self, 0);
     look_from(self, position_of(549.583, 14936.179, 4.723), -0.52, 179.43);
-    END_BLACKOUT(NEW_GAME_BLACKOUT, 1000, BLACKOUT_KIND);
+    END_BLACKOUT(BLACKOUT, 1000, BLACKOUT_KIND);
     self.shots = 1;
     self.lines = 0;
     ride_step(self, RIDE_ACTING);
@@ -646,7 +510,7 @@ func void leave_office(Ride self) {
     SET_MODEL_AS_NO_LONGER_NEEDED(KEN_MODEL);
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
     RESET_GAMEPLAY_CAM_ORIENTATION();
-    END_BLACKOUT(NEW_GAME_BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
+    END_BLACKOUT(BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
     stop_looking(self);
     show_mission_name(MISSION_NAME);
     tell_missing(self);
@@ -655,8 +519,6 @@ func void leave_office(Ride self) {
 
 // The original's times from the moment of control: the blip after 3 s, which blinks for 2 s, the bridges after 11 s, then 10 s in which a car's radio brings the warning.
 const int BLIP_AT = 3000;
-const int BLINK = 250;                           // milliseconds on, and as many off
-const int BLINKS_END = 5000;
 const int HELP_TIME = 3000;
 const int BRIDGES_AT = 11000;
 const int RADIO_FROM = 14000;
@@ -674,18 +536,8 @@ func void tick_messages(Ride self, int time) {
 }
 
 func void tick_blip(Ride self, int time) {
-    if (time < BLIP_AT) {
-        return;
-    }
-    bool shown = time >= BLINKS_END || (time - BLIP_AT) / BLINK % 2 == 0;
-    if (shown && self.blip == 0) {
-        add_blip(self, DOOR_X, DOOR_Y, DOOR_Z);
-    }
-    if (time >= BLINKS_END) {
-        lead_to_blip(self);
-    }
-    if (!shown) {
-        take_blip_away(self);
+    if (time >= BLIP_AT) {
+        blink_objective(self.objective, time - BLIP_AT, DOOR_X, DOOR_Y, DOOR_Z);
     }
 }
 
@@ -732,15 +584,6 @@ func void tick_radio(Ride self, int time) {
 
 func bool in_lobby() { return player_in_area(LOBBY_WEST, LOBBY_SOUTH, LOBBY_EAST, LOBBY_NORTH); }
 
-func void hold_player(int held) {
-    var vehicle[2] = GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0);
-    if (DOES_ENTITY_EXIST(vehicle)) {
-        FREEZE_ENTITY_POSITION(vehicle, held);
-        return;
-    }
-    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), held);
-}
-
 func void tick_to_door(Ride self) {
     int time = step_time(self);
     tick_messages(self, time);
@@ -759,7 +602,7 @@ func void tick_to_door(Ride self) {
         return;
     }
     end_radio(self);
-    take_blip_away(self);
+    hide_objective(self.objective);
     hold_player(1);
     look_from(self, position_of(697.334, 14421.839, 4.597), 16.95, 52.21);
     show_help(USE_FRONT_DOOR, 4000);
@@ -768,8 +611,8 @@ func void tick_to_door(Ride self) {
 
 func void go_to_lift(Ride self) {
     end_radio(self);
-    take_blip_away(self);
-    add_blip(self, LIFT_X, LIFT_Y, LIFT_Z);
+    hide_objective(self.objective);
+    show_objective(self.objective, LIFT_X, LIFT_Y, LIFT_Z);
     ride_step(self, RIDE_TO_LIFT);
 }
 
@@ -795,7 +638,7 @@ func void tick_to_lift(Ride self) {
     if (!player_within(LIFT_X, LIFT_Y, LIFT_REACHED)) {
         return;
     }
-    take_blip_away(self);
+    hide_objective(self.objective);
     CLEAR_PED_WANTED_LEVEL(PLAYER_PED_ID());
     look_from(self, position_of(647.924, 14447.63, 6.297), -2.18, 120.54);
     go_straight_to(PLAYER_PED_ID(), position_of(637.021, 14445.123, 6.3), WALK);
@@ -822,7 +665,7 @@ func void give_car_back(Ride self) {
 
 // Blips, cameras and scenes would outlive the script.
 func void break_off_ride(Ride self) {
-    take_blip_away(self);
+    hide_objective(self.objective);
     end_radio(self);
     stop_looking(self);
     if (self.scene != 0) {
@@ -834,7 +677,7 @@ func void break_off_ride(Ride self) {
 func void tick_entering(Ride self) {
     int time = step_time(self);
     if (self.told == 0 && time >= 500) {
-        BEGIN_BLACKOUT(NEW_GAME_BLACKOUT, 1000, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+        BEGIN_BLACKOUT(BLACKOUT, 1000, 0, 0, 0, 0, 0, BLACKOUT_KIND);
         self.told = 1;
     }
     if (time < 1700) {

@@ -1,0 +1,30 @@
+# What every script of the pack shares
+
+A mission is one file beside `vicecity.scr` and includes one line: `include "stdlib/mission.scr";`. `example.scr` is a whole one, in 60 lines. The mission gives:
+
+| Function | What |
+|---|---|
+| `mission_hash()` | joaat of the script's name |
+| `mission_title()` | label of its title, in `vcint` |
+| `mission_reward()` | dollars, any amount from 0 to 999,999,999 |
+| `first_stage()`, `mission_stages()` | numbers of its stages, in a `stage_list(count)`; each is a checkpoint for Retry |
+| `make_stage(number)` | the stage of a number, a class based on `MissionStage` |
+| `at_mission_end(mission)` | what is its own as it ends: a help text, or the player's place after a Retry. May be empty |
+
+It ends with `finish_mission(mission)` or `fail_mission(mission, reason)`. The library does the rest of a passed mission as Vice City's scripts do: the tune, MISSION PASSED and the reward for 4 s, the
+money, then the next mission is offered. `load_mission_end()` some seconds before, so that nothing has to be waited for.
+
+| File | What is in it |
+|---|---|
+| `mission.scr` | Rockstar's mission class with its failure screen and Retry; `pay`; includes all others |
+| `stages.scr` | `MissionStage`: parts of a stage, black screens, cameras; the last stage of every mission |
+| `passed.scr` | the screen at a mission's end |
+| `common.scr` | places, help texts, titles, objectives on the map |
+| `scenes.scr` | cutscenes, with their set, clock and weather |
+| `talk.scr` | lines said in play |
+| `actors.scr` | people (`make_person_later`, always with a look by name), cars (`make_car_later`) and cameras |
+| `companion.scr` | somebody who comes along |
+| `clothes.scr` | what Tommy wears |
+
+`game/` is the main script's own. The main script includes `common`, `scenes`, `actors` and `clothes` one by one.
+Rockstar's class can tick a stage twice in a frame: draw by `GET_FRAME_COUNT`, count by the clock.

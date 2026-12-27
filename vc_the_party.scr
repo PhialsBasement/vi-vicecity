@@ -1,0 +1,663 @@
+// The Party, Ken Rosenberg's first mission, as GTA IV's script LAWYER has it: his scene, to Rafael's for a suit, to Cortez' yacht and its scene, and his
+// daughter Mercedes to the Pole Position.
+script "vc_the_party";
+
+include "stdlib/mission.scr";
+
+native int GET_CLOCK_HOURS() = 0x03cd0e10;
+native int GET_CLOCK_MINUTES() = 0x03cd0e60;
+
+const int THIS_MISSION = 0xcc9ae798;             // joaat vc_the_party
+const int THE_PARTY = 0x98db4dd5;                // S_LAW_1
+
+// The stages; Retry names one, so never change a number
+const int KENS_SCENE = 0x5a6e0002;
+const int TO_SHOP = 0x5a6e0001;
+const int NEW_SUIT = 0x5a6e0003;
+const int TO_YACHT = 0x5a6e0004;
+const int YACHT_SCENE = 0x5a6e0005;
+const int TO_CLUB = 0x5a6e0006;
+const int AT_CLUB = 0x5a6e0007;
+
+const int GET_NEW_THREADS = 0x4a73bd80;          // LAW1_1
+const int GET_TO_BOAT = 0x38c21a1d;              // LAW1_2
+const int TAKE_DAUGHTER = 0x65e1745b;            // LAW1_3
+const int DAUGHTER_DEAD = 0x5446d126;            // LAW1_4
+const int DAUGHTER_LEFT = 0xb78a51c1;            // NE_LEFT
+const int OUTFIT_DELIVERED = 0xeaea6700;         // NECLOTH1
+const int CLOTHES_ICON = 0xc4d6e678;             // vc_radar_clothes, GTA IV's sprite 50
+
+// Lines, joaat vicecity@law_t_suit and so on
+const int SAYS_SUIT = 0xd9b812eb;
+const int SAYS_NICE_BIKE = 0x64db0a07;
+const int SAYS_MY_BIKE = 0x6c05792d;
+const int SAYS_LIKE_BIKE = 0x93e39d54;
+const int SAYS_WORK = 0x4f3ca7f1;
+const int SAYS_MAYBE = 0x3da7ec58;
+const int SAYS_HAND = 0xf349ebae;
+const int SAYS_MAYBE_2 = 0x616f33ea;
+const int SAYS_FATHER = 0x8e869fe3;
+const int SAYS_BYE = 0xf801986e;
+const int SAYS_SURE = 0x925f6aae;
+
+const int KENS_SCENE_FILE = 0x49098e6c;          // joaat vicecity@law_1a
+const var KENS_SCENE_SET = 0x0257782f159db49b;   // vicecity_scenes_law_1a
+const int YACHT_SCENE_FILE = 0x73a7e3a8;         // joaat vicecity@law_1b
+const var YACHT_SCENE_SET = 0xa970007aa76089cf;  // vicecity_scenes_law_1b
+const int BIKE_WAY = 0x5fceaef5;                 // joaat vicecity@law_r
+const int TOMMY = 0x5411fee5;                    // joaat cstommy, his role
+const int TOMMY_IN_SUIT = 0x80dbda2d;            // joaat cstommy2
+const int BIKE_ROLE = 0x92e56a2c;                // joaat bobber
+
+const var BIKE_MODEL = 0xa31effe428b7274c;       // nightblade2
+const var THUG_MODEL = 0x3276f5c8fe1c1571;       // a_m_x_aa_motorcycleclassic_casual_mixed_mid_00
+const int THUGS_LOOK = 0x3f4d392b;            // outfit_01
+const var MERCEDES_MODEL = 0xe80fccc0d913ff5f;   // cs_bianca_celestino, as in the scene
+const int MERCEDES_LOOK = 0x31979dc0;            // outfit_00, as in converter/cast.py
+const var GUEST_CAR_1 = 0x4892be1f9e76de37;      // banshee
+const var GUEST_CAR_2 = 0xa7f6af9f0637077c;      // cheetah2
+const var GUEST_CAR_3 = 0x541613f9417c82ba;      // infernus2
+const var GUEST_CAR_4 = 0x8db3b5e206eaca67;      // emperor
+
+const float REACHED = 1.3;                       // metres
+const float CLUB_REACHED = 1.5;
+const float NEAR_PLAYER = 5.0;                   // Mercedes, as they reach the club
+const int BLINKS_AFTER = 2000;                   // the way to Rafael's was told
+
+const float OFFICE_X = 552.036;                  // before Ken's door
+const float OFFICE_Y = 14906.286;
+const float OFFICE_Z = 4.066;
+const float SHOP_X = 527.259;                    // before Rafael's
+const float SHOP_Y = 14598.253;
+const float SHOP_Z = 3.641;
+const float QUAY_X = 192.169;                    // the marker before the yacht
+const float QUAY_Y = 14372.99;
+const float QUAY_Z = 1.343;
+const float CLUB_X = 534.054;                    // the Pole Position
+const float CLUB_Y = 14253.67;
+const float CLUB_Z = 3.489;
+
+func int mission_hash() { return THIS_MISSION; }
+func int mission_title() { return THE_PARTY; }
+func int first_stage() { return KENS_SCENE; }
+func int mission_reward() { return 100; }
+func var mission_stages() {
+    var stages = stage_list(7);
+    aset(stages, 0, KENS_SCENE);
+    aset(stages, 1, TO_SHOP);
+    aset(stages, 2, NEW_SUIT);
+    aset(stages, 3, TO_YACHT);
+    aset(stages, 4, YACHT_SCENE);
+    aset(stages, 5, TO_CLUB);
+    aset(stages, 6, AT_CLUB);
+    return stages;
+}
+
+// Who and what the mission has made; a stage asks for what it needs, as Retry can begin with any.
+class Party : object {
+    Made bike;
+    Made thug;
+    Made car_1;
+    Made car_2;
+    Made car_3;
+    Made car_4;
+    Made mercedes;
+    Dresser dresser;
+    Talk talk;
+    var bikes_way;                               // a scene
+    Companion daughter;                          // Mercedes, on the way to the club
+    int hour;                                    // it was, when Ken's scene began
+    int minute;
+}
+
+static Party party;
+
+// Whether it is there only now: this stage is the script's first.
+func bool need_party() {
+    if (party != 0) {
+        return false;
+    }
+    party = new Party();
+    party.dresser = new Dresser();
+    party.dresser.clothing = PARTY_SUIT;
+    party.talk = new Talk();
+    return true;
+}
+
+// Retry began the script again with this very stage; for the ones after it, that is over.
+func bool is_begun_by_retry(Mission mission) { return need_party() && is_retry(mission); }
+
+func void tick_party() {
+    tick_making(party.bike);
+    tick_making(party.thug);
+    tick_making(party.car_1);
+    tick_making(party.car_2);
+    tick_making(party.car_3);
+    tick_making(party.car_4);
+    tick_making(party.mercedes);
+    tick_dressing(party.dresser);
+    tick_talk(party.talk);
+}
+
+func void need_bike_and_thug() {
+    if (party.bike == 0) {
+        party.bike = make_car_later(BIKE_MODEL, 513.13, 14626.8, 4.06, 180.0);
+        party.thug = make_person_later(THUG_MODEL, THUGS_LOOK, 515.5, 14630.0, 4.06, 180.0);
+    }
+}
+
+func void need_guests_cars() {
+    if (party.car_1 != 0) {
+        return;
+    }
+    party.car_1 = make_car_later(GUEST_CAR_1, 196.987, 14357.614, 2.032, 102.336);
+    party.car_2 = make_car_later(GUEST_CAR_2, 195.982, 14362.341, 2.032, -77.664);
+    party.car_3 = make_car_later(GUEST_CAR_3, 191.256, 14381.899, 2.032, 102.336);
+    party.car_4 = make_car_later(GUEST_CAR_4, 191.191, 14386.383, 2.032, 102.336);
+}
+
+func void need_mercedes() {
+    if (party.mercedes == 0) {
+        party.mercedes = make_person_later(MERCEDES_MODEL, MERCEDES_LOOK, 189.147, 14374.133, 2.032, -175.0);
+    }
+}
+
+func void let_guests_go() {
+    let_go(party.thug);
+    let_go(party.bike);
+    let_go(party.car_1);
+    let_go(party.car_2);
+    let_go(party.car_3);
+    let_go(party.car_4);
+}
+
+// 1: Ken tells of the Colonel's party.
+class KensScene : MissionStage {
+    method 6 = kens_scene_begin;
+    method 7 = kens_scene_tick;
+    method 9 = kens_scene_clear;
+}
+
+func void kens_scene_begin(MissionStage self) {
+    need_party();
+    party.hour = GET_CLOCK_HOURS();
+    party.minute = GET_CLOCK_MINUTES();
+    go_black();
+    self.scene = make_cutscene(KENS_SCENE_FILE, KENS_SCENE_SET, 18, 40, TOMMY);
+    place_cutscene(self.scene, 586.4, 14914.9, 16.6);
+    self.scene.weather = EXTRA_SUNNY;
+    go_to_part(self, 0);
+}
+
+func void kens_scene_tick(MissionStage self) {
+    if (part_time(self) < FADED) {
+        return;
+    }
+    if (tick_cutscene(self.scene)) {
+        return;
+    }
+    Cutscene none;
+    self.scene = none;
+    SET_CLOCK_TIME(party.hour, party.minute, 0, 0);
+    put_player(OFFICE_X, OFFICE_Y, OFFICE_Z, 52.894);
+    give_control();
+    go_bright(SCENE_FADE);
+    go_to_stage(self.mission, TO_SHOP);
+}
+
+func void kens_scene_clear(MissionStage self) {
+    if (self.scene != 0) {
+        end_cutscene(self.scene);
+    }
+}
+
+// 2: to Rafael's.
+class ToShop : MissionStage {
+    method 6 = to_shop_begin;
+    method 7 = to_shop_tick;
+    method 9 = to_shop_clear;
+}
+
+func void to_shop_begin(MissionStage self) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(OFFICE_X, OFFICE_Y, OFFICE_Z, 52.894);
+    }
+    show_mission_name(THE_PARTY);
+    self.objective = new Objective();
+    self.objective.icon = CLOTHES_ICON;
+    show_objective(self.objective, SHOP_X, SHOP_Y, SHOP_Z);
+    go_to_part(self, 0);
+}
+
+func void to_shop_tick(MissionStage self) {
+    tick_party();
+    if (self.part == 0 && part_time(self) > SECOND) {
+        say(party.talk, SAYS_SUIT);
+        go_to_part(self, 1);
+    } else if (self.part == 1 && !is_talking(party.talk)) {
+        show_help(GET_NEW_THREADS, HELP_TIME);
+        need_bike_and_thug();
+        go_to_part(self, 2);
+    } else if (self.part == 2 && part_time(self) >= BLINKS_AFTER) {
+        blink_objective(self.objective, part_time(self) - BLINKS_AFTER, SHOP_X, SHOP_Y, SHOP_Z);
+    }
+    light_marker(SHOP_X, SHOP_Y, SHOP_Z);
+    if (player_within(SHOP_X, SHOP_Y, REACHED) && !player_drives()) {
+        go_to_stage(self.mission, NEW_SUIT);
+    }
+}
+
+func void to_shop_clear(MissionStage self) {
+    end_talk(party.talk);
+    hide_objective(self.objective);
+}
+
+// 3: he goes in, comes out in a suit at half past seven, and a bike stops before him.
+class NewSuit : MissionStage {
+    method 6 = new_suit_begin;
+    method 7 = new_suit_tick;
+    method 9 = new_suit_clear;
+}
+
+func void new_suit_begin(MissionStage self) {
+    need_party();
+    need_bike_and_thug();
+    look(self, camera_at(position_of(522.552, 14603.552, 15.714), -47.37, -136.65));
+    go_straight_to(PLAYER_PED_ID(), position_of(529.623, 14596.054, 4.066), WALK);
+    go_to_part(self, 0);
+}
+
+func void ask_for_bikes_way(MissionStage self) {
+    if (!is_there(party.bike)) {
+        return;
+    }
+    if (is_there(party.thug)) {
+        SET_PED_INTO_VEHICLE(entity_of(party.thug), entity_of(party.bike), DRIVER);
+    }
+    party.bikes_way = CREATE_SCENE(BIKE_WAY, SCENE_FLAGS, 0, 0, 1);
+    if (party.bikes_way != 0) {
+        bind_to_role(party.bikes_way, BIKE_ROLE, entity_of(party.bike));
+        request_scene(party.bikes_way);
+    }
+}
+
+func bool is_new_suit_ready(MissionStage self) {
+    if (part_time(self) > LONGEST_WAIT) {
+        return true;
+    }
+    return !is_dressing(party.dresser) && party.bikes_way != 0 && is_scene_ready(party.bikes_way);
+}
+
+func void end_bikes_way(MissionStage self) {
+    if (party.bikes_way != 0) {
+        stop_scene(party.bikes_way);
+        party.bikes_way = 0;
+    }
+}
+
+func void thug_walks_off() {
+    if (is_there(party.thug)) {
+        TASK_LEAVE_ANY_VEHICLE(entity_of(party.thug), 0, 0);
+    }
+}
+
+func void leave_new_suit(MissionStage self) {
+    go_to_stage(self.mission, TO_YACHT);
+}
+
+func void new_suit_tick(MissionStage self) {
+    tick_party();
+    int time = part_time(self);
+    if (self.part == 0 && time > SECOND) {
+        go_black();
+        go_to_part(self, 1);
+    } else if (self.part == 1 && time > FADED) {
+        begin_dressing(party.dresser);
+        SET_CLOCK_TIME(19, 30, 0, 0);
+        CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
+        put_player(528.664, 14597.084, 4.066, 52.9);
+        FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);
+        go_to_part(self, 2);
+    } else if (self.part == 2) {
+        if (party.bikes_way == 0) {
+            ask_for_bikes_way(self);
+        }
+        if (is_new_suit_ready(self)) {
+            look(self, camera_at(position_of(527.141, 14598.455, 4.38), -16.06, -133.92));
+            self.next_camera = CREATE_CAM_WITH_PARAMS(DEFAULT_SCRIPTED_CAMERA, position_of(527.141, 14598.455, 4.38), position_of(radians(22.79), 0.0, radians(-133.92)), FIELD_OF_VIEW, 0, 2);
+            SET_CAM_ACTIVE_WITH_INTERP(self.next_camera, self.camera, 3500, 0, 0);
+            go_bright(SECOND);
+            go_to_part(self, 3);
+        }
+    } else if (self.part == 3 && time > 800) {
+        if (party.bikes_way != 0) {
+            start_scene(party.bikes_way);
+        }
+        go_to_part(self, 4);
+    } else if (self.part == 4 && time > 3200) {
+        look(self, camera_at(position_of(507.329, 14596.311, 4.573), 0.15, -87.51));
+        go_to_part(self, 5);
+    } else if (self.part == 5 && time > SECOND) {
+        say(party.talk, SAYS_NICE_BIKE);
+        go_to_part(self, 6);
+    } else if (self.part == 6 && time > 2000) {
+        end_bikes_way(self);
+        thug_walks_off();
+        go_to_part(self, 7);
+    } else if (self.part == 7 && time > 2500) {
+        leave_new_suit(self);
+        return;
+    }
+    if (self.part >= 3 && time > SECOND && is_skip_pressed(SKIP_AFTER)) {
+        leave_new_suit(self);
+    }
+}
+
+func void new_suit_clear(MissionStage self) {
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
+    end_bikes_way(self);
+    end_talk(party.talk);
+    drop_cameras(self);
+    if (self.part > 0 && self.part < 3) {
+        go_bright(SCENE_FADE);
+    }
+}
+
+// 4: to the yacht, on that bike or not.
+class ToYacht : MissionStage {
+    method 6 = to_yacht_begin;
+    method 7 = to_yacht_tick;
+    method 9 = to_yacht_clear;
+}
+
+func void to_yacht_begin(MissionStage self) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(528.664, 14597.084, 4.066, 52.9);
+        party.bike = make_car_later(BIKE_MODEL, 510.94, 14596.89, 4.12, 180.0);
+    }
+    need_guests_cars();
+    if (is_there(party.thug)) {
+        leave_vehicle_and_go(entity_of(party.thug), 508.057, 14557.344, 11.369);
+    }
+    show_help(GET_TO_BOAT, HELP_TIME);
+    self.objective = new Objective();
+    show_objective(self.objective, QUAY_X, QUAY_Y, QUAY_Z);
+    lead_to_objective(self.objective);
+    go_to_part(self, 0);
+}
+
+func void leave_vehicle_and_go(var[2] ped, float x, float y, float z) {
+    if (IS_PED_SITTING_IN_ANY_VEHICLE(ped)) {
+        CLEAR_PED_TASKS_IMMEDIATELY(ped, 0, 1);
+    }
+    go_straight_to(ped, position_of(x, y, z), WALK);
+}
+
+func bool player_took_bike() {
+    if (!is_there(party.bike) || !is_there(party.thug) || !player_drives()) {
+        return false;
+    }
+    return IS_PED_IN_VEHICLE(PLAYER_PED_ID(), entity_of(party.bike), 0) != 0 && !IS_PED_DEAD_OR_DYING(entity_of(party.thug), 1);
+}
+
+func void to_yacht_tick(MissionStage self) {
+    tick_party();
+    if (self.part == 0 && player_took_bike()) {
+        say(party.talk, SAYS_MY_BIKE);
+        go_to_part(self, 1);
+    } else if (self.part == 1 && part_time(self) > 2000) {
+        TASK_COMBAT_PED(entity_of(party.thug), PLAYER_PED_ID(), 0, 0, -1, 0);
+        show_help(GET_TO_BOAT, HELP_TIME);
+        go_to_part(self, 2);
+    }
+    light_marker(QUAY_X, QUAY_Y, QUAY_Z);
+    if (player_within(QUAY_X, QUAY_Y, REACHED)) {
+        go_to_stage(self.mission, YACHT_SCENE);
+    }
+}
+
+func void to_yacht_clear(MissionStage self) {
+    end_talk(party.talk);
+    hide_objective(self.objective);
+}
+
+// 5: on board.
+class YachtScene : MissionStage {
+    method 6 = yacht_scene_begin;
+    method 7 = yacht_scene_tick;
+    method 9 = yacht_scene_clear;
+}
+
+func void yacht_scene_begin(MissionStage self) {
+    need_party();
+    need_mercedes();
+    go_black();
+    self.scene = make_cutscene(YACHT_SCENE_FILE, YACHT_SCENE_SET, 20, 30, TOMMY_IN_SUIT);
+    self.scene.weather = SUNNY;
+    place_cutscene(self.scene, 54.165, 14408.826, 8.6);
+    go_to_part(self, 0);
+}
+
+func void park_players_car() {
+    if (!player_drives()) {
+        return;
+    }
+    var car[2] = GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0);
+    CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
+    SET_VEHICLE_FIXED(car);
+    place_entity(car, 194.114, 14369.648, 2.032, -77.664);
+}
+
+func void yacht_scene_tick(MissionStage self) {
+    tick_party();
+    if (part_time(self) < FADED) {
+        return;
+    }
+    if (self.part == 0) {
+        park_players_car();
+        go_to_part(self, 1);
+        self.since = self.since - FADED;
+    }
+    if (self.scene != 0) {
+        if (tick_cutscene(self.scene)) {
+            return;
+        }
+        Cutscene none;
+        self.scene = none;
+        go_to_part(self, 2);
+        self.since = self.since - FADED;
+    }
+    if (!is_there(party.mercedes) && part_time(self) < LONGEST_WAIT) {
+        return;
+    }
+    SET_CLOCK_TIME(4, 35, 0, 0);
+    put_player(189.069, 14372.649, 2.032, -55.1);
+    if (is_there(party.mercedes)) {
+        place_entity(entity_of(party.mercedes), 189.147, 14374.133, 2.032, -175.0);
+    }
+    give_control();
+    go_bright(SCENE_FADE);
+    go_to_stage(self.mission, TO_CLUB);
+}
+
+func void yacht_scene_clear(MissionStage self) {
+    if (self.scene != 0) {
+        end_cutscene(self.scene);
+    }
+}
+
+// 6: Mercedes comes along to the Pole Position.
+class ToClub : MissionStage {
+    method 6 = to_club_begin;
+    method 7 = to_club_tick;
+    method 9 = to_club_clear;
+}
+
+func void to_club_begin(MissionStage self) {
+    bool is_retried = is_begun_by_retry(self.mission);
+    need_mercedes();
+    need_guests_cars();
+    if (is_retried) {
+        SET_CLOCK_TIME(4, 35, 0, 0);
+        put_player(189.069, 14372.649, 2.032, -55.1);
+    }
+    party.daughter = make_companion(party.mercedes, DAUGHTER_LEFT);
+    show_help(TAKE_DAUGHTER, HELP_TIME);
+    self.objective = new Objective();
+    show_objective(self.objective, CLUB_X, CLUB_Y, CLUB_Z);
+    lead_to_objective(self.objective);
+    go_to_part(self, 0);
+}
+
+// What they say on the way, one line after the other; a bike has a line of its own first.
+func int next_line(int part) {
+    if (part == 1) {
+        return SAYS_WORK;
+    }
+    if (part == 2) {
+        return SAYS_MAYBE;
+    }
+    if (part == 3) {
+        return SAYS_HAND;
+    }
+    if (part == 4) {
+        return SAYS_MAYBE_2;
+    }
+    return SAYS_FATHER;
+}
+
+const int LAST_LINE = 5;
+
+func void talk_on_the_way(MissionStage self) {
+    if (is_talking(party.talk)) {
+        return;
+    }
+    if (self.part == 0) {
+        if (!is_with_player_in_car(party.daughter)) {
+            return;
+        }
+        if (is_there(party.bike) && IS_PED_IN_VEHICLE(PLAYER_PED_ID(), entity_of(party.bike), 0)) {
+            say(party.talk, SAYS_LIKE_BIKE);
+        }
+        go_to_part(self, 1);
+        return;
+    }
+    if (self.part <= LAST_LINE) {
+        say(party.talk, next_line(self.part));
+        go_to_part(self, self.part + 1);
+    }
+}
+
+func void to_club_tick(MissionStage self) {
+    tick_party();
+    light_marker(CLUB_X, CLUB_Y, CLUB_Z);
+    if (party.mercedes.is_done == 0) {
+        return;
+    }
+    if (!is_there(party.mercedes) || IS_PED_DEAD_OR_DYING(entity_of(party.mercedes), 1)) {
+        fail_mission(self.mission, DAUGHTER_DEAD);
+        return;
+    }
+    tick_companion(party.daughter);
+    talk_on_the_way(self);
+    if (player_within(CLUB_X, CLUB_Y, CLUB_REACHED) && square_distance(entity_of(party.mercedes), CLUB_X, CLUB_Y) < NEAR_PLAYER * NEAR_PLAYER) {
+        go_to_stage(self.mission, AT_CLUB);
+    }
+}
+
+func void to_club_clear(MissionStage self) {
+    end_talk(party.talk);
+    hide_objective(self.objective);
+}
+
+// 7: she says goodbye.
+class AtClub : MissionStage {
+    method 6 = at_club_begin;
+    method 7 = at_club_tick;
+    method 9 = at_club_clear;
+}
+
+func void at_club_begin(MissionStage self) {
+    need_party();
+    need_mercedes();
+    hold_player(1);
+    go_black();
+    load_mission_end();
+    go_to_part(self, 0);
+}
+
+func void at_club_tick(MissionStage self) {
+    tick_party();
+    int time = part_time(self);
+    if (self.part == 0 && time > FADED && (is_there(party.mercedes) || time > LONGEST_WAIT)) {
+        if (is_there(party.mercedes)) {
+            var mercedes[2] = entity_of(party.mercedes);
+            CLEAR_PED_TASKS_IMMEDIATELY(mercedes, 0, 1);
+            place_entity(mercedes, 533.717, 14256.917, 4.134, 30.0);
+            go_straight_to(mercedes, position_of(524.137, 14269.827, 4.134), WALK);
+        }
+        self.camera = camera_at(position_of(519.49, 14248.343, 4.295), 8.78, -47.61);
+        go_bright(SECOND);
+        go_to_part(self, 1);
+    } else if (self.part == 1 && time > 700) {
+        say(party.talk, SAYS_BYE);
+        go_to_part(self, 2);
+    } else if (self.part == 2 && !is_talking(party.talk)) {
+        DESTROY_CAM(self.camera, 0);
+        self.camera = camera_at(position_of(533.056, 14258.92, 4.189), 5.21, 40.22);
+        say(party.talk, SAYS_SURE);
+        go_to_part(self, 3);
+    } else if (self.part == 3 && !is_talking(party.talk)) {
+        go_to_part(self, 4);
+    } else if (self.part == 4 && time > 4000) {
+        finish_mission(self.mission);
+    }
+}
+
+func void at_club_clear(MissionStage self) {
+    hold_player(0);
+    end_talk(party.talk);
+    drop_cameras(self);
+    if (self.part == 0) {
+        go_bright(SCENE_FADE);
+    }
+    let_go(party.mercedes);
+    let_guests_go();
+}
+
+// The player is free, and the library shows that it is over.
+func void at_mission_end(Mission mission) {
+    if (is_begun_by_retry(mission)) {
+        put_player(CLUB_X, CLUB_Y, CLUB_Z, 30.0);
+    }
+    show_help(OUTFIT_DELIVERED, HELP_TIME);
+}
+
+func var make_stage(var stage) {
+    int which = stage;
+    if (which == KENS_SCENE) {
+        return new KensScene();
+    }
+    if (which == TO_SHOP) {
+        return new ToShop();
+    }
+    if (which == NEW_SUIT) {
+        return new NewSuit();
+    }
+    if (which == TO_YACHT) {
+        return new ToYacht();
+    }
+    if (which == YACHT_SCENE) {
+        return new YachtScene();
+    }
+    if (which == TO_CLUB) {
+        return new ToClub();
+    }
+    if (which == AT_CLUB) {
+        return new AtClub();
+    }
+    return new Stage();
+}
+
+func void main(var launched) { start_mission_script(launched); }
+entry main;

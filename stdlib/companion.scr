@@ -1,0 +1,88 @@
+// Somebody who comes along with the player: gets in as he does, gets out with him, and follows him on foot. As GTA IV's scripts do it.
+
+const int GETTING_IN = 15000;                    // milliseconds at most, then she sits
+const float FOLLOWS_FROM = 5.0;                  // metres
+const float LEFT_BEHIND = 15.0;
+const float FOLLOW_DISTANCE = 2.0;
+
+// What she does
+const int WITH_PLAYER = 0;
+const int FOLLOWING = 1;
+const int GETS_IN = 2;
+
+class Companion : object {
+    Made made;
+    int does;
+    int since;
+    int is_left;
+    int left_text;                               // told once the player leaves her behind
+}
+
+func Companion make_companion(Made made, int left_text) {
+    Companion self = new Companion();
+    self.made = made;
+    self.left_text = left_text;
+    return self;
+}
+
+func void companion_does(Companion self, int what) {
+    self.does = what;
+    self.since = GET_GAME_TIMER();
+}
+
+func bool is_with_player_in_car(Companion self) {
+    if (!IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
+        return false;
+    }
+    return IS_PED_IN_VEHICLE(entity_of(self.made), GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0), 0) != 0;
+}
+
+func void get_in_with_player(Companion self) {
+    if (is_with_player_in_car(self)) {
+        self.does = WITH_PLAYER;
+        return;
+    }
+    var car[2] = GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0);
+    if (self.does != GETS_IN) {
+        TASK_ENTER_VEHICLE(entity_of(self.made), car, GETTING_IN, PASSENGER, 2.0, 1);
+        companion_does(self, GETS_IN);
+        return;
+    }
+    if (GET_GAME_TIMER() - self.since > GETTING_IN) {
+        TASK_WARP_PED_INTO_VEHICLE(entity_of(self.made), car, PASSENGER);
+        companion_does(self, WITH_PLAYER);
+    }
+}
+
+func void walk_with_player(Companion self, float distance) {
+    if (IS_PED_SITTING_IN_ANY_VEHICLE(entity_of(self.made))) {
+        if (self.does != FOLLOWING) {
+            TASK_LEAVE_ANY_VEHICLE(entity_of(self.made), 0, 0);
+            companion_does(self, FOLLOWING);
+        }
+        return;
+    }
+    if (self.does == GETS_IN || (self.does == WITH_PLAYER && distance > FOLLOWS_FROM * FOLLOWS_FROM) || (self.does == FOLLOWING && self.since != 0)) {
+        TASK_FOLLOW_ENTITY(entity_of(self.made), PLAYER_PED_ID(), 0, FOLLOW_DISTANCE);
+        self.does = FOLLOWING;
+        self.since = 0;                          // she has the task, and it goes on by itself
+    }
+}
+
+func void tick_companion(Companion self) {
+    var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
+    float distance = square_distance(entity_of(self.made), load32(&at, 0), load32(&at, 4));
+    if (distance > LEFT_BEHIND * LEFT_BEHIND) {
+        if (self.is_left == 0) {
+            self.is_left = 1;
+            show_help(self.left_text, 5500);
+        }
+    } else {
+        self.is_left = 0;
+    }
+    if (IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
+        get_in_with_player(self);
+        return;
+    }
+    walk_with_player(self, distance);
+}

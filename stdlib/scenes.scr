@@ -1,0 +1,182 @@
+// The engine's scenes, black screens and places, for the main script and the missions.
+
+native var[2] GET_CHARACTER_BY_NAME(int character) = 0x04bd3b00;
+native void SET_CHARACTER_COORDS(var[2] character, var[2] position) = 0x04bdaf40;
+native int DOES_ENTITY_EXIST(var[2] entity) = 0x03c07510;
+native void FREEZE_ENTITY_POSITION(var[2] entity, int frozen) = 0x03c08a00;
+native int NEW_LOAD_SCENE_START_SPHERE(var[2] position, float radius, int flags) = 0x04460840;
+native void NEW_LOAD_SCENE_STOP() = 0x044608b0;
+native void END_BLACKOUT(int name, int milliseconds, int kind) = 0x03cd6350;      // of the script that began it
+native void SET_CLOCK_TIME(int hour, int minute, int second, int p3) = 0x03cd69a0;
+native void SET_WEATHER_TYPE_OVERRIDE(int weather, int now, int next, int is_timed, float seconds, int p5, int p6) = 0x03e920d0;
+native void CLEAR_WEATHER_TYPE_OVERRIDE() = 0x03e83470;
+native void REQUEST_IPL(var name) = 0x04469f30;
+native void REMOVE_IPL(var name) = 0x04469d40;
+native var CREATE_SCENE(int name, var flags, int play_list, int p3, int p4) = 0x04bf3120;
+native void SET_ENTITY_VISIBLE(var[2] entity, int visible) = 0x03c14f80;
+native void BEGIN_BLACKOUT(int name, int milliseconds, int p2, int p3, int p4, int p5, int p6, int kind) = 0x03cd38f0;
+native int IS_CONTROL_PRESSED(int kind, int control) = 0x04bcf600;
+
+const int PLAYER_JASON = 0x072b3ff4;
+const int BLACKOUT_KIND = 21;
+const var SCENE_FLAGS = 544;                     // as most of Rockstar's
+const int SCENE_WAIT = 1200;                     // frames in which it has to be ready, else it is left out
+const int SCENE_LEAST_WAIT = 120;                // frames for its set to stream in
+const int SKIP_AFTER = 60;                       // frames; the press that began the game may last until then
+const int ACCEPT = 0xc7b5340a;                   // joaat input_frontend_accept
+const int SPRINT = 0x8ffc75d6;                   // joaat input_sprint
+const float SCENE_LOADED_RADIUS = 60.0;          // metres
+
+// A scene's methods are the engine's, by their numbers in `native`'s class for it.
+func void request_scene(var scene) { vcall_open(0, scene, s2049000[0xc27], 0); }
+func bool is_scene_ready(var scene) { return int(vcall_open(1, scene, s2049000[0xc27], 2, 0)) != 0; }
+func void start_scene(var scene) { vcall_open(0, scene, s2049000[0xc27], 26); }
+func void stop_scene(var scene) { vcall_open(0, scene, s2049000[0xc27], 28, 1, 0, 0); }
+func bool is_scene_over(var scene) { return int(vcall_open(1, scene, s2049000[0xc27], 31, 0)) != 0; }
+func void bind_to_role(var scene, int role, var[2] entity) { vcall_open(0, scene, s2049000[0xc27], 56, role, entity, 0); }
+
+func bool is_skip_pressed(int frames) {
+    if (frames < SKIP_AFTER) {
+        return false;
+    }
+    return IS_CONTROL_PRESSED(0, ACCEPT) != 0 || IS_CONTROL_PRESSED(0, SPRINT) != 0;
+}
+
+// The heading in degrees.
+func void put_player(float x, float y, float z, float heading) {
+    var place[2] = position_of(x, y, z);
+    SET_CHARACTER_COORDS(GET_CHARACTER_BY_NAME(PLAYER_JASON), place);
+    SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), place, radians(heading), 0, 1, -1.0);
+}
+
+const int KEEP_CLOCK = -1;                       // as an hour
+const int EXTRA_SUNNY = 0xf5a87b65;              // GTA IV's weather 0: HIGHPRESSURE here
+const int SUNNY = 0x614a1f91;                    // and 1
+const int BLACKOUT = 0xa577f7ea;                 // the name of our black screens; each script has its own
+const int SCENE_FADE = 500;                      // milliseconds
+const int FADE_FRAMES = 40;                      // a little longer than that fade
+
+// Steps of a cutscene
+const int SCENE_PREPARING = 0;
+const int SCENE_LOADING = 1;
+const int SCENE_PLAYING = 2;
+const int SCENE_FADING = 3;
+
+// A scene of the pack vicecity_scenes with a picture. The screen is black before it and after it.
+class Cutscene : object {
+    int name;                                    // joaat of its file's name
+    var room;                                    // the part of the map that shows its set, 0 without one
+    int hour;
+    int minute;
+    int weather;                                 // while it plays, 0 for what there is
+    int role;                                    // the player's, 0 without one
+    float x;                                     // where the player waits, or comes in
+    float y;
+    float z;
+    int step;
+    int waited;                                  // frames in this step
+    var scene;
+}
+
+func Cutscene make_cutscene(int name, var room, int hour, int minute, int role) {
+    Cutscene self = new Cutscene();
+    self.name = name;
+    self.room = room;
+    self.hour = hour;
+    self.minute = minute;
+    self.role = role;
+    return self;
+}
+
+func void place_cutscene(Cutscene self, float x, float y, float z) {
+    self.x = x;
+    self.y = y;
+    self.z = z;
+}
+
+func void cutscene_step(Cutscene self, int step) {
+    self.step = step;
+    self.waited = 0;
+}
+
+func void prepare_scene(Cutscene self) {
+    var place[2] = position_of(self.x, self.y, self.z);
+    SET_CHARACTER_COORDS(GET_CHARACTER_BY_NAME(PLAYER_JASON), place);
+    SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), place, 0.0, 0, 1, -1.0);
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);
+    SET_ENTITY_VISIBLE(PLAYER_PED_ID(), self.role != 0);
+    if (self.hour != KEEP_CLOCK) {
+        SET_CLOCK_TIME(self.hour, self.minute, 0, 0);
+    }
+    if (self.weather != 0) {
+        SET_WEATHER_TYPE_OVERRIDE(self.weather, 1, 1, 0, 0.0, 1, 1);
+    }
+    if (self.room != 0) {
+        REQUEST_IPL(self.room);
+    }
+    NEW_LOAD_SCENE_START_SPHERE(place, SCENE_LOADED_RADIUS, 0);
+    self.scene = CREATE_SCENE(self.name, SCENE_FLAGS, 0, 0, 1);
+    if (self.scene != 0) {
+        if (self.role != 0) {
+            bind_to_role(self.scene, self.role, PLAYER_PED_ID());
+        }
+        request_scene(self.scene);
+    }
+    cutscene_step(self, SCENE_LOADING);
+}
+
+func void load_scene(Cutscene self) {
+    if (self.waited < SCENE_LEAST_WAIT) {
+        return;
+    }
+    if (self.scene == 0 || self.waited > SCENE_WAIT) {
+        NEW_LOAD_SCENE_STOP();
+        cutscene_step(self, SCENE_FADING);
+        return;
+    }
+    if (!is_scene_ready(self.scene)) {
+        return;
+    }
+    NEW_LOAD_SCENE_STOP();
+    start_scene(self.scene);
+    END_BLACKOUT(BLACKOUT, SCENE_FADE, BLACKOUT_KIND);
+    cutscene_step(self, SCENE_PLAYING);
+}
+
+func void play_scene(Cutscene self) {
+    if (!is_scene_over(self.scene) && !is_skip_pressed(self.waited)) {
+        return;
+    }
+    BEGIN_BLACKOUT(BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+    cutscene_step(self, SCENE_FADING);
+}
+
+func void end_cutscene(Cutscene self) {
+    if (self.scene != 0) {
+        stop_scene(self.scene);
+        self.scene = 0;
+    }
+    if (self.room != 0) {
+        REMOVE_IPL(self.room);
+    }
+    if (self.weather != 0) {
+        CLEAR_WEATHER_TYPE_OVERRIDE();
+    }
+    SET_ENTITY_VISIBLE(PLAYER_PED_ID(), 1);
+}
+
+// Whether it goes on.
+func bool tick_cutscene(Cutscene self) {
+    self.waited = self.waited + 1;
+    if (self.step == SCENE_PREPARING) {
+        prepare_scene(self);
+    } else if (self.step == SCENE_LOADING) {
+        load_scene(self);
+    } else if (self.step == SCENE_PLAYING) {
+        play_scene(self);
+    } else if (self.waited >= FADE_FRAMES) {     // the scene goes only once the screen is black
+        end_cutscene(self);
+        return false;
+    }
+    return true;
+}

@@ -1,0 +1,122 @@
+// What the main script and the missions' scripts have in common: places, texts on the screen, and objectives on the map.
+
+native var[2] PLAYER_PED_ID() = 0x04504480;
+native var[2] GET_ENTITY_COORDS(var[2] entity, int alive) = 0x03c09d00;
+native void SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(var[2] entity, var[2] position, float heading, int p3, int p4, float p5) = 0x03c135b0;
+native int GET_GAME_TIMER() = 0x03e85810;                                                         // milliseconds
+native int REQUEST_TEXTS(int table) = 0x044cb470;                                                // and keeps them
+native var MAKE_MESSAGE(int table, int label, var values) = 0x037589b0;
+native int SHOW_BOX(var box) = 0x044c1970;
+native int BLIP_ADD_FOR_COORDS(int style, var[2] at) = 0x044bbfe0;
+native void REMOVE_BLIP(var blip) = 0x044c2080;
+native void SET_BLIP_SPRITE(int blip, int icon, int p2) = 0x044c29c0;
+native int BLIP_ADD_MODIFIER(int blip, int modifier) = 0x044bc2f0;
+native void SET_GPS_ROUTE_TO_BLIP(int kind, int blip) = 0x045043d0;                               // kind 0 is the player's own waypoint, which Rockstar's missions set
+native void CLEAR_GPS_ROUTE(int kind) = 0x044fcf20;
+native void DRAW_LIGHT_WITH_RANGE(var[2] at, int red, int green, int blue, float range, float strength) = 0x03c07a90;
+native void REQUEST_STREAMED_TEXTURE_DICT(var name, int p1) = 0x044c2420;                        // and keeps it while the script runs
+native int HAS_STREAMED_TEXTURE_DICT_LOADED(var name) = 0x044bfb00;
+
+const int HELP_BOX = 0xede11bcf;                 // the part of the screen
+const int STORY_TITLE = 0x5c512fb8;              // the look that all of the story's titles have
+const int OUR_TEXTS = 0xe1335bf7;                // joaat vcint, the table that all of these are in
+const int BLIP_STYLE_OBJECTIVE = 0x1857a152;
+const int BLIP_MODIFIER_OBJECTIVE = 0xe80a86f4;
+const int GPS_WAYPOINT = 0;
+const float RADIANS = 0.01745329;                // in a degree; the game has all angles in radians but a camera's field of view
+
+func var[2] position_of(float x, float y, float z) {
+    var at[2];
+    store64(&at, 0, 0);
+    store64(&at, 8, 0);
+    store32(&at, 0, x);
+    store32(&at, 4, y);
+    store32(&at, 8, z);
+    return at;
+}
+
+func bool player_within(float x, float y, float distance) {
+    var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
+    float dx = load32(&at, 0);
+    float dy = load32(&at, 4);
+    dx = dx - x;
+    dy = dy - y;
+    return dx * dx + dy * dy < distance * distance;
+}
+
+func float radians(float degrees) { return degrees * RADIANS; }
+
+// A box with help, built as shared func_34289f does, but with the table that its text is in: the game's own service names none, and then only the tables
+// that are always loaded are searched.
+func void show_help_of(int table, int label, int milliseconds) {
+    var box = new s2049000[0x508]();
+    box.u32_8 = HELP_BOX;
+    box.u32_c = float(milliseconds) / 1000.0;
+    box.ref_20 = MAKE_MESSAGE(table, label, box_engine(0, 0));
+    SHOW_BOX(box);
+}
+
+func void show_help(int label, int milliseconds) { show_help_of(OUR_TEXTS, label, milliseconds); }
+
+// A mission's name in the lower right corner, as s35b000 func_0b6e2 shows those of Rockstar's story as they begin.
+func void show_mission_name(int label) {
+    scriptbase::func_33f1e(MAKE_MESSAGE(OUR_TEXTS, label, box_engine(0, 0)), STORY_TITLE, 4.0);
+}
+
+// GTA VI has no such marker on the ground as GTA IV; a light of the same colour is in its place.
+func void light_marker(float x, float y, float z) {
+    DRAW_LIGHT_WITH_RANGE(position_of(x, y, z + 0.6), 246, 151, 255, 3.0, 30.0);
+}
+
+// A place that the player has to reach, on the map as Rockstar's missions show theirs.
+class Objective : object {
+    int blip;
+    int icon;                                    // joaat of its picture's name, 0 for the usual one
+    int has_route;                               // the GPS leads to it
+}
+
+func void show_objective(Objective self, float x, float y, float z) {
+    self.blip = BLIP_ADD_FOR_COORDS(BLIP_STYLE_OBJECTIVE, position_of(x, y, z));
+    BLIP_ADD_MODIFIER(self.blip, BLIP_MODIFIER_OBJECTIVE);
+    if (self.icon != 0) {
+        SET_BLIP_SPRITE(self.blip, self.icon, 0);
+    }
+}
+
+// Once: a waypoint that the player sets later stays theirs.
+func void lead_to_objective(Objective self) {
+    if (self.has_route != 0) {
+        return;
+    }
+    self.has_route = 1;
+    SET_GPS_ROUTE_TO_BLIP(GPS_WAYPOINT, self.blip);
+}
+
+func void hide_objective(Objective self) {
+    if (self.blip != 0) {
+        int blip = self.blip;
+        REMOVE_BLIP(&blip);
+        self.blip = 0;
+    }
+    if (self.has_route != 0) {
+        self.has_route = 0;
+        CLEAR_GPS_ROUTE(GPS_WAYPOINT);
+    }
+}
+
+const int BLINK = 250;                           // milliseconds on, and as many off
+const int BLINKING = 2000;                       // milliseconds in all
+
+// Where the original blinks the radar, the objective blinks on it: scripts cannot hide GTA VI's radar. time: since it began. It ends with the way there.
+func void blink_objective(Objective self, int time, float x, float y, float z) {
+    if (time < BLINKING && time / BLINK % 2 != 0) {
+        hide_objective(self);
+        return;
+    }
+    if (self.blip == 0) {
+        show_objective(self, x, y, z);
+    }
+    if (time >= BLINKING) {
+        lead_to_objective(self);
+    }
+}

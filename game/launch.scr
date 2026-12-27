@@ -1,0 +1,74 @@
+// Starts a mission's script with Rockstar's launcher (gamemodes 0xc78), which also starts it again at its last checkpoint when the player picks Retry.
+
+const int SESSION_OVER = 3;                      // of a launch
+const int CLOSES_AFTER = 5500;                   // milliseconds from passed; a mission that is over waits for whoever launched it to close it, and until then its tune plays
+const int MISSION_PASSED = 4;                    // the result that pass_mission in stdlib/mission.scr gives
+
+class Launch : object {
+    var session;                                 // gamemodes 0x102c
+    int is_passed;
+    int passed_at;
+    int is_closing;
+    int is_over;                                 // passed, or left with Quit Mission
+}
+
+static var mission_launcher;
+
+// scripts: what loads and starts scripts. Without a budget (Story000's f_2c018), which turns away each script that is in none of its categories.
+func void make_mission_launcher(var ticks, var scripts) {
+    mission_launcher = gamemodes::func_154653(ticks, scripts, 0);
+}
+
+func var no_services() {
+    var services = new scriptbase[0x109]();
+    services.ref_8 = box(scriptbase[0x4b8], 2);
+    var list = new scriptbase[0x574]();
+    list.ref_8 = services;
+    var held = new scriptbase[0x842]();
+    scriptbase::func_d60a3(held, list.u64_8);
+    return held;
+}
+
+func Launch launch_mission(int name) {
+    Launch self = new Launch();
+    var what[7];                                 // +8 the kind, 0: a script by its name; +0xc the name; +0x10 the entry, 0: its first
+    store32(&what, 0xc, name);
+    var options = new gamemodes[0x15ac]();
+    options.ref_8 = no_services();
+    self.session = gamemodes::func_2bf2fb(mission_launcher, what, options);
+    vcall(self.session, gamemodes[0x102c], 9, engine_new(2, 0, self, &on_session_state));
+    vcall(self.session, gamemodes[0x102c], 22, engine_new(2, 0, self, &on_mission_result));
+    vcall(self.session, gamemodes[0x102c], 24);
+    return self;
+}
+
+func void on_session_state(Launch self, var session, var before, var now) {
+    int state = now;
+    if (state == SESSION_OVER) {
+        self.is_over = 1;
+    }
+}
+
+func void on_mission_result(Launch self, var result) {
+    if (is_result(result) && int(result.u32_8) == MISSION_PASSED) {
+        self.is_passed = 1;
+        self.passed_at = GET_GAME_TIMER();
+    }
+}
+
+func bool is_result(var result) { return result != 0 && cast(shared[0x3f85], result) != 0; }
+
+// Asks the script to clean up and end, as Rockstar's own closing of a launch does.
+func void close_launch(Launch self) {
+    if (self.is_closing != 0 || self.is_over != 0) {
+        return;
+    }
+    self.is_closing = 1;
+    vcall(self.session, gamemodes[0x102c], 26, 1);
+}
+
+func void tick_launch(Launch self) {
+    if (self.is_passed != 0 && GET_GAME_TIMER() - self.passed_at > CLOSES_AFTER) {
+        close_launch(self);
+    }
+}

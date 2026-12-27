@@ -1,0 +1,154 @@
+// The end of a mission as Vice City has it: its tune, and for 4 seconds the words MISSION PASSED and the reward, in its own font (converter/iv_words.py).
+
+native int GET_DEFAULT_RENDER_ID() = 0x03c09540;                                                 // the screen
+native int GET_FRAME_COUNT() = 0x03e85700;
+native void SET_TEXT_RENDER_ID(int id) = 0x044c3f40;
+// Lengths are parts of the screen; at is the middle
+native void DRAW_SPRITE(var dictionary, int name, float at_x, float at_y, float width, float height, float turn, int red, int green, int blue, int strength, float from_u, float from_v, float to_u, float to_v) = 0x03c07b10;
+
+const var WORDS = 0xf07d38e4153d8970;            // vc_screen
+const int WORDS_PASSED = 0xbf5b4f66;             // vc_mission_passed
+const int TUNE = 0x8bb1649d;                     // joaat vicecity@t_passed
+
+// Pictures are made for a screen of 3840 by 2160
+const float WORDS_WIDTH = 0.5333333;             // 2048 pixels
+const float LETTER_WIDTH = 0.03333333;           // 128
+const float PICTURE_HEIGHT = 0.05925926;         // 128, of all of them
+const float FROM_TOP = 0.025;                    // 54, from the top of the letters to a picture's middle
+const float FROM_LEFT = 0.0140625;               // 54, from a letter's left side to its picture's middle
+const float LETTER_UNIT = 0.0009765625;          // of a letter's way: 1/512 of the screen, at the scale of 0.5
+const float PASSED_Y = 0.45;                     // tops of the letters, by the original's scripts
+const float REWARD_Y = 0.5;
+const int WORDS_TIME = 4000;                     // milliseconds
+const int WORDS_WAIT = 5000;                     // for the tune and the pictures at most, then without
+
+const int DOLLAR = 10;                           // its number among the letters, after the digits
+const int LETTER_COUNT = 11;
+const int MOST_DIGITS = 9;
+
+class PassedScreen : object {
+    int dollars;
+    var edges;                                   // of the letters: their pictures' names
+    var letters;
+    var widths;                                  // in units, without the edge
+    var text;                                    // the letters of the reward, the last one first
+    int length;
+    var tune;                                    // a scene. It goes on when the words are over
+    int asked_at;
+    int began_at;                                // 0: not yet
+    int drawn_in;                                // this frame
+}
+
+func void set_letter(PassedScreen self, int number, int edge, int letter, int width) {
+    aset(self.edges, number, edge);
+    aset(self.letters, number, letter);
+    aset(self.widths, number, width);
+}
+
+// The names are joaat vc_edge_0, vc_letter_0 and so on, the widths Vice City's (converter/iv_words.py; test_words.py compares both).
+func void set_letters(PassedScreen self) {
+    self.edges = box(s2049000[0xf84], LETTER_COUNT);
+    self.letters = box(s2049000[0xf84], LETTER_COUNT);
+    self.widths = box(s2049000[0xf84], LETTER_COUNT);
+    set_letter(self, 0, 0x50af4c78, 0x7ec4a26d, 18);
+    set_letter(self, 1, 0xf64597aa, 0x231deb1d, 10);
+    set_letter(self, 2, 0x27fefb1c, 0xf0d28687, 18);
+    set_letter(self, 3, 0xa79e7a55, 0xb79c941c, 20);
+    set_letter(self, 4, 0x9a5adfce, 0xc5c03063, 18);
+    set_letter(self, 5, 0x3b4f21b8, 0xfee522b8, 18);
+    set_letter(self, 6, 0x2dd686c7, 0x5c25dd38, 18);
+    set_letter(self, 7, 0xac79040e, 0x236cebc7, 16);
+    set_letter(self, 8, 0xde7c6814, 0xf0c18671, 19);
+    set_letter(self, 9, 0x843eb396, 0x45d0b08e, 18);
+    set_letter(self, DOLLAR, 0x0d240d3f, 0xf1673423, 19);
+}
+
+// "$100", from its end
+func void write_reward(PassedScreen self) {
+    self.text = box(s2049000[0xf84], MOST_DIGITS + 1);
+    int left = self.dollars;
+    while (self.length == 0 || (left > 0 && self.length < MOST_DIGITS)) {
+        aset(self.text, self.length, left % 10);
+        self.length = self.length + 1;
+        left = left / 10;
+    }
+    aset(self.text, self.length, DOLLAR);
+    self.length = self.length + 1;
+}
+
+func PassedScreen make_passed_screen(int dollars) {
+    PassedScreen self = new PassedScreen();
+    self.dollars = dollars;
+    set_letters(self);
+    write_reward(self);
+    self.asked_at = GET_GAME_TIMER();
+    REQUEST_STREAMED_TEXTURE_DICT(WORDS, 0);
+    self.tune = CREATE_SCENE(TUNE, SCENE_FLAGS, 0, 0, 1);
+    if (self.tune != 0) {
+        request_scene(self.tune);
+    }
+    return self;
+}
+
+func bool is_passed_screen_ready(PassedScreen self) {
+    if (GET_GAME_TIMER() - self.asked_at > WORDS_WAIT) {
+        return true;
+    }
+    return HAS_STREAMED_TEXTURE_DICT_LOADED(WORDS) != 0 && self.tune != 0 && is_scene_ready(self.tune);
+}
+
+func void draw_picture(int name, float middle, float top, float width) {
+    DRAW_SPRITE(WORDS, name, middle, top + FROM_TOP, width, PICTURE_HEIGHT, 0.0, 255, 255, 255, 255, 0.0, 0.0, 1.0, 1.0);
+}
+
+// The way from this letter of the reward to the next, as a part of the screen
+func float way_past(PassedScreen self, int letter) {
+    float units = float(int(aget(self.widths, letter)) + 1);
+    return units * LETTER_UNIT;
+}
+
+func float reward_width(PassedScreen self) {
+    float width = 0.0;
+    int i = 0;
+    while (i < self.length) {
+        width = width + way_past(self, int(aget(self.text, i)));
+        i += 1;
+    }
+    return width;
+}
+
+func void draw_reward(PassedScreen self, var pictures) {
+    float at = 0.5 - reward_width(self) / 2.0;
+    int i = self.length - 1;
+    while (i >= 0) {
+        int letter = aget(self.text, i);
+        draw_picture(int(aget(pictures, letter)), at + FROM_LEFT, REWARD_Y, LETTER_WIDTH);
+        at = at + way_past(self, letter);
+        i -= 1;
+    }
+}
+
+// Whether the words go on.
+func bool tick_passed_screen(PassedScreen self) {
+    if (self.began_at == 0) {
+        if (!is_passed_screen_ready(self)) {
+            return true;
+        }
+        self.began_at = GET_GAME_TIMER();
+        if (self.tune != 0 && is_scene_ready(self.tune)) {
+            start_scene(self.tune);
+        }
+    }
+    if (GET_GAME_TIMER() - self.began_at > WORDS_TIME) {
+        return false;
+    }
+    if (GET_FRAME_COUNT() == self.drawn_in) {    // Rockstar's mission class can tick a stage twice in a frame, and the edges would be twice as dark
+        return true;
+    }
+    self.drawn_in = GET_FRAME_COUNT();
+    SET_TEXT_RENDER_ID(GET_DEFAULT_RENDER_ID());
+    draw_picture(WORDS_PASSED, 0.5, PASSED_Y, WORDS_WIDTH);
+    draw_reward(self, self.edges);               // all edges are under all letters
+    draw_reward(self, self.letters);
+    return true;
+}

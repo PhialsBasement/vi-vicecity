@@ -10,7 +10,8 @@ tools=$OPENVI/tools
 gcc -O2 -w -o "$work/scrasm" "$tools"/scrasm.c "$tools"/scrasm_layout.c "$tools"/scrasm_ops.c
 gcc -O2 -w -o "$work/scrasm_dis" "$tools"/scrasm_dis.c "$tools"/scrasm_blocks.c "$tools"/scrasm_ops.c
 gcc -O2 -w -o "$work/vmcheck" "$tools"/vmcheck.c
-python3 test_natives.py *.scr game/*.scr
+python3 test_natives.py *.scr game/*.scr stdlib/*.scr
+python3 "$tools/scrcc/scrcc.py" --bin "$work" stdlib/example.scr "$work/example.sasm"            # only whether it compiles
 mkdir "$work/vm" "$work/scripts"
 number=1
 for source in *.scr; do

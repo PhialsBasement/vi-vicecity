@@ -1,0 +1,345 @@
+// What each mission of ours is built on: Rockstar's mission class (s35b000 0x97), as their 145 missions with it are. It brings the failure screen with
+// Retry Checkpoint, Restart Mission and Quit Mission. A mission is a script of its own, which includes this file alone and gives what README.md lists.
+// A stage is a checkpoint: Retry starts the script again at the last one.
+
+import 0x08d17348 as shared;
+import 0x48391b87 as s2049000;
+import 0xb63fe7d7 as s35b000;
+import 0xb6cb0ceb as headerdata;
+import 0xbab1b2fb as WorldEvents;
+import 0xc3607fd5 as s2a7e000;
+import 0xe435bf6c as scriptbase;
+
+include "common.scr";
+include "scenes.scr";
+include "actors.scr";
+include "clothes.scr";
+include "talk.scr";
+include "companion.scr";
+include "passed.scr";
+
+native int GET_ALT_GAME_TIMER() = 0x03e857d0;
+
+const int MISSION_FLAGS = 16;                    // as finalecontinue, their smallest, has
+const int MISSION_KIND = 0;                      // 2 would show the mission's name as the script begins (s35b000 func_0b6e2): ours have a scene first
+const int NO_STAGE = 0;
+const int MISSION_IS_OVER = 0x5a6effff;          // the last stage's number, in every mission
+const int PASSED_REASON = 0xfd05b310;            // what theirs give when they are passed
+const int RESULT_PASSED = 4;                     // and what the launcher is told
+const var BASE_IS_STOPPED = 0x40000000;          // of the mission's flags at +8
+
+const int AT_CHECKPOINT = 1;                     // of the mission's flags at +8: Retry started it
+
+const int CONTROL_NEW = 1;                       // the stage's preparing is not over; flags of StageControl at +0x20
+const int CONTROL_CHANGING = 2;
+const int CONTROL_STAGE_WAITS = 4;
+const int CONTROL_REPEAT_WAITS = 8;
+const int CONTROL_SKIPS_A_FRAME = 16;
+
+// One part of a mission, from one checkpoint to the next.
+class Stage : object {
+    Mission mission;
+    method new = stage_prepare;                  // asks for what it needs
+    method new = stage_is_ready;                 // says whether that is there
+    method new = stage_begin;
+    method new = stage_tick;                     // each frame
+    method new = stage_end;                      // also when the mission is broken off
+}
+
+func void stage_prepare(Stage self) { }
+func int stage_is_ready(Stage self) { return 1; }
+func void stage_begin(Stage self) { }
+func void stage_tick(Stage self) { }
+func void stage_end(Stage self) { }
+
+class Mission : s35b000[0x97] {
+    var words;
+    var speech;
+    method 4 = mission_begin;
+    method 5 = mission_is_ready;
+    method 8 = mission_first_stage;
+    method 9 = mission_end;
+    method 12 = mission_info;
+    method 25 = mission_control;
+    method 67 = mission_arguments;
+    method new = mission_stage;                  // slot 86
+}
+
+func void mission_begin(Mission self, var events) {
+    self.ref_80 = events;
+    if (int(self.u32_8) / int(BASE_IS_STOPPED) % 2 == 0) {
+        s35b000::func_17cdd(self);
+    }
+}
+
+func var mission_is_ready(Mission self) { return s35b000::func_09834(self); }
+
+func void mission_first_stage(Mission self) {
+    var control = self.u64_1d8;
+    if (int(vcall_open(1, control, WorldEvents[0x28c], 0)) != NO_STAGE) {
+        return;                                  // at a checkpoint
+    }
+    vcall_open(0, control, WorldEvents[0x28c], 3, first_stage(), 0, 0, 0, 0);
+}
+
+func void mission_end(Mission self, var reason) {
+    self.u32_1f4 = reason;
+    if (int(self.u32_8) / int(BASE_IS_STOPPED) % 2 == 0) {
+        s35b000::func_18038(self);
+    }
+}
+
+func var[5] mission_info(Mission self) {
+    var info[5];
+    store32(&info, 4, mission_hash());
+    store32(&info, 8, first_stage());
+    store32(&info, 0x10, mission_title());
+    store32(&info, 0x1c, MISSION_FLAGS);
+    store8(&info, 0x20, MISSION_KIND);
+    return info;
+}
+
+func void mission_arguments(Mission self, var ticks, var p2, var p3, var p4, var p5, var p6, var p7, var p8) {
+    var made[3] = shared::func_544dc0(ticks, p5, p4);
+    self.words = load64(&made, 0);
+    self.speech = load64(&made, 8);
+}
+
+func var mission_stage(Mission self, var stage) {
+    Stage made;
+    if (int(stage) == MISSION_IS_OVER) {
+        made = cast(Stage, new MissionIsOver());
+    } else {
+        made = cast(Stage, make_stage(stage));
+    }
+    made.mission = self;
+    return made;
+}
+
+// The mission is passed: the stages end, the launcher and with it the story's graph are told, and the script ends itself.
+func void pass_mission(Mission self) {
+    vcall(self, s35b000[0x97], 20, 0, 0, 0, 0);
+    if (self.u64_80 != 0) {
+        vcall_open(0, self.u64_80, WorldEvents[0x28], 8, box_result(RESULT_PASSED));
+    }
+    s35b000::func_0b724(self, 0);
+    s35b000::func_20055(self, 1, 0, PASSED_REASON);
+}
+
+const int CASH = 0xe9458527;                     // the award of one dollar, times what the script says
+const int MISSION_REWARD = 0x43b7248b;           // the reason, as airportheistfinale gives for its own
+const int AWARD_FACTOR = 0x64c35a35;
+
+// Gives the player money, as roguedeputystreetperformer func_09428 does.
+func void pay(Mission self, float dollars) {
+    var player = self.u64_d0;
+    if (player == 0) {
+        return;
+    }
+    var nobody[2];
+    var award = new shared[0x6884]();
+    shared::func_570ea8(award, CASH, vcall_open(1, player, shared[0x6e3b], 55), 0, 0, 0, MISSION_REWARD, 0, nobody, 0, 0);
+    var factor = new shared[0x2111]();
+    factor.u32_8 = AWARD_FACTOR;
+    factor.u32_c = dollars;
+    factor.u8_10 = 0;
+    var factors = new shared[0x46a9]();
+    factors.ref_8 = box(shared[0x2111], 0);
+    shared::func_395531(factors, factor);
+    vcall_open(1, vcall_open(1, player, shared[0x6e3b], 59), shared[0x6945], 35, award, factors, 0, 0, 0, 0, 3, 0, 0, 0);
+}
+
+// It has failed, with a line of our texts as the reason: the game shows its own failure screen.
+func void fail_mission(Mission self, int reason) {
+    var how[8];
+    store32(&how, 0, 1);
+    store32(&how, 4, 4);
+    store32(&how, 8, reason);
+    var nobody[2];
+    s35b000::func_18d77(self, how, nobody);
+}
+
+// Whether Retry brought the player here, who is then to be put at the checkpoint.
+func bool is_retry(Mission self) { return int(self.u32_8) % 2 == AT_CHECKPOINT; }
+
+func void go_to_stage(Mission self, int stage) { vcall(self, s35b000[0x97], 20, stage, 1, 1, 1); }
+
+func var box_result(int value) {
+    var result[1];
+    store32(&result, 0, value);
+    return box_copy(shared[0x3f85], &result);
+}
+
+// Which stage runs. A struct, as each mission of Rockstar's has one of its own (finalecontinue's class 0); its methods get the address of these fields.
+class StageControl : engine[1], WorldEvents[0x28c] at 5 {
+    flags = 0xc0024;
+    var mission;
+    var stage;
+    int now_and_before;                          // +0x10 the stage, +0x14 the one before
+    int since_and_next;                          // +0x18 when it began, +0x1c the one that waits
+    int state;                                   // +0x20
+    method new = control_now;
+    method new = control_before;
+    method new = control_since;
+    method new = control_go;
+    method new = control_tick;
+    method new = control_prepare;
+}
+
+// The mission's class is told of its stages, in these methods of it (WorldEvents 0x178).
+func void tell_preparing(var self) { vcall(self.u64_0, s35b000[0x97], 74, self.u32_10); }
+func void tell_begun(var self) { vcall(self.u64_0, s35b000[0x97], 75, self.u32_10); }
+func void tell_ended(var self) { vcall(self.u64_0, s35b000[0x97], 76, self.u32_10); }
+func void tell_changed(var self) { vcall(self.u64_0, s35b000[0x97], 77, self.u32_10); }
+func void tell_ending(var self) { vcall(self.u64_0, s35b000[0x97], 78, self.u32_10); }
+
+func var mission_control(Mission self) {
+    var fields[5];
+    store_ref(&fields, 0, self);
+    Stage nothing = new Stage();
+    nothing.mission = self;
+    store_ref(&fields, 8, nothing);
+    return box_copy(StageControl, &fields);
+}
+
+func var control_now(var self) { return self.u32_10; }
+func var control_before(var self) { return self.u32_14; }
+func var control_since(var self) { return self.u32_18; }
+
+func bool has(var self, int flag) { return (int(self.u32_20) & flag) != 0; }
+func void put(var self, int flag) { self.u32_20 = int(self.u32_20) | flag; }
+func void take_off(var self, int flag) {
+    if (has(self, flag)) {
+        self.u32_20 = int(self.u32_20) - flag;
+    }
+}
+
+func void change_stage(var self, int stage) {
+    put(self, CONTROL_CHANGING);
+    tell_ending(self);
+    vcall(self.u64_8, Stage, 8);
+    tell_ended(self);
+    take_off(self, CONTROL_CHANGING);
+    self.u32_14 = self.u32_10;
+    self.u32_10 = stage;
+    Stage made = new Stage();
+    made.mission = self.u64_0;
+    if (stage != NO_STAGE) {
+        made = vcall(self.u64_0, Mission, 86, stage);
+    }
+    self.ref_8 = made;
+    take_off(self, CONTROL_STAGE_WAITS);
+    self.u32_1c = 0;
+}
+
+func void begin_stage(var self) {
+    self.u32_18 = GET_ALT_GAME_TIMER();
+    tell_changed(self);
+    if (int(self.u32_10) != NO_STAGE) {
+        tell_begun(self);
+    }
+    vcall(self.u64_8, Stage, 6);
+    take_off(self, CONTROL_REPEAT_WAITS);
+}
+
+func void control_go(var self, var stage, var at_checkpoint, var later, var no_begin, var skips) {
+    if (int(self.u32_20) != 0) {
+        return;
+    }
+    bool prepares = int(at_checkpoint) != 0;
+    if (!prepares) {
+        if (int(skips) != 0) {
+            put(self, CONTROL_SKIPS_A_FRAME);
+        }
+        if (int(no_begin) != 0) {
+            put(self, CONTROL_REPEAT_WAITS);
+        }
+        if (int(later) != 0) {
+            put(self, CONTROL_STAGE_WAITS);
+            self.u32_1c = stage;
+            return;
+        }
+    }
+    change_stage(self, stage);
+    if (!prepares && int(no_begin) != 0) {
+        return;
+    }
+    if (!prepares) {
+        begin_stage(self);
+        return;
+    }
+    self.u32_18 = GET_ALT_GAME_TIMER();
+    tell_changed(self);
+    put(self, CONTROL_NEW);
+    if (int(self.u32_10) != NO_STAGE) {
+        tell_preparing(self);
+    }
+    vcall(self.u64_8, Stage, 4);
+}
+
+func void control_tick(var self) {
+    if (has(self, CONTROL_STAGE_WAITS)) {
+        change_stage(self, self.u32_1c);
+        if (has(self, CONTROL_REPEAT_WAITS)) {
+            return;
+        }
+        begin_stage(self);
+    } else if (has(self, CONTROL_REPEAT_WAITS)) {
+        begin_stage(self);
+    }
+    if (has(self, CONTROL_SKIPS_A_FRAME)) {
+        take_off(self, CONTROL_SKIPS_A_FRAME);
+        return;
+    }
+    vcall(self.u64_8, Stage, 7);
+}
+
+func var control_prepare(var self) {
+    if (!has(self, CONTROL_NEW)) {
+        return 1;
+    }
+    if (int(vcall(self.u64_8, Stage, 5)) == 0) {
+        return 0;
+    }
+    take_off(self, CONTROL_NEW);
+    tell_begun(self);
+    vcall(self.u64_8, Stage, 6);
+    return 1;
+}
+
+// The script's start, as finalecontinue func_0193e and func_0171e: the launcher hands over `launched`, with the game's services in it.
+class MissionStart : object {
+    var launched;
+    var part_10;                                 // six services that all of the mission's parts get, from +0x10
+    var part_18;
+    var part_20;
+    var part_28;
+    var part_30;
+    var part_38;
+    Mission mission;
+}
+
+func void start_mission_script(var launched) {
+    MissionStart start = new MissionStart();
+    start.launched = launched;
+    scriptbase::func_e7678(engine_new(2, 0, start, &make_mission));
+}
+
+func void make_mission(MissionStart self, var ticks) {
+    self.blk48_10 = s35b000::func_0db3f(ticks, self.launched);
+    Mission mission = new Mission();
+    s35b000::func_09693(mission);
+    self.mission = mission;
+    s35b000::func_0bc68(mission, ticks, self.blk48_10, 0);
+    var opener = new WorldEvents[0x25b]();
+    opener.ref_8 = engine_new(2, 0, self, &open_mission);
+    WorldEvents::func_1660f(ticks, self.part_10, engine_new(2, 0, opener, &WorldEvents::func_27101), 0, 0, 0, 0);
+}
+
+func void open_mission(MissionStart self, var place) {
+    s35b000::func_0c48e(self.mission, place, self.blk48_10, 0);
+    vcall(self.mission, s35b000[0x97], 37, place.u64_18, s2049000::func_2a0dd(mission_stages()));
+    vcall(place.u64_10, WorldEvents[0x18d], 8, self.mission);
+}
+
+include "stages.scr";

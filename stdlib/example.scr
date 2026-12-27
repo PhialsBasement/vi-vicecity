@@ -1,0 +1,53 @@
+// The smallest mission: go somewhere, and it is passed. Only an example: build.sh compiles it, and it is in no pack.
+script "vc_example";
+
+include "mission.scr";
+
+const int THIS_MISSION = 0x749abdfb;             // joaat vc_example
+const int ITS_TITLE = 0x98db4dd5;                // the label of a text in vcint, S_LAW_1
+const int GO_THERE = 0x5a6f0001;                 // a stage; Retry names it, so never change its number
+
+const float THERE_X = 534.054;
+const float THERE_Y = 14253.67;
+const float THERE_Z = 3.489;
+
+func int mission_hash() { return THIS_MISSION; }
+func int mission_title() { return ITS_TITLE; }
+func int mission_reward() { return 250; }
+func int first_stage() { return GO_THERE; }
+
+func var mission_stages() {
+    var stages = stage_list(1);
+    aset(stages, 0, GO_THERE);
+    return stages;
+}
+
+func var make_stage(var stage) { return new GoThere(); }
+
+func void at_mission_end(Mission mission) { }
+
+class GoThere : MissionStage {
+    method 6 = go_there_begin;
+    method 7 = go_there_tick;
+    method 9 = go_there_clear;
+}
+
+func void go_there_begin(MissionStage self) {
+    show_mission_name(ITS_TITLE);
+    load_mission_end();
+    self.objective = new Objective();
+    show_objective(self.objective, THERE_X, THERE_Y, THERE_Z);
+    lead_to_objective(self.objective);
+}
+
+func void go_there_tick(MissionStage self) {
+    light_marker(THERE_X, THERE_Y, THERE_Z);
+    if (player_within(THERE_X, THERE_Y, 1.3)) {
+        finish_mission(self.mission);
+    }
+}
+
+func void go_there_clear(MissionStage self) { hide_objective(self.objective); }
+
+func void main(var launched) { start_mission_script(launched); }
+entry main;

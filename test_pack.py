@@ -1,4 +1,5 @@
 """Checks of a pack made by build_pack.py. usage: test_pack.py NAME OUT SCRIPT.bin..."""
+import json
 import os
 import struct
 import sys
@@ -41,6 +42,9 @@ def main(name, out, *script_paths):
         ok &= check_script(table, script_name, script, members[name_hash(script_name)])
     with open(os.path.join(folder, 'changesets', 'ccs_%s_vehicle.meta' % name), encoding='utf-8') as f:
         ok &= check('the pack mounts it as scripts', '<flags>%s</flags>' % build_pack.SCRIPT_FLAGS in f.read())
+    with open(os.path.join(out, 'scripts.json'), encoding='utf-8') as f:
+        listed = {script['name']: script['libraries'] for script in json.load(f)['scripts']}
+    ok &= check('scripts.json has the libraries of every script', listed == {n: build_pack.libraries_of(s) for n, s in scripts.items()}, {n: len(l) for n, l in listed.items()})
     print('ALL OK' if ok else 'FAILED')
     return 0 if ok else 1
 

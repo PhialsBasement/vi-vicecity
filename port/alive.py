@@ -122,6 +122,7 @@ class Alive(Machine):
     def where(self): return '%s:%05x' % (self.code.name if isinstance(self.code.name, str) else hex(self.code.name), self.next)
     def engine_method(self, start, args, count):
         if start in (1, 2, 4, 6): return self.engine_function(0, start, args, count)
+        if start < 0xFFFF: return self.engine_function(start >> 8, start & 0xFF, args, count)
         raise Unknown('engine method %x from %s' % (start, self.where()))
     def run(self, code, start, args):
         kept = self.a, self.l, self.code, self.depth, self.next, self.stack, self.frame
@@ -154,6 +155,9 @@ class Alive(Machine):
     def engine_function(self, kind, m, args, count):
         if (kind, m) == (0x2e, 0): return [1]
         if (kind, m) == (0x2e, 12): return [self.task()]
+        if (kind, m) == (0x2e, 8): return [self.task()]                            # a list of tasks: here all are over at once
+        if (kind, m) == (0x2c, 1): return [1]
+        if (kind, m) == (0x2c, 2): return [self.slot(args[0] + 8)]                  # what a weak reference points to
         if (kind, m) == (0x2e, 13): return [self.task(self.slot(args[0]))]
         if (kind, m) == (0x2e, 2): self.memory[args[0] + 0x20] = 1; return []
         if (kind, m) == (0x47, 25):
@@ -169,6 +173,7 @@ class Alive(Machine):
             return [self.joined(L)]
         if (kind, m) == (5, 4): return [int(args[0] == args[1])]                    # the same type
         if kind == 0x4a: return self.dictionary(m, args)
+        if (kind, m) == (1, 2): return [sum(self.slot(args[0] + 8 + 8 * k) * (31 + k) for k in range(3)) & 0x7FFFFFFF]      # of a boxed struct
         if (kind, m) == (11, 1): return [self.read(args[0], 4)]
         if kind == 0 and m in (5, 6):
             a, b = args[0], args[1]
@@ -177,6 +182,8 @@ class Alive(Machine):
         if (kind, m) == (0, 3): return [self.slot(args[0])]
         if (kind, m) == (5, 1): return [args[0] if args[0] >= CLASS else self.code.class_number(args[0])]
         if (kind, m) == (0x3b, 0): return [0]                    # has it been called off
+        if (kind, m) == (0x14, 5): kind, m, args = 0x14, 0, [args[0], 0, args[1], args[2], self.slot(args[0] + 8)]      # all of a list, into another
+        if (kind, m) == (0x14, 0) and (args[0] not in self.sizes or args[2] not in self.sizes): raise Unknown('a copy of what is no list, from ' + self.where())
         if (kind, m) == (0x14, 0):
             src, si, dst, di, n = args[:5]
             rows = [[self.slot(self.element(src, si + i) + 8 * k) for k in range(ELEMENT // 8)] for i in range(n)]
@@ -197,6 +204,9 @@ class Alive(Machine):
         if m == 0:
             if self.slot(d + 0x10) == 0 or args[1]: self.memory[d + 0x10] = self.make('array', 0, 4096)
             self.memory[d + 0x10] = self.make('array', 0, 4096); return []
+        if m == 8:                                        # emptied
+            for k in (0x18, 0x24): self.write(d + k, 4, 0)
+            return []
         if m not in (1, 2, 3): raise Unknown('dictionary method %d from %s' % (m, self.where()))
         key, value_type = self.size_of(args[-2]), self.size_of(args[-1])
         at = 8 + key; step = min(8, max(value_type, 1)); at = (at + step - 1) // step * step
@@ -261,6 +271,10 @@ class Alive(Machine):
             s += self.answer(('engine method', o[1], o[2]), args, count); return True
         return Machine.calls(self, op, o, s)
     def objects(self, op, o, s):
+        if op in (141, 142) and o[4 if op == 141 else 1]:                      # as a list of them
+            v = value(s.pop()); kind = self.code.class_number(u32(o)) if op == 141 else ROOT | o[0]
+            s.append(v if v in self.sizes and (self.slot(v) == kind or kind == ROOT) else 0); return True
+        if op in (141, 142) and value(s[-1]) in self.sizes: s[-1] = value(s[-1]) if op == 142 and o[0] in (0, 0x14) else 0; return True
         if op == 141:
             v = value(s.pop()); kind = self.code.class_number(u32(o)); s.append(v if v and self.is_a(v, kind) else 0); return True
         if op == 142:
@@ -271,6 +285,8 @@ class Alive(Machine):
             s += [self.read(at + 8 * k, 8) for k in range(max(1, M.slots_of(self.size_of(self.slot(array)))))]; return True
         if op in (147, 379):
             n = value(s.pop()); s.append(self.make('array', ROOT | o[0] if op == 147 else self.code.class_number(u32(o)), n)); return True
+        if op == 370:                                     # the value in a box of an engine type
+            v = value(s.pop()); s.append(self.read(v + 8, self.ENGINE_SIZES.get(o[0], 8)) if v else 0); return True
         if op in (127, 400):                              # a method of an object, for a delegate
             v = value(s.pop()); kind, slot = self.code.class_number(u32(o)), o[4] if op == 127 else u16(o, 4)
             code, c, pairs = self.record(self.slot(v)); page, start = c.methods[slot + (0 if self.slot(v) == kind else pairs[kind])]
@@ -291,6 +307,10 @@ class Alive(Machine):
             at = u32(o, 1) if op > 400 else o[1]
             size = sizes.get(op) or (o[2] if op == 125 else 16 if op == 502 else u16(o, 5))
             self.write_slots(self.code.static_place(o[0], at), size, self.take(s, M.slots_of(size))); return True
+        if op in (106, 120):                              # whole slots
+            values = self.take(s, o[1]); at = value(s.pop()) + o[0] + (8 if op == 106 else 0)
+            for k, v in enumerate(values): self.write(at + 8 * k, 8, v)
+            return True
         if op == 459:                                     # the program's tables: a place beside its statics
             size = u16(o, 5); self.write_slots(self.table_place(o[0], u32(o, 1)), size or 8, self.take(s, max(1, M.slots_of(size)))); return True
         return Machine.stores(self, op, o, s)
@@ -385,3 +405,15 @@ def alive(kind=Alive):
     fill(0); m.lenient = False
     return m, c, P
 def nm(h): return h if h == 0 else K.PAGE_NAMES.get(h, hex(h))
+
+def statics(code, script):
+    """Where each static of a script is kept, by name; script: the path of its source"""
+    order = []
+    def collect(path):
+        with open(path) as f:
+            for line in f:
+                included, static = re.match(r'include "(.*)";', line), re.match(r'static (?!init)(\w+) (\w+);', line)
+                if included: collect(os.path.join(os.path.dirname(script), included[1]))
+                elif static: order.append(static[2])
+    collect(script)
+    return {name: code.static_place(0, 8 * i) for i, name in enumerate(order)}

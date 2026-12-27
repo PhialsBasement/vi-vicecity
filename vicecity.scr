@@ -11,24 +11,15 @@ import 0x17ca1d94 as gamemodes;
 import 0xb6cb0ceb as headerdata;
 import 0xc3607fd5 as s2a7e000;
 
+include "stdlib/common.scr";
+include "stdlib/scenes.scr";
+include "stdlib/actors.scr";
+
 native void SET_TICK(var delegate) = 0x03ddf310;
-native var[2] PLAYER_PED_ID() = 0x04504480;
 native int GET_PLAYER_INDEX() = 0x04501320;
 native int GET_PLAYER_CHARACTER(int player) = 0x04500a90;
 native var CHANGE_PLAYER_CHARACTER(int character, int a, int b, int c, var awaiter, int tag) = 0x044fce20;
-native var[2] GET_CHARACTER_BY_NAME(int character) = 0x04bd3b00;
-native void SET_CHARACTER_COORDS(var[2] character, var[2] position) = 0x04bdaf40;
-native int DOES_ENTITY_EXIST(var[2] entity) = 0x03c07510;
-native var[2] GET_ENTITY_COORDS(var[2] entity, int alive) = 0x03c09d00;
-native void SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(var[2] entity, var[2] position, float heading, int p3, int p4, float p5) = 0x03c135b0;
-native void FREEZE_ENTITY_POSITION(var[2] entity, int frozen) = 0x03c08a00;
-native int NEW_LOAD_SCENE_START_SPHERE(var[2] position, float radius, int flags) = 0x04460840;
-native void NEW_LOAD_SCENE_STOP() = 0x044608b0;
-native void END_BLACKOUT(int name, int milliseconds, int kind) = 0x03cd6350;      // of the script that began it
-native void SET_CLOCK_TIME(int hour, int minute, int second, int p3) = 0x03cd69a0;
 // Shows and hides a part of the map by its 64-bit name. The parts are in converter/states.tsv; each is hidden until asked for.
-native void REQUEST_IPL(var name) = 0x04469f30;
-native void REMOVE_IPL(var name) = 0x04469d40;
 native void SET_INITIAL_PLAYER_SPAWN_DONE() = 0x04462b80;          // also lifts the engine's own black screen
 native void UI_COMPONENT_ADD(int component, var listener) = 0x044ccf90;      // the game calls the listener with each message
 native void UI_COMPONENT_REMOVE(int component, var listener) = 0x044ce510;
@@ -57,6 +48,7 @@ class Story : object {
     Dresser dresser;
     Ride ride;
     Parking parking;
+    Contact ken;
     int woke_at;               // the game's time, 0 before
     int new_game;              // set when the player picks New Game in the pause menu
     Services services;
@@ -77,7 +69,6 @@ const int STORY_MODE = 0x5b5eeffe;       // joaat story000: the mode's name, whi
 const int NEW_GAME = 1;
 const int ASK_AGAIN = 4;                 // REQUEST_MODE's answer while the engine is busy
 
-const int PLAYER_JASON = 0x072b3ff4;
 // The pause menu's messages, as gamemodes func_5a789 reads them: {type, index, item}.
 const int PAUSE_MENU = 0x01c46ad2;
 const int MESSAGE_TYPE = 0;
@@ -89,9 +80,7 @@ const int JOINING_FRAMES = 600;          // then go on with whatever ped the pla
 const int LOADING_FRAMES = 300;
 const int DRESSING_LIMIT = 300;          // frames; then the scenes begin with whatever he wears
 // make_services begins it for a new game, as Rockstar's; there the first mission ends it.
-const int NEW_GAME_BLACKOUT = 0xa577f7ea;
 const int NEW_GAME_FADE_IN = 500;        // milliseconds, as most of Rockstar's
-const int BLACKOUT_KIND = 21;
 
 // Ocean Drive. Vice City stands 15,200 m north of where GTA IV had it, and 0.7 m lower (converter/build_map_pack.py).
 const float CITY_WEST = -1900.0;
@@ -111,14 +100,23 @@ const var SITE_WHOLE = 0x88dab7160abb3dee;
 const var SITE_RUINED = 0x1c166638f8e51ba3;
 const var FACTORY_WHOLE = 0x0b00823314d39cb9;
 const var FACTORY_RUINED = 0x4107099b43facb9a;
+const var CORTEZ_YACHT = 0x2daaa44fa61b6c3d;     // vicecity_scenes_ship, at its berth
 
-include "game/clothes.scr";
+include "stdlib/clothes.scr";
 include "game/intro.scr";
 include "game/ride.scr";
 include "game/parking.scr";
 include "game/parked_spots.scr";
 include "game/story.scr";
 include "game/graph.scr";
+include "game/launch.scr";
+include "game/contact.scr";
+
+const int PARTY_ENTRY = 0x98db4dd5;               // joaat S_LAW_1, its title
+const float KEN_X = 552.217;                   // before his office
+const float KEN_Y = 14906.13;
+const float KEN_Z = 3.656;
+const int THE_PARTY_SCRIPT = 0xcc9ae798;         // vc_the_party
 
 func void enter(Story self, int stage) {
     self.stage = stage;
@@ -131,6 +129,7 @@ func void swap_map(var hidden, var shown) {
 }
 
 func void show_buildings_whole() {
+    REQUEST_IPL(CORTEZ_YACHT);
     swap_map(SITE_RUINED, SITE_WHOLE);
     swap_map(FACTORY_RUINED, FACTORY_WHOLE);
 }
@@ -189,25 +188,6 @@ func var[2] start_position() {
     return position_of(START_X, START_Y, START_Z);
 }
 
-func var[2] position_of(float x, float y, float z) {
-    var at[2];
-    store64(&at, 0, 0);
-    store64(&at, 8, 0);
-    store32(&at, 0, x);
-    store32(&at, 4, y);
-    store32(&at, 8, z);
-    return at;
-}
-
-func bool player_within(float x, float y, float distance) {
-    var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
-    float dx = load32(&at, 0);
-    float dy = load32(&at, 4);
-    dx = dx - x;
-    dy = dy - y;
-    return dx * dx + dy * dy < distance * distance;
-}
-
 func void place_player() {
     SET_CHARACTER_COORDS(GET_CHARACTER_BY_NAME(PLAYER_JASON), start_position());
     SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), start_position(), 0.0, 0, 1, -1.0);
@@ -254,7 +234,7 @@ func void load_start(Story self) {
 }
 
 func void tick_introduction(Story self) {
-    if (self.intro.number == 0 && self.intro.step == SCENE_PREPARING && is_dressing(self.dresser) && self.waited < DRESSING_LIMIT) {
+    if (self.intro.number == 0 && self.intro.scene == 0 && is_dressing(self.dresser) && self.waited < DRESSING_LIMIT) {
         return;                                      // the screen is black until then
     }
     if (tick_intro(self.intro)) {
@@ -294,7 +274,7 @@ func void tick_waking(Story self) {
         put_player(WAKE_X, WAKE_Y, WAKE_Z, 0.1);
         look_from(self.ride, position_of(663.181, 14465.059, 15.365), -16.82, 25.13);
         show_help(BED_SAVES, WAKING_TIME);
-        END_BLACKOUT(NEW_GAME_BLACKOUT, 1000, BLACKOUT_KIND);
+        END_BLACKOUT(BLACKOUT, 1000, BLACKOUT_KIND);
         return;
     }
     if (GET_GAME_TIMER() - self.woke_at < WAKING_TIME) {
@@ -308,7 +288,7 @@ func void tick_waking(Story self) {
 
 func void hand_over(Story self) {
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
-    END_BLACKOUT(NEW_GAME_BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
+    END_BLACKOUT(BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
     enter(self, FREE);
 }
 
@@ -350,6 +330,7 @@ func void tick(Story self) {
     tick_services(self.services);
     tick_dressing(self.dresser);
     tick_graph();
+    tick_contact(self.ken, self.stage == FREE);
     if (self.stage == STARTING_NEW_GAME) {
         tick_starting_new_game(self);
         return;
@@ -397,6 +378,7 @@ func void main() {
     enter(story, JOINING);
     story.dresser = new Dresser();
     story.parking = begin_parking();
+    story.ken = make_contact(KEN_X, KEN_Y, KEN_Z, THE_PARTY, PARTY_ENTRY, THE_PARTY_SCRIPT);
     story.services = start_services();
     story.menu_listener = engine_new(2, 0, story, &on_menu_message);
     UI_COMPONENT_ADD(PAUSE_MENU, story.menu_listener);

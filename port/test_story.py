@@ -5,7 +5,7 @@ import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 from alive import *
 
-AN_OLD_FRIEND = 0x5ec70001
+AN_OLD_FRIEND, THE_PARTY, SHORT_PARTY = 0x5ec70001, 0x5ec70003, 0x5ec70002          # the last: its first way alone, which saves of 27 December may have
 class Game(Alive):
     now = 1000
     def natives(self, at, args, count):
@@ -20,16 +20,9 @@ def call(f, *a): m.frame = STACK; return m.run(c, P[f], list(a))
 def libcall(l, at, *a): m.frame = STACK; m.code, m.a, m.l, m.depth, m.next, m.stack = c, 0, 0, 0, 0, []; return m.run(lib(l), at, list(a))
 m.code, m.a, m.l, m.depth, m.next, m.stack = c, 0, 0, 0, 0, []
 
-order = []
-def collect(path):
-    for l in open(path):
-        k = re.match(r'include "(.*)";', l)
-        if k: collect('../' + k[1]); continue
-        k = re.match(r'static (?!init)(\w+) (\w+);', l)
-        if k: order.append(k[2])
-collect('../vicecity.scr'); STATICS = {n: c.static_place(0, 8 * i) for i, n in enumerate(order)}
+STATICS = statics(c, '../vicecity.scr')
 
-OURS = [n for f in 'game/start.scr game/respawn.scr vicecity.scr game/clothes.scr game/intro.scr game/ride.scr game/parking.scr game/parked_spots.scr game/story.scr game/graph.scr game/services.scr'.split() for n in re.findall(r'^class (\w+) :', open('../' + f).read(), re.M)]
+OURS = [n for f in 'stdlib/common.scr stdlib/scenes.scr stdlib/actors.scr game/start.scr game/respawn.scr vicecity.scr stdlib/clothes.scr game/intro.scr game/ride.scr game/parking.scr game/parked_spots.scr game/story.scr game/graph.scr game/launch.scr game/contact.scr game/services.scr'.split() for n in re.findall(r'^class (\w+) :', open('../' + f).read(), re.M)]
 
 class Player:
     """One start of the game: the script's story parts, run by hand"""
@@ -77,8 +70,8 @@ def ticks(p, n=8):
     for _ in range(n):
         Game.now += 100
         vcall(p.state, 6); vcall(ex, 4); call('tick_graph')
-def running(p):
-    s = m.read(STATICS['story_graph'], 8); return call('is_running', AN_OLD_FRIEND)[0]
+def runs(node): return call('is_running', node)[0]
+def running(p): return runs(AN_OLD_FRIEND)
 
 FAILED = []
 def expect(title, got, wanted):
@@ -87,22 +80,29 @@ def expect(title, got, wanted):
 def finish(p): m.write(m.read(STATICS['story_graph'], 8) + STORY_OVER, 4, 1)
 STORY_OVER = 0x20                          # StoryGraph.is_friend_over: see fields below
 def state(p): q = p.progress(); return [n for n, _, _ in q['active']], q['finished']
-OLD = hex(AN_OLD_FRIEND)
+OLD, PARTY = hex(AN_OLD_FRIEND), hex(THE_PARTY)
 
 new = Player(from_save=0); start(new); ticks(new)
 expect('new game: An Old Friend runs', (running(new), state(new)), (1, ([OLD], [])))
 in_the_middle = new.saved()
 finish(new); ticks(new)
-expect('after its end: it no longer runs and is kept as finished', (running(new), state(new)), (0, ([], [OLD])))
+expect('after its end: it is kept as finished, and The Party is offered', (running(new), state(new)), (0, ([PARTY], [OLD])))
 at_the_end = new.saved()
 later = Player(from_save=1, saved=at_the_end); start(later); ticks(later)
-expect('that save loaded: still finished, does not start again', (running(later), state(later)), (0, ([], [OLD])))
+expect('that save loaded: still finished, The Party still offered', (running(later), state(later)), (0, ([PARTY], [OLD])))
 middle = Player(from_save=1, saved=in_the_middle); start(middle); ticks(middle)
 expect('a save from the middle: it starts again', (running(middle), state(middle)), (1, ([OLD], [])))
-finish(middle); ticks(middle); expect('and can be finished', (running(middle), state(middle)), (0, ([], [OLD])))
+finish(middle); ticks(middle); expect('and can be finished', (running(middle), state(middle)), (0, ([PARTY], [OLD])))
 before = Player(from_save=1, saved=((0, 0), [], [])); start(before); ticks(before)
-expect('a Vice City save from before the graph: finished, the city is free', (running(before), state(before)), (0, ([], [OLD])))
+expect('a Vice City save from before the graph: finished, The Party is offered', (running(before), state(before)), (0, ([PARTY], [OLD])))
 rockstars = Player(from_save=1, saved=((0x77, 0x1234), [(0x0f050de2, 1, 0), (0x5c26b547, 1, 0)], [0x11111111, 0x22222222])); start(rockstars); ticks(rockstars)
-expect("a save of Rockstar's story: none of its missions, ours free", (running(rockstars), state(rockstars)), (0, ([], [OLD])))
+expect("a save of Rockstar's story: none of its missions, The Party is offered", (running(rockstars), state(rockstars)), (0, ([PARTY], [OLD])))
+call('pass_node', THE_PARTY); ticks(rockstars)
+expect('The Party passed: both are kept as finished', state(rockstars), ([], [OLD, PARTY]))
+both = Player(from_save=1, saved=rockstars.saved()); start(both); ticks(both)
+expect('that save loaded: The Party is not offered again', (runs(THE_PARTY), state(both)), (0, ([], [OLD, PARTY])))
+for what, active, done in (('offered', [(SHORT_PARTY, 1, 0)], [AN_OLD_FRIEND]), ('passed', [], [AN_OLD_FRIEND, SHORT_PARTY])):
+    short = Player(from_save=1, saved=(at_the_end[0], active, done)); start(short); ticks(short)
+    expect('a save with the short Party %s: the whole one is offered' % what, (runs(THE_PARTY), PARTY in state(short)[0]), (1, True))
 print('ALL AS EXPECTED' if not FAILED else 'FAILED: %d' % len(FAILED))
 sys.exit(bool(FAILED))

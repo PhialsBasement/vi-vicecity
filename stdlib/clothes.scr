@@ -18,6 +18,16 @@ const int TEAL_PALM_SHIRT = 0x54ddb8be;          // garment_s01_shirtcuban_mr1_0
 const int FADED_JEANS = 0x0b1bce4d;              // garment_s01_pantsjeans_mr1_040_012
 const int WHITE_LOW_TOPS = 0x7260c7bb;           // garment_s01_shoessneakers_mr1_006_001_001
 
+// The Party's suit from Rafael's, light blue as the original's (cstommy2)
+const int PASTEL_BLUE_BLAZER = 0x115b67fe;
+const int WHITE_SHIRT = 0x1dedadec;
+const int BLUE_CHINOS = 0x3f1e7414;
+const int BLACK_LOAFERS = 0xc6928412;
+
+// Sets of clothes
+const int TOMMYS_CLOTHES = 0;
+const int PARTY_SUIT = 1;
+
 // Steps
 const int DRESSED = 0;
 const int TAKING_BODY = 1;
@@ -26,6 +36,7 @@ const int PUTTING_ON = 3;
 
 class Dresser : object {
     int step;
+    int clothing;                                // which clothes
     int body;                                    // outfits
     int clothes;
     int whole;                                   // both
@@ -38,7 +49,14 @@ func void add_garment(int outfit, int garment) {
     ADD_TO_OUTFIT(outfit, item);
 }
 
-func void add_tommys_clothes(int outfit) {
+func void add_clothes(int outfit, int clothing) {
+    if (clothing == PARTY_SUIT) {
+        add_garment(outfit, PASTEL_BLUE_BLAZER);
+        add_garment(outfit, WHITE_SHIRT);
+        add_garment(outfit, BLUE_CHINOS);
+        add_garment(outfit, BLACK_LOAFERS);
+        return;
+    }
     add_garment(outfit, TEAL_PALM_SHIRT);
     add_garment(outfit, FADED_JEANS);
     add_garment(outfit, WHITE_LOW_TOPS);
@@ -67,7 +85,7 @@ func void merge_body_and_clothes(Dresser self) {
         return;
     }
     self.clothes = CREATE_OUTFIT();
-    add_tommys_clothes(self.clothes);
+    add_clothes(self.clothes, self.clothing);
     keep_outfits(self);
     self.whole = CREATE_OUTFIT();
     var parts = box(s2049000[0xe8], 2);

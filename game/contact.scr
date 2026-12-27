@@ -1,0 +1,98 @@
+// A contact's mission while the graph offers it: its entry on the map, which the game shows by itself (converter/build_offers.py), and the place that starts it.
+
+native void SET_MISSION_ENTRY(int name, int is_on) = 0x03cd6c10;                                 // as the steps of Rockstar's graph do (shared func_683785, func_1e468c)
+native void SET_ENTRY_FLAG(int name, int flag) = 0x03cd8a00;
+native void CLEAR_ENTRY_FLAG(int name, int flag) = 0x03cce580;
+
+const var ICON_PICTURES = 0x8d9b4af1d7a13bc2;    // vc_blips; the map shows no picture of one that is not loaded, and does not look again
+const int FIRST_STATE_FLAG = 7;                  // of an entry; 7 and 10 hide it
+const int LAST_STATE_FLAG = 11;
+const int STORY_FLAG = 8;                        // the map has it under Story (shared func_4aa839)
+const float CONTACT_REACHED = 1.3;               // metres
+const float CONTACT_LEFT = 8.0;                  // before the mission is offered again after it was not passed
+
+class Contact : object {
+    float x;
+    float y;
+    float z;
+    int node;                                    // of the graph
+    int map_entry;                               // the name of its entry
+    int mission;                                 // the name of its script
+    int is_shown;
+    Launch launch;                               // 0 without one
+    int waits_for_leaving;
+}
+
+func Contact make_contact(float x, float y, float z, int node, int map_entry, int mission) {
+    Contact self = new Contact();
+    self.x = x;
+    self.y = y;
+    self.z = z;
+    self.node = node;
+    self.map_entry = map_entry;
+    self.mission = mission;
+    REQUEST_STREAMED_TEXTURE_DICT(ICON_PICTURES, 0);
+    SET_MISSION_ENTRY(map_entry, 0);             // it may be on from before the script started again
+    return self;
+}
+
+// As s151c000 func_0f937 does for a mission of Rockstar's.
+func void make_story_entry(int map_entry) {
+    int flag = FIRST_STATE_FLAG;
+    while (flag <= LAST_STATE_FLAG) {
+        CLEAR_ENTRY_FLAG(map_entry, flag);
+        flag += 1;
+    }
+    SET_ENTRY_FLAG(map_entry, STORY_FLAG);
+}
+
+func void show_entry(Contact self, int is_on) {
+    if (self.is_shown == is_on) {
+        return;
+    }
+    self.is_shown = is_on;
+    if (is_on != 0) {
+        make_story_entry(self.map_entry);
+    }
+    SET_MISSION_ENTRY(self.map_entry, is_on);
+}
+
+func void tick_contact_mission(Contact self) {
+    tick_launch(self.launch);
+    if (self.launch.is_over == 0) {
+        return;
+    }
+    if (self.launch.is_passed != 0) {
+        pass_node(self.node);
+    }
+    Launch none;
+    self.launch = none;
+    self.waits_for_leaving = 1;
+}
+
+// is_free: the player is in the city and in nothing else of the story.
+func void tick_contact(Contact self, bool is_free) {
+    if (self.launch != 0) {
+        tick_contact_mission(self);
+        return;
+    }
+    if (!is_free || !is_running(self.node)) {
+        show_entry(self, 0);
+        return;
+    }
+    if (self.waits_for_leaving != 0) {
+        if (!player_within(self.x, self.y, CONTACT_LEFT)) {
+            self.waits_for_leaving = 0;
+        }
+        return;
+    }
+    if (HAS_STREAMED_TEXTURE_DICT_LOADED(ICON_PICTURES) != 0) {
+        show_entry(self, 1);
+    }
+    DRAW_LIGHT_WITH_RANGE(position_of(self.x, self.y, self.z + 0.6), 160, 116, 209, 3.0, 30.0);      // the original marker's purple
+    if (!player_within(self.x, self.y, CONTACT_REACHED) || IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
+        return;
+    }
+    show_entry(self, 0);
+    self.launch = launch_mission(self.mission);
+}

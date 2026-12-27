@@ -1,167 +1,31 @@
 // Vice City's introduction: its scenes one after the other, each played by the engine from a file of the pack vicecity_scenes.
 
-native var CREATE_SCENE(int name, var flags, int play_list, int p3, int p4) = 0x04bf3120;
-native void SET_ENTITY_VISIBLE(var[2] entity, int visible) = 0x03c14f80;
-native void BEGIN_BLACKOUT(int name, int milliseconds, int p2, int p3, int p4, int p5, int p6, int kind) = 0x03cd38f0;
-native int IS_CONTROL_PRESSED(int kind, int control) = 0x04bcf600;
-
-const var SCENE_FLAGS = 544;                     // as most of Rockstar's
-
-const int SCENE_WAIT = 1200;                     // frames in which it has to be ready, else it is left out
-const int SCENE_LEAST_WAIT = 120;                // frames for its set to stream in
-const int SKIP_AFTER = 60;                       // frames; the press that began the game may last until then
-const int SCENE_FADE = 500;                      // milliseconds
-const int FADE_FRAMES = 40;                      // a little longer than that fade
-const int ACCEPT = 0xc7b5340a;                   // joaat input_frontend_accept
-const int SPRINT = 0x8ffc75d6;                   // joaat input_sprint
 const int TOMMY = 0x5411fee5;                    // joaat cstommy, his role
-const float SCENE_LOADED_RADIUS = 60.0;          // metres
-
 const int SCENES_BEFORE_RIDE = 3;
 const int HOTEL_SCENE = 3;
-const int KEEP_CLOCK = -1;                       // as an hour
-
-// Steps of one scene
-const int SCENE_PREPARING = 0;
-const int SCENE_LOADING = 1;
-const int SCENE_PLAYING = 2;
-const int SCENE_FADING = 3;
 
 class Intro : object {
     int number;                                  // of the scene
     int end;                                     // the first scene that is not to play
-    int step;
-    int waited;                                  // frames in this step
-    var scene;
+    Cutscene scene;
 }
 
-class SceneInfo : object {
-    int name;                                    // joaat of its file's name
-    var room;                                    // the part of the map that shows its room, 0 without one
-    int hour;
-    int minute;
-    int has_tommy;
-    float x;                                     // where the player waits, or Tommy comes in
-    float y;
-    float z;
-}
-
-// A scene's methods are the engine's, by their numbers in `native`'s class for it.
-func void request_scene(var scene) { vcall_open(0, scene, s2049000[0xc27], 0); }
-func bool is_scene_ready(var scene) { return int(vcall_open(1, scene, s2049000[0xc27], 2, 0)) != 0; }
-func void start_scene(var scene) { vcall_open(0, scene, s2049000[0xc27], 26); }
-func void stop_scene(var scene) { vcall_open(0, scene, s2049000[0xc27], 28, 1, 0, 0); }
-func bool is_scene_over(var scene) { return int(vcall_open(1, scene, s2049000[0xc27], 31, 0)) != 0; }
-func void bind_to_role(var scene, int role, var[2] entity) { vcall_open(0, scene, s2049000[0xc27], 56, role, entity, 0); }
-
-func SceneInfo scene_info(int number) {
-    SceneInfo info = new SceneInfo();
+func Cutscene intro_scene(int number) {
+    Cutscene scene;
     if (number == 0) {                           // Sonny's restaurant
-        fill_scene(info, 0xa75e9fb6, 0x8207fe078b419f1d, 20, 0, 0);
-        place_scene(info, 657.0, 14446.0, 21.0);
+        scene = make_cutscene(0xa75e9fb6, 0x8207fe078b419f1d, 20, 0, 0);
+        place_cutscene(scene, 657.0, 14446.0, 21.0);
     } else if (number == 1) {                    // the airport; 6:00 in Vice City, where it is light by then: dark in GTA VI, so noon (the owner)
-        fill_scene(info, 0xef042e94, 0, 12, 0, 1);
-        place_scene(info, -1168.5, 15184.7, 9.0);
+        scene = make_cutscene(0xef042e94, 0, 12, 0, TOMMY);
+        place_cutscene(scene, -1168.5, 15184.7, 9.0);
     } else if (number == 2) {                    // the docks; 18:00 as in the Vice City of 2002, by its footage (the owner); NextGen has 6:30
-        fill_scene(info, 0xb4103919, 0, 18, 0, 1);
-        place_scene(info, -257.0, 14165.0, 6.8);
+        scene = make_cutscene(0xb4103919, 0, 18, 0, TOMMY);
+        place_cutscene(scene, -257.0, 14165.0, 6.8);
     } else {                                     // the hotel
-        fill_scene(info, 0x888b6210, 0x9a3237c09c72243c, KEEP_CLOCK, 0, 1);       // the ride there began at 20:00
-        place_scene(info, 657.0, 14446.0, 21.0);
+        scene = make_cutscene(0x888b6210, 0x9a3237c09c72243c, KEEP_CLOCK, 0, TOMMY);       // the ride there began at 20:00
+        place_cutscene(scene, 657.0, 14446.0, 21.0);
     }
-    return info;
-}
-
-func void fill_scene(SceneInfo info, int name, var room, int hour, int minute, int has_tommy) {
-    info.name = name;
-    info.room = room;
-    info.hour = hour;
-    info.minute = minute;
-    info.has_tommy = has_tommy;
-}
-
-func void place_scene(SceneInfo info, float x, float y, float z) {
-    info.x = x;
-    info.y = y;
-    info.z = z;
-}
-
-func void go_to_step(Intro self, int step) {
-    self.step = step;
-    self.waited = 0;
-}
-
-func void prepare_scene(Intro self, SceneInfo info) {
-    var place[2] = position_of(info.x, info.y, info.z);
-    SET_CHARACTER_COORDS(GET_CHARACTER_BY_NAME(PLAYER_JASON), place);
-    SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), place, 0.0, 0, 1, -1.0);
-    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);
-    SET_ENTITY_VISIBLE(PLAYER_PED_ID(), info.has_tommy);
-    if (info.hour != KEEP_CLOCK) {
-        SET_CLOCK_TIME(info.hour, info.minute, 0, 0);
-    }
-    if (info.room != 0) {
-        REQUEST_IPL(info.room);
-    }
-    NEW_LOAD_SCENE_START_SPHERE(place, SCENE_LOADED_RADIUS, 0);
-    self.scene = CREATE_SCENE(info.name, SCENE_FLAGS, 0, 0, 1);
-    if (self.scene != 0) {
-        if (info.has_tommy != 0) {
-            bind_to_role(self.scene, TOMMY, PLAYER_PED_ID());
-        }
-        request_scene(self.scene);
-    }
-    go_to_step(self, SCENE_LOADING);
-}
-
-func void load_scene(Intro self) {
-    if (self.waited < SCENE_LEAST_WAIT) {
-        return;
-    }
-    if (self.scene == 0 || self.waited > SCENE_WAIT) {
-        NEW_LOAD_SCENE_STOP();
-        go_to_step(self, SCENE_FADING);
-        return;
-    }
-    if (!is_scene_ready(self.scene)) {
-        return;
-    }
-    NEW_LOAD_SCENE_STOP();
-    start_scene(self.scene);
-    END_BLACKOUT(NEW_GAME_BLACKOUT, SCENE_FADE, BLACKOUT_KIND);
-    go_to_step(self, SCENE_PLAYING);
-}
-
-func bool is_skip_pressed(int frames) {
-    if (frames < SKIP_AFTER) {
-        return false;
-    }
-    return IS_CONTROL_PRESSED(0, ACCEPT) != 0 || IS_CONTROL_PRESSED(0, SPRINT) != 0;
-}
-
-func void play_scene(Intro self) {
-    if (!is_scene_over(self.scene) && !is_skip_pressed(self.waited)) {
-        return;
-    }
-    BEGIN_BLACKOUT(NEW_GAME_BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
-    go_to_step(self, SCENE_FADING);
-}
-
-// The scene goes only once the screen is black.
-func void leave_scene(Intro self, SceneInfo info) {
-    if (self.waited < FADE_FRAMES) {
-        return;
-    }
-    if (self.scene != 0) {
-        stop_scene(self.scene);
-        self.scene = 0;
-    }
-    if (info.room != 0) {
-        REMOVE_IPL(info.room);
-    }
-    SET_ENTITY_VISIBLE(PLAYER_PED_ID(), 1);
-    self.number = self.number + 1;
-    go_to_step(self, SCENE_PREPARING);
+    return scene;
 }
 
 func Intro begin_scenes(int first, int end) {
@@ -176,15 +40,14 @@ func bool tick_intro(Intro self) {
     if (self.number == self.end) {
         return false;
     }
-    self.waited = self.waited + 1;
-    if (self.step == SCENE_PREPARING) {
-        prepare_scene(self, scene_info(self.number));
-    } else if (self.step == SCENE_LOADING) {
-        load_scene(self);
-    } else if (self.step == SCENE_PLAYING) {
-        play_scene(self);
-    } else {
-        leave_scene(self, scene_info(self.number));
+    if (self.scene == 0) {
+        self.scene = intro_scene(self.number);
     }
+    if (tick_cutscene(self.scene)) {
+        return true;
+    }
+    Cutscene none;
+    self.scene = none;
+    self.number = self.number + 1;
     return true;
 }

@@ -1,0 +1,100 @@
+// What a mission's stages are made of, and its last stage, which every mission has.
+
+const int SECOND = 1000;                         // milliseconds
+const int FADED = 1100;                          // a little longer than a fade of a second
+const int LONGEST_WAIT = 12000;                  // for people, cars and clothes; then on without
+const int HELP_TIME = 5500;                      // that a help text stays
+
+// A stage in parts, one after the other. Each uses what it needs of the fields.
+class MissionStage : Stage {
+    int part;                                    // and since when
+    int since;
+    Objective objective;
+    Cutscene scene;
+    int camera;
+    int next_camera;                             // that it moves to
+    method 8 = mission_stage_end;
+    method new = clear_up;                       // slot 9: when it is over or broken off
+}
+
+func void go_to_part(MissionStage self, int part) {
+    self.part = part;
+    self.since = GET_GAME_TIMER();
+}
+
+func int part_time(MissionStage self) { return GET_GAME_TIMER() - self.since; }
+func void clear_up(MissionStage self) { }
+func void mission_stage_end(MissionStage self) { vcall(self, MissionStage, 9); }
+
+func void go_black() { BEGIN_BLACKOUT(BLACKOUT, SECOND, 0, 0, 0, 0, 0, BLACKOUT_KIND); }
+func void go_bright(int milliseconds) { END_BLACKOUT(BLACKOUT, milliseconds, BLACKOUT_KIND); }
+
+func void give_control() {
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
+    SET_ENTITY_VISIBLE(PLAYER_PED_ID(), 1);
+    RESET_GAMEPLAY_CAM_ORIENTATION();
+}
+
+func bool player_drives() { return IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID()) != 0; }
+
+func void look(MissionStage self, int camera) {
+    if (self.next_camera != 0) {
+        DESTROY_CAM(self.next_camera, 0);
+        self.next_camera = 0;
+    }
+    if (self.camera != 0) {
+        DESTROY_CAM(self.camera, 0);
+    }
+    self.camera = camera;
+}
+
+
+func void drop_cameras(MissionStage self) {
+    if (self.next_camera != 0) {
+        DESTROY_CAM(self.next_camera, 0);
+        self.next_camera = 0;
+    }
+    if (self.camera != 0) {
+        drop_camera(self.camera);
+        self.camera = 0;
+    }
+}
+
+static PassedScreen mission_end;
+
+// A list for mission_stages: with room for a mission's own, and the last one.
+func var stage_list(int count) {
+    var stages = box(s2049000[0xf84], count + 1);
+    aset(stages, count, MISSION_IS_OVER);
+    return stages;
+}
+
+// Loads the tune and the words, some seconds before they are needed. Without it they are loaded at the end, which then waits for them.
+func void load_mission_end() {
+    if (mission_end == 0) {
+        mission_end = make_passed_screen(mission_reward());
+    }
+}
+
+// The player has done it all.
+func void finish_mission(Mission self) { go_to_stage(self, MISSION_IS_OVER); }
+
+// The player is free, sees and hears that the mission is passed, and is paid. As each of Vice City's scripts ends.
+class MissionIsOver : MissionStage {
+    method 6 = mission_is_over_begin;
+    method 7 = mission_is_over_tick;
+}
+
+func void mission_is_over_begin(MissionStage self) {
+    load_mission_end();
+    at_mission_end(self.mission);
+}
+
+func void mission_is_over_tick(MissionStage self) {
+    if (self.part != 0 || tick_passed_screen(mission_end)) {
+        return;
+    }
+    go_to_part(self, 1);
+    pay(self.mission, float(mission_reward()));
+    pass_mission(self.mission);
+}

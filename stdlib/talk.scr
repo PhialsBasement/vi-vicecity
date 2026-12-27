@@ -1,0 +1,40 @@
+// What is said while the player plays: scenes of the pack with nothing but a voice and its subtitle (converter/scene_talk.py).
+
+class Talk : object {
+    var scene;
+    int plays;
+}
+
+func void end_talk(Talk self) {
+    if (self.scene != 0) {
+        stop_scene(self.scene);
+        self.scene = 0;
+    }
+    self.plays = 0;
+}
+
+func void say(Talk self, int line) {
+    end_talk(self);
+    self.scene = CREATE_SCENE(line, SCENE_FLAGS, 0, 0, 1);
+    if (self.scene != 0) {
+        request_scene(self.scene);
+    }
+}
+
+func bool is_talking(Talk self) { return self.scene != 0; }
+
+func void tick_talk(Talk self) {
+    if (self.scene == 0) {
+        return;
+    }
+    if (self.plays == 0) {
+        if (is_scene_ready(self.scene)) {
+            start_scene(self.scene);
+            self.plays = 1;
+        }
+        return;
+    }
+    if (is_scene_over(self.scene)) {
+        end_talk(self);
+    }
+}
