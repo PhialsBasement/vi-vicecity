@@ -661,3 +661,10 @@ weight, and whether it is ever picked at random. A look is a whole person: 1,061
 ### One command (27 December)
 
 `build_all.sh` makes all three packs and the loader mod's files from the two games, with nothing else of ours. Where the scenes' stock files come from is in `converter/scene_templates.sh`.
+
+### What an arrest or a death costs (27 December, read in the scripts, not tried in the game)
+
+`gamemodes` func_26a6a2 (busted) and func_26ac96 (wasted), by the fees FEE_BUSTED_DYNAMIC and FEE_WASTED_DYNAMIC. Busted: all cash in the wallet, and a share of the bank (func_22dcf4, func_158acc): 1.25% up to $50,000,
+1.5% up to 200,000, 1.75% up to 500,000, 2% up to 1,000,000, 2.25% above; at least $25, at most 15,000, never so that less than $100 is left, and nothing from $100 or less. Three better sets of rates belong to
+something that the player owns (`shared` func_43e55e); what is not known. Wasted: the same only if field +0x38 of the event is 2 or 3 or +0x44 is above 0, most likely the police; with +0xB8 above 0 alone, only the wallet.
+Open: whether both run in our game mode, and whether `pay` puts the money in the wallet or the bank.
