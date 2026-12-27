@@ -228,6 +228,7 @@ static const char *read_fragment(const IvResource *r, IvModel *model) {
 	if (!read_shaders(r, u32(d + SHADER_GROUP), model)) return "shaders";
 	const char *problem = NULL;
 	for (uint32_t i = 0; !problem && i < count; i++) problem = read_piece(r, u32(pieces + 4 * i), &skeleton, model);
+	if (!problem && !model->mesh_count && !read_levels(r, d, model)) problem = "geometry";       // a vehicle's is in the whole, not in its pieces
 	measure(model);
 	return problem ? problem : model->mesh_count ? NULL : "empty";
 }

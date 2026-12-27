@@ -1,4 +1,4 @@
-"""The introduction's four scenes in one place each: OUT/NAME.npz has the arrays, OUT/NAME.json the rest. Metres, in GTA IV's world.
+"""The original's cutscenes in one place each: OUT/NAME.npz has the arrays, OUT/NAME.json the rest. Metres, in GTA IV's world.
 
   frames are 1/30 s apart, from 0 to the scene's duration; who has a shorter animation stays in its last frame. All rotations x, y, z, w.
   The game's own frame 0 has everybody as modelled, at some other place; here it is the same as frame 1
@@ -19,7 +19,7 @@ import iv_cutscene
 import iv_skeleton
 import iv_text
 
-SCENES = ("int_a", "int_m", "int_d", "int_b")
+SCENES = ("int_a", "int_m", "int_d", "int_b", "law_1a", "law_1b")
 MILLISECONDS = 1000.0
 FRAMES_PER_SECOND = iv_animation.FRAMES_PER_SECOND
 
@@ -47,8 +47,16 @@ def export_actor(skeleton, animation, offset, frames):
             "built_positions": skeleton.positions, "built_rotations": skeleton.rotations}
 
 
+def common_names(names):
+    """One of the people, Cortez, has other names for the bones that all others have"""
+    if "Root_Pelvis" not in names:
+        return names
+    others = {"Root_%s_%s" % (side, his): theirs % side for side in "LR" for his, theirs in (("Clavicle", "Bip01_%s_Clavicle"), ("Finger0", "%s_Finger"), ("Finger01", "Root_%s_Finger01"))}
+    return [others.get(name, name.removeprefix("Root_")) for name in names]
+
+
 def describe_actor(model, name, skeleton, animation, in_cast):
-    bones = [{"name": n, "id": i, "parent": p} for n, i, p in zip(skeleton.names, skeleton.ids, skeleton.parents)]
+    bones = [{"name": n, "id": i, "parent": p} for n, i, p in zip(common_names(skeleton.names), skeleton.ids, skeleton.parents)]
     return {"name": name, "model": model, "in_cast": in_cast, "animated_frames": animation.frames, "bones": bones}
 
 

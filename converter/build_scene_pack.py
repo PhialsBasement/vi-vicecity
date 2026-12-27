@@ -4,7 +4,7 @@
   what moves is made by the scene, as its people are. Only the player's role is left for the script: cstommy.
 The waves and the subtitles come from build_scene_sound.sh and build_scene_text.sh, and are in TEMPLATES: vicecity.scenes.rpf, text/LANGUAGE_scenes.rpf.
 usage: build_scene_pack.py SCENES THINGS MODELS TEMPLATES OUT      MODELS: the original's; THINGS: from scene_things.py, with what convert_models and convert_textures made of it in
-  THINGS/out; TEMPLATES: skeleton.json, scene_template.zas, ours_clips.rpf, ours_scenes.rpf and sound_template.rpf; writes OUT/pack/vicecity_scenes
+  THINGS/out; TEMPLATES: skeleton.json, scene_template.zas, stock_clips.rpf, stock_scenes.rpf and sound_template.rpf; writes OUT/pack/vicecity_scenes
 """
 import glob
 import os
@@ -14,6 +14,7 @@ import sys
 import numpy as np
 
 import build_map_pack as city
+import cast
 import map_lights
 import scene_holds
 import scene_sounds
@@ -31,14 +32,6 @@ MOVED_FLAGS = 0x1D20000                   # of a thing that scenes move: 16 of t
 TEXT_TABLE = "vcint"
 LOWEST_CORNER = 0x20                      # of a drawable's box
 PLAYER = "cstommy"
-OUTFITS = {"cs_abe_gonzales": 0x7698AB05}      # as in the scenes of his office; his usual one is for a building site, with a helmet
-# Stand-ins, by the original's model
-CAST = {"cssonny": "cs_giorgio_gallo", "cs_sfrenda": "a_m_m_aa_corporate_formal_mixed_high_00", "cs_sfrendb": "g_m_m_italian_mafia_02",
-        "cs_sgoona": "g_m_m_italian_mafia_00", "cs_sgoonb": "g_m_m_italian_mafia_01", "csken": "cs_abe_gonzales",
-        "csassa": "s_m_x_privatesecuritybodyguard_00", "csassb": "s_m_x_aa_privatesecurityhigh_00", "csassc": "s_m_m_aa_bouncerhigh_00",
-        "csdeal": "cs_senators_assistant"}
-
-
 def role_of(actor):
     return actor.replace("-0", "").lower()
 
@@ -82,7 +75,7 @@ def make_scene(name, description, arrays, skeleton, models, movers, originals, t
     fittings = [fit_person(actor, arrays, skeleton, originals) for actor in people]
     for actor, fitting in zip(people, fittings):
         clips.append(actor_clip(role_of(actor["name"]), *vi_actor.tracks(fitting, origin), FRAMES_PER_SECOND))
-        scene.add_actor(role_of(actor["name"]), title, length, model=CAST.get(actor["model"]), outfit=OUTFITS.get(CAST.get(actor["model"]), 0))
+        scene.add_actor(role_of(actor["name"]), title, length, model=cast.model(actor["model"]), outfit=cast.look(actor["model"]))
     moving = [part for part in scene_things.things(description, arrays) if part.name in movers and part.name in models]
     held = scene_holds.moves(moving, {actor["name"]: fitting for actor, fitting in zip(people, fittings)})
     for part in moving:
@@ -103,10 +96,10 @@ def make_scene(name, description, arrays, skeleton, models, movers, originals, t
     return clip_dictionary(title, clips) if clips else None, scene.finish(length)
 
 
-def standing(parts, models, movers):
+def standing(parts, models, movers, is_inside=True):
     """What stands in a scene and moves in no other, as the map's things"""
     return [city.Thing(part.name, models[part.name], [float(p + s) for p, s in zip(part.places[0], city.SEA_SPOT)],
-                       [float(v) for v in part.turns[0] * [-1, -1, -1, 1]], True) for part in parts if part.name not in movers and part.name in models]
+                       [float(v) for v in part.turns[0] * [-1, -1, -1, 1]], is_inside) for part in parts if part.name not in movers and part.name in models]
 
 
 def moved_definition(types, model):
@@ -174,13 +167,14 @@ def main(scenes, things, originals, templates, out):
             clips[title + ".zcd"] = made
         sets[name] = standing(scene_things.things(description, arrays), models, movers)
         print("%s: %d kB of clips, %d kB of scene, %d things stand in it" % (name, len(made or b"") >> 10, len(scene_files[title + ".zas"]) >> 10, len(sets[name])))
+    sets[scene_things.SHIP] = standing([scene_things.ship()], models, movers, is_inside=False)
     lights = map_lights.read_lights([(os.path.join(things, "lights.tsv"), False)])
     stock = os.path.join(things, "template")
     more_items = add_sound_and_text(templates, os.path.join(out, "pack", PACK), {name: int(length) for name, length in lengths.items()})
     city.write_pack(PACK, out, os.path.join(things, "out"), {
         PACK + "_models.rpf": (os.path.join(stock, "models.rpf"), city.model_files(os.path.join(things, "out"), models.values())),
-        PACK + "_clips.rpf": (os.path.join(templates, "ours_clips.rpf"), with_sizes(clips)),
-        PACK + "_scenes.rpf": (os.path.join(templates, "ours_scenes.rpf"), with_sizes(scene_files)),
+        PACK + "_clips.rpf": (os.path.join(templates, "stock_clips.rpf"), with_sizes(clips)),
+        PACK + "_scenes.rpf": (os.path.join(templates, "stock_scenes.rpf"), with_sizes(scene_files)),
         PACK + "_metadata.rpf": (os.path.join(stock, "metadata.rpf"), with_sizes(metadata(stock, models, sets, lights)))}, more_items)
 
 

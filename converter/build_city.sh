@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Converts all of Vice City NextGen's map to a pack for GTA VI. usage: build_city.sh VICE_CITY_FOLDER WORK      makes WORK/packs/pack/vicecity_map
-# Needs RPF9_GAME, OPENVI, VICERPF (the program, built from research/vicerpf) and vi-interiors beside this folder. WORK takes about 12 GB.
+# Needs RPF9_GAME, OPENVI, PSOLIB (OpenVI's openvi/psolib), VICERPF (the program) and vi-interiors beside this folder. WORK takes about 12 GB.
 set -euo pipefail
 [ $# = 2 ] || { sed -n 2,3p "$0"; exit 2; }
 game=$(realpath "$1") here=$(cd "$(dirname "$0")" && pwd)
@@ -9,7 +9,7 @@ work=$(realpath "$2") name=vicecity_map tools=$(realpath "$2")/tools
 sea=(0 15200 -0.7) ground=(-3072 18944)            # SEA_SPOT and GROUND_ of build_map_pack.py
 make -s -C "$here" BUILD="$tools"
 [ -d "$work/wdr" ] || "$here/unpack.sh" "$game" "$work"
-[ -f "$work/template/pavements.rpf" ] && [ -f "$work/template/navmesh.rpf" ] && [ -f "$work/template/zones.rpf" ] && [ -f "$work/template/minimap.rpf" ] || "$here/templates.sh" "$work"
+[ -f "$work/template/pavements.rpf" ] && [ -f "$work/template/navmesh.rpf" ] && [ -f "$work/template/zones.rpf" ] && [ -f "$work/template/minimap.rpf" ] && [ -f "$work/template/blips.rpf" ] && [ -f "$work/template/discovery.xml" ] || "$here/templates.sh" "$work"
 cd "$work"
 python3 -W ignore "$here/test_map_files.py" template
 python3 -W ignore "$here/test_states.py"
@@ -30,6 +30,14 @@ python3 -W ignore "$here/convert_roads.py" nod out template city.tsv
 python3 -W ignore "$here/test_roads.py" out template
 python3 -W ignore "$here/convert_minimap.py" nod out            # out/minimap.json goes in the loader mod's folder too
 python3 -W ignore "$here/test_minimap.py" out
+python3 -W ignore "$here/build_offers.py" template/discovery.zmt template/discovery.xml offers.zmt
+mkdir -p icons out/offers
+mv offers.zmt out/offers/7770a5c1e0538492.zmt            # the name `discovery`
+"$tools/iv_pictures" "$game/pc/textures/blips.wtd" icons
+python3 -W ignore "$here/build_blips.py" icons out "$name"            # out/blips.json too
+mkdir -p font
+"$tools/iv_pictures" "$game/pc/textures/fonts.wtd" font
+python3 -W ignore "$here/iv_words.py" "$game/common/data/fonts.dat" font/font1.dds out
 python3 -W ignore "$here/plan_graph.py" out "$name"            # out/graph.json too
 python3 -W ignore "$here/test_graph.py" out
 python3 -W ignore "$here/plan_junctions.py" nod out city.tsv "$name"            # out/junctions.json goes in the loader mod's folder too
@@ -43,6 +51,11 @@ python3 -W ignore "$here/build_zones.py" out vicecity_map template
 python3 -W ignore "$here/test_zones.py" out vicecity_map
 python3 -W ignore "$here/build_map_pack.py" . out "$name" packs
 "$VICERPF" convert --exe "$RPF9_GAME/game_scarlett_master.exe" "packs/pack/$name/levels/${name}_metadata.rpf" -o back
+"$VICERPF" convert --exe "$RPF9_GAME/game_scarlett_master.exe" "packs/pack/$name/levels/${name}_blips.rpf" -o back_icons
+python3 -W ignore "$here/test_blips.py" icons back_icons out/blips.json
+python3 -W ignore "$here/test_words.py" "$game/common/data/fonts.dat" font/font1.dds back_icons
+"$VICERPF" convert --exe "$RPF9_GAME/game_scarlett_master.exe" "packs/pack/$name/levels/${name}_offers.rpf" -o back_offers
+python3 -W ignore "$here/test_offers.py" "$(find back_offers -name "*.xml")" template/discovery.xml
 python3 -W ignore "$here/check_map_pack.py" . out back
 python3 -W ignore "$here/check_textures.py" . out vcne
 "$VICERPF" cat --exe "$RPF9_GAME/game_scarlett_master.exe" "packs/pack/$name/levels/${name}_metadata.rpf/${name}_signals_types.ztyp" > signals.ztyp

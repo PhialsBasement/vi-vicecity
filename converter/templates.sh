@@ -15,6 +15,19 @@ rmdir "$work/levels.rpf"
 "$VICERPF" extract --exe "$exe" "$RPF9_GAME/navmeshes.rpf" -p "*bfaeeec0ca2e5b03*" -o "$work"
 mv "$work/navmeshes.rpf/bfaeeec0ca2e5b03.rpf" "$work/navmesh.rpf"
 rmdir "$work/navmeshes.rpf"
+# The icons of the map and the like.
+icons=1c4d3f300425de73
+"$VICERPF" extract --exe "$exe" "$RPF9_GAME/textures.rpf" -p "*$icons.rpf" -o "$work"
+mv "$work/textures.rpf/$icons.rpf" "$work/blips.rpf"
+rmdir "$work/textures.rpf"
+# The entries of the map, and as XML.
+story=$RPF9_GAME/pack/story000/story000.rpf offers=adb7eb2135e25386
+"$VICERPF" extract --exe "$exe" "$story" -p "*$offers.rpf" -o "$work/story"
+mv "$(find "$work/story" -name "$offers.rpf")" "$work/offers.rpf"
+"$VICERPF" cat --exe "$exe" "$work/offers.rpf/7770a5c1e0538492.zmt" > "$work/discovery.zmt"
+"$VICERPF" convert --exe "$exe" "$work/offers.rpf/7770a5c1e0538492.zmt" -o "$work/story"
+mv "$(find "$work/story" -name "*.xml")" "$work/discovery.xml"
+rm -r "$work/story"
 # The pavement nodes, and a small tile of them with all kinds of block.
 "$VICERPF" extract --exe "$exe" "$RPF9_GAME/levels.rpf" -p "*33750916ae6750d1*" -o "$work"
 mv "$work/levels.rpf/33750916ae6750d1.rpf" "$work/pavements.rpf"

@@ -1,9 +1,10 @@
 """The arrival at Ken's office and the storm warning on the car's radio, as scenes like those of export_scenes.py: GTA IV's script `intro` plays them.
+Also the bike that comes to Rafael's in The Party, a scene of nothing but its way.
 
   A car recording (.rrr) is 32 bytes a record: u32 milliseconds, i16 velocity x 3, i8 right x 3, i8 forward x 3 (/ 127), i8 steering, throttle, brake and
   hand brake, f32 place x 3. The scene has the car's way, the script's three cameras, and its four lines one after the other. The people sit in
   the car by the main script, and Ken gets out and leaves by it.
-usage: scene_arrival.py CARREC.img KEY american.gxt SCENES      SCENES: from export_scenes.py, with the voices in SCENES/audio; adds int_r and int_l
+usage: scene_arrival.py CARREC.img KEY american.gxt SCENES      SCENES: from export_scenes.py, with the voices in SCENES/audio; adds int_r, int_l and law_r
 """
 import json
 import os
@@ -17,6 +18,7 @@ import iv_text
 
 FRAMES_PER_SECOND, MILLISECONDS = 30, 1000
 RECORDING, SPEED = "carrec2992.rrr", 1.15
+BIKE, BIKE_RECORDING, BIKE_ORIGIN = "bobber", "carrec2993.rrr", (511.0, -590.0, 4.7)          # who rides past Rafael's as Tommy comes out (The Party)
 RECORD = np.dtype([("time", "<u4"), ("velocity", "<i2", 3), ("right", "i1", 3), ("forward", "i1", 3), ("steering", "i1"), ("pedals", "i1", 3), ("place", "<f4", 3)])
 STEERING_UNITS = 20.0                    # for a radian of the front wheels
 WHEEL_RADIUS = 0.34                      # metres, of the stand-in
@@ -104,12 +106,16 @@ def camera(frames, cuts):
             "camera/first_of_shot": np.isin(np.arange(frames), cuts)}
 
 
+def way_of(recording, recorded, times):
+    """Where a vehicle is at these times, and how it is turned"""
+    return smooth(times, recorded, recording["place"].astype(float)), turn_of(*(smooth(times, recorded, recording[axis].astype(float)) for axis in ("right", "forward")))
+
+
 def drive(recording, frames):
     """The car's own bone and its four wheels, for each frame"""
     recorded = recording["time"] / MILLISECONDS / SPEED
     times = np.minimum(np.arange(frames) / FRAMES_PER_SECOND, recorded[-1])
-    places = smooth(times, recorded, recording["place"].astype(float))
-    turns = turn_of(*(smooth(times, recorded, recording[axis].astype(float)) for axis in ("right", "forward")))
+    places, turns = way_of(recording, recorded, times)
     rolled = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(places, axis=0), axis=1))]) / WHEEL_RADIUS
     rolling = about(0, -rolled)
     steered = multiply(about(2, np.interp(times, recorded, recording["steering"] / STEERING_UNITS)), rolling)
@@ -122,26 +128,45 @@ def resampled(samples, rate):
     return np.interp(np.arange(count) * rate / SOUND_RATE, np.arange(len(samples)), samples.astype(float))
 
 
-def read_voice(folder, name):
+def read_sound(folder, name):
+    """All channels, side by side"""
     with iv_audio.wave.open(os.path.join(folder, name + ".wav")) as f:
-        return resampled(np.frombuffer(f.readframes(f.getnframes()), "<i2").reshape(-1, f.getnchannels())[:, 0], f.getframerate())
+        samples = np.frombuffer(f.readframes(f.getnframes()), "<i2").reshape(-1, f.getnchannels())
+        return np.stack([resampled(channel, f.getframerate()) for channel in samples.T], axis=1)
+
+
+def read_voice(folder, name):
+    return read_sound(folder, name)[:, 0]
 
 
 def write_scene(folder, name, seconds, sound, description, arrays):
+    """sound: (when, samples), of one channel, or of a left and a right one"""
     frames = round(seconds * FRAMES_PER_SECOND) + 1
-    whole = np.zeros(round(seconds * SOUND_RATE))
+    whole = np.zeros((round(seconds * SOUND_RATE), 2))
     for start, samples in sound:
         at = round(start * SOUND_RATE)
-        whole[at:at + len(samples)] += samples
-    iv_audio.save(os.path.join(folder, "audio", name.upper() + ".wav"), SOUND_RATE, np.repeat(whole.clip(-32768, 32767).astype("<i2")[:, None], 2, axis=1))
+        whole[at:at + len(samples)] += samples.reshape(len(samples), -1)
+    iv_audio.save(os.path.join(folder, "audio", name.upper() + ".wav"), SOUND_RATE, whole.clip(-32768, 32767).astype("<i2"))
     with open(os.path.join(folder, name + ".json"), "w", encoding="utf-8") as f:
         json.dump({"name": name, "frames": frames, "frames_per_second": float(FRAMES_PER_SECOND), "duration_ms": seconds * MILLISECONDS, "audio": "audio/%s.wav" % name.upper(),
                    "lights": [], **description}, f, ensure_ascii=False, indent=1)
     np.savez_compressed(os.path.join(folder, name + ".npz"), **arrays)
 
 
+def ride_past(recording, scenes):
+    recorded = recording["time"] / MILLISECONDS
+    frames = int(recorded[-1] * FRAMES_PER_SECOND) + 1
+    places, turns = way_of(recording, recorded, np.arange(frames) / FRAMES_PER_SECOND)
+    actor = {"name": BIKE + "-0", "model": BIKE, "in_cast": True, "bones": [{"name": BIKE, "id": 0, "parent": -1}]}
+    write_scene(scenes, "law_r", (frames - 1) / FRAMES_PER_SECOND, [], {"offset": BIKE_ORIGIN, "subtitles": [], "actors": [actor]},
+                {actor["name"] + "/positions": places[:, None], actor["name"] + "/rotations": turns[:, None]})
+    print("law_r: %.2f s" % recorded[-1])
+
+
 def main(carrec, key_path, texts, scenes):
-    recording = read_recording(carrec, open(key_path, "rb").read(), RECORDING)
+    key = open(key_path, "rb").read()
+    ride_past(read_recording(carrec, key, BIKE_RECORDING), scenes)
+    recording = read_recording(carrec, key, RECORDING)
     lines = iv_text.read(texts, iv_text.MAIN, [text for _, text in LINES])
     now, sound, subtitles = 0.0, [], []
     for wave, text in LINES:

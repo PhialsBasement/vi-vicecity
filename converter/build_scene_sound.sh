@@ -11,7 +11,7 @@ streams=(000_1a02401e 001_00920d29 002_0b58e2ce 003_17cae96b)
 sources=(silence left right silence)
 mkdir -p "$work/waves" "$work/game/pack/scenes"
 opus=(-c:a libopus -ar 48000 -frame_duration 20 -b:a 96k)
-for scene in int_a int_m int_d int_b int_r int_l; do
+for scene in $(cd "$(dirname "$0")" && python3 -c "import scene_things; print(*scene_things.SCENES)"); do
 	cp "$2/sound_template.awc" "$work/waves/$scene.awc"
 	folder=$work/new/pack/scenes/$archive/$scene.awc
 	mkdir -p "$folder"

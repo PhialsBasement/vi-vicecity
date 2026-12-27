@@ -3,7 +3,7 @@ BUILD ?= build
 CFLAGS ?= -O2 -Wall -Wextra
 WRITER = vi_model.c vi_skeleton.c vi_door.c vi_geometry.c vi_material.c vi_open.c vi_block.c
 READER = iv_resource.c iv_text.c iv_file.c
-TOOLS = iv_key iv_archive iv_census iv_texture_census iv_collision_census iv_city convert_models convert_textures convert_collision convert_lights
+TOOLS = iv_key iv_archive iv_census iv_texture_census iv_collision_census iv_city convert_models convert_textures convert_collision convert_lights iv_pictures
 
 all: $(TOOLS:%=$(BUILD)/%)
 $(BUILD):
@@ -15,6 +15,8 @@ $(BUILD)/iv_archive: iv_archive.c | $(BUILD)
 $(BUILD)/iv_census: iv_census.c iv_model.c $(READER) | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lz -lm
 $(BUILD)/iv_texture_census: iv_texture_census.c iv_texture.c $(READER) | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $^ -lz
+$(BUILD)/iv_pictures: iv_pictures.c iv_texture.c $(READER) | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lz
 $(BUILD)/iv_collision_census: iv_collision_census.c iv_collision.c $(READER) | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lz -lm

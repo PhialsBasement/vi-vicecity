@@ -26,7 +26,8 @@ class StandIn:
 STAND_INS = {
     "cs_merced": StandIn("schafter3", (0.0, 1.796, 0.234), DOORS_AND_WHEELS, False, 0xCD4BD5B8),       # the front and rear doors' hinges lie around the original's
     "cs_chop": StandIn("maverick", (0.0, 0.606, -1.095), {}, True, 0x780CCCC7),                   # the main rotor is where the original's is
-    "admiral": StandIn("schafter3", (0.0, 0.0, -0.12), DOORS_AND_WHEELS, False, 0, False, 4.5)}      # its origin is 0.69 m over the road, the stand-in's 0.57
+    "admiral": StandIn("schafter3", (0.0, 0.0, -0.12), DOORS_AND_WHEELS, False, 0, False, 4.5),      # its origin is 0.69 m over the road, the stand-in's 0.57
+    "bobber": StandIn("nightblade2", (0.0, 0.0, 0.05), {}, False, 0, False)}                      # 0.50 and 0.55 m
 
 
 @dataclass

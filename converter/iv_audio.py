@@ -8,7 +8,7 @@
                     a state, for each 2048 bytes: i16 value, u8 step
   block             i64 _, i64 packets' list, i64 _, 16 bytes a channel: u32 first packet, u32 packets, _, _; a packet: u32 first and last
                     sample. The 2048-byte packets follow on the next multiple of 2048
-Sound is IMA ADPCM, low half of a byte first.
+Sound is IMA ADPCM, low half of a byte first; in the bank of the tune at a mission's end it is plain 16-bit samples, and a description ends before the states.
 The first channel is the left one: both names' hashes, taken back over _LEFT and _RIGHT, give one and the same beginning.
 usage: iv_audio.py KEY SFX_FOLDER OUT
 """
@@ -27,8 +27,9 @@ TABLE_AT, ENTRY_BYTES, FOLDER = 0x800, 16, 0x80000000
 CIPHER_ROUNDS, CIPHER_BLOCK = 16, 16
 PACKET, SAMPLES_IN_PACKET, LIST_BYTES = 2048, 4096, 16
 STATES, STATE_BYTES = 0x34, 3
-SCENES = ("INT_A", "INT_M", "INT_D", "INT_B")
-LINES = ("R1_AA", "R1_BA", "R1_BB", "R1_BC", "R1_BD")
+SCENES = ("INT_A", "INT_M", "INT_D", "INT_B", "LAW_1A", "LAW_1B")
+LINES = ("R1_AA", "R1_BA", "R1_BB", "R1_BC", "R1_BD", "R1_BE", "R1_BE_XXX1", "R1_BE_XXX2", "R1_BE_XXX3", "R1_BF", "R1_BF_XXX1", "R1_BF_XXX2", "R1_BG", "R1_BH", "R14_VR")
+TUNE = ("MISSION_COMPLETE_1", "HAPPYLEVELS6_LEFT", "HAPPYLEVELS6_RIGHT")        # bank and waves of the sound MISSION_COMPLETE_01, by SOUNDS.DAT15
 STEP_CHANGE = np.array([-1, -1, -1, -1, 2, 4, 6, 8])
 STEPS = np.array([
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173,
@@ -116,6 +117,19 @@ def read_wave(bank, name):
     return found.rate, decode(packets, found.values, found.steps).reshape(-1, 1)[:found.samples]
 
 
+def read_plain_waves(bank, names):
+    """waves of one length without packing, side by side: (a second, (samples, waves))"""
+    waves_at, _, count, _, header = struct.unpack_from("<2q3I", bank)
+    found = {}
+    for i in range(count):
+        offset, name, _ = struct.unpack_from("<q2I", bank, waves_at + LIST_BYTES * i)
+        data, _, size, samples, _, rate = struct.unpack_from("<q4IH", bank, waves_at + LIST_BYTES * count + offset)
+        if size != 2 * samples:
+            raise ValueError("%08x is packed" % name)
+        found[name] = np.frombuffer(bank, "<i2", samples, header + data)
+    return rate, np.stack([found[hash_name(name)] for name in names], axis=1)
+
+
 def read_packets(bank, block, channels):
     """for each packet of a block: (channel, first sample, last sample, its bytes)"""
     packets_at = struct.unpack_from("<q", bank, block + 8)[0]
@@ -168,9 +182,10 @@ def main():
     sounds = {}
     for name in SCENES:
         sounds[name] = read_channels(read_member(os.path.join(folder, "cutscenes.rpf"), key, name))[:2]
-    speech = read_member(os.path.join(folder, "scripted_speech.rpf"), key, LINES[0].split("_")[0])
+    banks = {bank: read_member(os.path.join(folder, "scripted_speech.rpf"), key, bank) for bank in {name.split("_")[0] for name in LINES}}
     for name in LINES:
-        sounds[name] = read_wave(speech, name + "_01")
+        sounds[name] = read_wave(banks[name.split("_")[0]], name + "_01")
+    sounds["PASSED"] = read_plain_waves(read_member(os.path.join(folder, "gps.rpf"), key, TUNE[0]), TUNE[1:])
     for name, (rate, samples) in sounds.items():
         save(os.path.join(out, name + ".wav"), rate, samples)
         print("%-6s %6d a second, %d channels, %7.3f s" % (name, rate, samples.shape[1], len(samples) / rate))

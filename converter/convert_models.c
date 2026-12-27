@@ -25,7 +25,7 @@
 #include <sys/stat.h>
 
 static const float HOLES = 0.05f;                // a solid material whose texture is see-through in more than this part is cut out: grass, fences
-enum { PATH = 1024, MOST_MESHES = 127, PART = 'p' };
+enum { PATH = 1024, MOST_MESHES = 127, PART = 'p', SOLID_PART = 's' };      // the last is solid as it looks
 
 typedef struct { char dictionary[IV_WORD], name[IV_WORD]; uint8_t used, is_colour, used_as_glow, has_holes; } Known;
 typedef struct { Known *items; uint32_t count; } KnownList;
@@ -216,6 +216,24 @@ static Hinge hang_door(IvModel *model) {
 	return (Hinge){turn, bottom};
 }
 
+// Makes a model as solid as it looks: its nearest triangles are its collision. Returns how many it has.
+static uint32_t add_own_collision(ViFile *out, const IvModel *model) {
+	uint32_t count = 0, room = 0, metal = vi_material_number("METAL_SOLID_GENERIC");
+	for (uint32_t m = 0; m < model->mesh_count; m++) room += model->meshes[m].index_count / 3;
+	ViTriangle *t = calloc(room + 1, sizeof *t);
+	for (uint32_t m = 0; t && m < model->mesh_count; m++) {
+		const IvMesh *mesh = &model->meshes[m];
+		if (mesh->detail_level != 0) continue;
+		for (uint32_t i = 0; i + 2 < mesh->index_count; i += 3, count++) {
+			for (int c = 0; c < 3; c++) memcpy(t[count].corner[c], mesh->vertices[mesh->indices[i + c]].position, sizeof t->corner[c]);
+			t[count].material = metal;
+		}
+	}
+	uint32_t written = t ? vi_model_add_collision(out, t, count) : 0;
+	free(t);
+	return written;
+}
+
 static int read_donor(ViFile *donor, const char *unpacked) {
 	char path[PATH];
 	snprintf(path, sizeof path, "%s/template/door.size", unpacked);
@@ -227,7 +245,7 @@ static int read_donor(ViFile *donor, const char *unpacked) {
 	return donor->data && donor->system_size < donor->size;
 }
 
-static int is_part(const CityItem *item) { return item->kind == PART || item->kind == IV_LOWER || item->kind == IV_UPPER || item->kind == IV_HUNG; }
+static int is_part(const CityItem *item) { return item->kind == PART || item->kind == SOLID_PART || item->kind == IV_LOWER || item->kind == IV_UPPER || item->kind == IV_HUNG; }
 
 static int by_model(const void *a, const void *b) {
 	const CityItem *p = a, *q = b;
@@ -292,11 +310,12 @@ int main(int argc, char **argv) {
 		ViFile out;
 		char name[3 * IV_WORD], source[2 * IV_WORD];
 		name_part(source, sizeof source, item), snprintf(name, sizeof name, VI_PREFIX "%s", source);
-		if (is_part(item) && !(item->kind == PART ? keep_bone(model, item->index) : iv_keep_pieces(model, item->kind, item->index))) { printf("nothing on bone %u of %s\n", item->index, item->model), iv_model_free(model); continue; }
+		if (is_part(item) && !(item->kind == PART || item->kind == SOLID_PART ? keep_bone(model, item->index) : iv_keep_pieces(model, item->kind, item->index))) { printf("nothing on bone %u of %s\n", item->index, item->model), iv_model_free(model); continue; }
 		int is_door = item->kind == 'd';
 		Hinge hinge = is_door ? hang_door(model) : (Hinge){0};
 		problem = convert(&out, model, name, item->textures, item->hours != 0, is_door ? &donor : NULL, &known, &c);
 		if (!problem && is_part(item)) vi_model_add_skeleton(&out, name);
+		if (!problem && item->kind == SOLID_PART) printf("%s carries %u triangles of its own as collision\n", source, add_own_collision(&out, model));
 		const StateModel *state = states_find(&states, item->model);
 		if (!problem && state) printf("%s of %s carries %u triangles of collision\n", item->model, state->state, carry_collision(&out, argv[1], state->collision, materials));
 		if (problem) {

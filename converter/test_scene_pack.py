@@ -1,9 +1,10 @@
 """Checks the finished pack of scenes by what its archives hold: whatever a scene names has to be there.
 
-usage: test_scene_pack.py PACK SCENES GAME_MODELS MODELS SKELETON.json      MODELS: the original's; PACK: .../pack/vicecity_scenes; SCENES: from export_scenes.py; GAME_MODELS: a list of the
+usage: test_scene_pack.py PACK SCENES GAME_MODELS GAME_LOOKS.json MODELS SKELETON.json      MODELS: the original's; GAME_LOOKS: {model: {look: ..}} of the game's kitped_definitions, by joaat; PACK: .../pack/vicecity_scenes; SCENES: from export_scenes.py; GAME_MODELS: a list of the
   64-bit names of the people and vehicles that the game has, one a line. Needs VICERPF and RPF9_EXE.
 """
 import glob
+import json
 import os
 import struct
 import subprocess
@@ -14,6 +15,7 @@ import numpy as np
 
 import build_map_pack as city
 import build_scene_pack
+import cast
 import rpf9_anim
 import rpf9_animscene
 import rpf9_sounds
@@ -195,17 +197,37 @@ def check_props(name, clips, description, arrays, originals, skeleton_file):
             lying = np.ones(len(ours), bool)
         if lying.any() and np.median(np.linalg.norm(ours - part.places, axis=1)[lying]) > PLACE_ROUNDING:
             wrong.append((part.name, "lies elsewhere"))
-    if not held_frames:
+    if parts and not held_frames:
         wrong.append("nothing is held, so nothing was checked")
     return check("%s: %d props are in the hands that hold them (%d frames looked at)" % (name, len(parts), held_frames), wrong)
 
 
-def main(root, scenes, game_models, originals, skeleton_file):
+def check_looks(pack, game_looks):
+    """Everybody whom a scene makes has a look of their model's by name: without one the game picks another every time"""
+    wrong, people = [], {}
+    for file, scene in pack.scenes.items():
+        for role, entity in scene.data["entities"].items() if isinstance(scene.data["entities"], dict) else enumerate(scene.data["entities"]):
+            if entity["_type"] != "fwAnimScenePedData" or not entity["createEntity"]:
+                continue
+            model, look = int(str(entity["modelHash64"]), 16), "%08x" % number(entity["outfit"])
+            people.setdefault(file, []).append((model, look))
+    looks = {int(name_hash(name)[::-1].hex(), 16): game_looks["%08x" % joaat(name)] for name, _ in cast.CAST.values()}
+    for file, seen in people.items():
+        wrong += [(file, hex(model), look) for model, look in seen if look not in looks.get(model, {})]
+        wrong += [(file, "twice the same person", person) for person in set(seen) if seen.count(person) > 1]
+    if not people:
+        wrong.append("no people were found, so nothing was checked")
+    return check("all %d people that scenes make have a look of their own" % sum(map(len, people.values())), wrong)
+
+
+def main(root, scenes, game_models, game_looks, originals, skeleton_file):
     with open(game_models) as f:
         known = {line.strip() for line in f}
     with tempfile.TemporaryDirectory() as folder:
         pack = Pack(root, folder)
         ok = check("the list of sound tables is there", [] if pack.has_chunk_list else ["config/chunklist.txt"])
+        with open(game_looks) as f:
+            ok &= check_looks(pack, json.load(f))
         for name in scene_things.SCENES:
             ok &= check_scene(pack, name, *scene_things.read_scene(scenes, name), known, originals, skeleton_file)
     print("ALL OK" if ok else "NOT OK")
@@ -213,6 +235,6 @@ def main(root, scenes, game_models, originals, skeleton_file):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6:
+    if len(sys.argv) != 7:
         raise SystemExit(__doc__)
     sys.exit(main(*sys.argv[1:]))

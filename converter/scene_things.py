@@ -5,6 +5,7 @@
   The gunmen's guns are part of their bodies: they are cut out, as the stand-ins have none.
   Writes what the map converter reads: OUT/city.tsv with a line for each part (kinds: iv_pieces.h; the index is its bone), OUT/wdr with the models, and
   OUT/wtd with the same files, as each holds its own textures; OUT/lights.tsv with the scenes' lights, on the set they shine in.
+  Cortez' yacht is a boat in GTA IV, which its script WORLD freezes at its berth. Here it stands there, as a set of its own that a script shows (SHIP).
 usage: scene_things.py SCENES MODELS OUT      SCENES: from export_scenes.py
 """
 import json
@@ -16,15 +17,17 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 import iv_skeleton
+from scene_talk import TALKS
 
-SCENES = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l")       # the last two from scene_arrival.py
+SCENES = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l", "law_1a", "law_1b", "law_r", *TALKS, "t_passed")       # int_r, int_l and law_r from scene_arrival.py
 FEWEST_PERSON_BONES = 24
 STILL = 0.002                          # metres, and as much of a quaternion: what a thing may move and count as standing
 SHOWN_FROM = 300                       # metres
-STOCK_VEHICLES = ("cs_merced", "cs_chop", "admiral")      # GTA VI's own in place of these (scene_vehicles.py); the plane stays the original
+SHIP, SHIP_SEEN_FROM = "ship", 1200
+STOCK_VEHICLES = ("cs_merced", "cs_chop", "admiral", "bobber")      # GTA VI's own in place of these (scene_vehicles.py); the plane stays the original
 LIT = ("cs_mbtbemp",)                 # a light belongs to a model: Sonny's table, which the scene's one light hangs over
 CHAIR, CHAIR_BASE, CHAIR_SEAT = "cs_schair", 1, 2        # its bones
-WHOLE, LOWER, UPPER, HUNG = "p", "l", "u", "h"           # kinds of parts
+WHOLE, LOWER, UPPER, HUNG, SOLID = "p", "l", "u", "h", "s"           # kinds of parts; the last is whole, and as solid as it looks
 ARMED = ("csassa", "csassb", "csassc")
 GUN_HAND = "R_Hand"
 SPOT, LIGHT_STRENGTH = 2, 11.2         # as the city's lamps indoors; the scene's own value has another measure
@@ -89,10 +92,10 @@ def things(description, arrays):
     return parts + [gun_of(actor, arrays) for actor in shown if actor["model"] in ARMED]
 
 
-def city_line(scene, part):
+def city_line(scene, part, seen_from=SHOWN_FROM):
     """As iv_city writes it: the rotation is stored the other way round"""
     turn = part.turns[0] * [-1, -1, -1, 1]
-    return "\t".join([scene, str(part.bone), part.model, part.model, part.kind, *("%.4f" % v for v in part.places[0]), *("%.6f" % v for v in turn), str(SHOWN_FROM), "0", "0", "0"])
+    return "\t".join([scene, str(part.bone), part.model, part.model, part.kind, *("%.4f" % v for v in part.places[0]), *("%.6f" % v for v in turn), str(seen_from), "0", "0", "0"])
 
 
 def light_line(light, holder):
@@ -106,6 +109,12 @@ def light_line(light, holder):
     return "\t".join([holder.name, str(SPOT), *("%g" % n for n in numbers)])
 
 
+def ship():
+    """The hull alone: the script turns off the one extra part, and the rest is under water. By the script it is at -3.0 metres, where the game then moves it up by what it takes
+    for its size; by the feet and tables of law_1b, which are on its deck, it is at 2.0"""
+    return Part("tuga-0", "tuga", 0, np.array([[54.0, -789.9, 2.0]]), np.array([[0.0, 0.0, 0.0, 1.0]]), SOLID)
+
+
 def main(scenes, models, out):
     for folder in ("wdr", "wtd"):
         os.makedirs(os.path.join(out, folder), exist_ok=True)
@@ -117,6 +126,9 @@ def main(scenes, models, out):
         used |= {part.model for part in parts}
         lights += [light_line(light, next(part for part in parts if part.model in LIT)) for light in description["lights"]]
         print("%s: %d parts, %d of them stand" % (name, len(parts), sum(part.stands for part in parts)))
+    lines.append(city_line(SHIP, ship(), SHIP_SEEN_FROM))
+    os.makedirs(os.path.join(out, "wft"), exist_ok=True)
+    shutil.copyfile(os.path.join(models, "tuga.wft"), os.path.join(out, "wft", "tuga.wft")), shutil.copyfile(os.path.join(models, "tuga.wtd"), os.path.join(out, "wtd", "tuga.wtd"))
     for model in used:
         shutil.copyfile(os.path.join(models, model + ".wdr"), os.path.join(out, "wdr", model + ".wdr"))
         shutil.copyfile(os.path.join(models, model + ".wdr"), os.path.join(out, "wtd", model + ".wtd"))

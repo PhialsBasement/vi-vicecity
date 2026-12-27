@@ -465,6 +465,8 @@ def main(unpacked, out, name, folder):
                                [(file, sized(data, size)) for file, data, size in ground_files(templates, out, GROUND_WEST, GROUND_NORTH)]),
         name + '_collision.rpf': (os.path.join(templates, 'models.rpf'), folder_files(os.path.join(out, 'collision'))),
         name + '_minimap.rpf': (os.path.join(templates, 'minimap.rpf'), minimap_files(out)),
+        name + '_blips.rpf': (os.path.join(templates, 'blips.rpf'), plain_files(os.path.join(out, 'blips'))),
+        name + '_offers.rpf': (os.path.join(templates, 'offers.rpf'), plain_files(os.path.join(out, 'offers'))),
         name + '_roads.rpf': (os.path.join(templates, 'roads.rpf'), folder_files(os.path.join(out, 'roads'))),
         name + '_navmesh.rpf': (os.path.join(templates, 'navmesh.rpf'), folder_files(os.path.join(out, 'navmesh'))),
         name + '_pavements.rpf': (os.path.join(templates, 'pavements.rpf'), plain_files(os.path.join(out, 'pavements'))),
