@@ -4,9 +4,10 @@ A value on the machine's stack is an E: its text, how tightly it binds, and whet
 import collections
 import re
 import struct
+import os
 import sys
 
-sys.path.insert(0, "/mnt/gta6x/OpenVI/tools/scrcc")
+sys.path.insert(0, os.path.join(os.environ["OPENVI"], "tools", "scrcc"))
 from classes import ENGINE_ROOT, LibraryClass
 from vmdecode import PAGE_BASE
 

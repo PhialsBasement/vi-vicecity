@@ -11,18 +11,18 @@ from libraries import Libraries
 from vmdecode import Script, VmConfig
 import render
 
-ARCHIVE, CFG = "/mnt/gta6x/encrypted/story000_script", "/mnt/gta6x/rpf9-toolset-private/tools/vm_xbox_1.0.2.1.cfg"
-STORY = ARCHIVE + "/0x2bdd000.bin"
+ARCHIVE, CFG, TOOLS = os.environ["RPF9_SCRIPT_ARCHIVE"], os.environ["RPF9_VM_CFG"], os.path.join(os.environ["OPENVI"], "tools")
+STORY = os.path.join(ARCHIVE, "0x2bdd000.bin")
 HERE = os.path.dirname(os.path.abspath(__file__))
-LISTING = os.environ.get("STORY_LISTING", "/tmp/opencode/dq/story.sasm")        # scrasm_dis of Story000
-FUNCTIONS, STORY_ONLY, LIBRARIES = (os.path.join(HERE, f) for f in ("functions.json", "story.json", "libraries.tsv"))
+LISTING, DECOMPILED = os.environ["STORY_LISTING"], os.environ.get("STORY_DECOMPILED")        # Story000 through scrasm_dis, and through scrdec
+FUNCTIONS, STORY_ONLY, LIBRARIES, KNOWN = (os.path.join(HERE, f) for f in ("functions.json", "story.json", "libraries.tsv", "names.tsv"))
 STATICS_MADE = 0x5ad5c        # fills the statics; the game calls it by the script's header
-DECOMPILED = "/mnt/gta6x/decomp/0x2bdd000_Story000.c"
 # Where Vice City's story takes the place of Rockstar's (story.scr has what they call)
 VICE_CITY = {
     0x4BC06: {r"f_3eccf\(.*\)": "0",                                   # the steps of the story
               r"shared::func_9c2e89\((\w+), [^,]+, [^,]+, (\w+), (\w+), [^,]+, [^,]+, (\w+), .*\)": r"run_story(\1, \2, \3, \4)",
               r"f_4347a\(": "vice_city_missions(",
+              r"^((\w+) = gamemodes::func_2e075f\((\w+), \w+, \w+, \w+, (\w+), .*\);)$": r"\1\n    make_mission_launcher(\3, \4);",
               r"^((\w+) = s151c000::func_2b90cc\((\S+), \S+, \S+, \S+, (\S+), .*\);)$": r"\1\n    \2.ref_8 = vice_city_respawns(\3, \4);",      # after a death or an arrest
               r"s2049000::func_2b042\(PLAYER_LUCIA\)": "s2049000::func_2b042(PLAYER_JASON)",      # whom a new game starts with
               r"^(shared::func_5bb5c1\(.*\);)$": "from_save = l0.u32_48 != 1;\n    if (from_save) {                            // not at one of Rockstar's places (3) or missions (4), in Leonida\n        l0.u32_48 = 2;                          // to go on where the player was\n    }\n    \\1"},
@@ -37,10 +37,10 @@ OUR_NAMES = {0x5AD5C: "make_statics", 0x307D3: "set_state_relations", 0x4BC06: "
 
 
 class Names:
-    """What the decompiler already knew: names of numbers and natives, and what methods without code return"""
+    """Names of numbers, and what methods without code return, by the decompiled text"""
     def __init__(self):
-        text = open(DECOMPILED).read()
-        self.hashes = {int(h, 16): n for h, n in re.findall(r"\b(0x[0-9a-f]{8}) /\*(\w+)\*/", text)}
+        text = open(DECOMPILED).read() if DECOMPILED else ""
+        self.hashes = {int(h, 16): n for h, n in (line.split() for line in open(KNOWN))}
         self.used = {}
         self.lines = text.split("\n")
         self.element_slots = 4
@@ -51,7 +51,7 @@ class Names:
                 self.returned[key].add(0 if re.match(r"\s*[\w>.-]+(\(.*\))?->$", line[:m.start()]) or
                                        re.match(r"\s*\S+->" + re.escape(m[0]), line) else 1)
         self.engine_table = {}
-        for line in open("/mnt/gta6x/OpenVI/tools/engine_methods.tsv"):
+        for line in open(os.path.join(TOOLS, "engine_methods.tsv")):
             p = line.split("\t")
             if p[0].isdigit():
                 self.engine_table[int(p[0]), int(p[1])] = int(p[2]), int(p[3])
@@ -92,7 +92,7 @@ class Names:
 
 def natives_by_address():
     out = {}
-    for line in open("/mnt/gta6x/OpenVI/tools/natives_catalog.tsv"):
+    for line in open(os.path.join(TOOLS, "natives_catalog.tsv")):
         p = line.split("\t")
         if line.startswith("0x") and re.match(r"\w+$", p[4]):
             out[int(p[0], 16)] = p[4]

@@ -32,7 +32,7 @@ cutscenes, characters and missions. No copy of `Story000`, no stock file replace
 
 ## The source: Vice City NextGen
 
-- Game: `/run/media/phiality/game/extract-vcne/GTA Vice City Nextgen Edition`. Read only.
+- Game: the folder of Vice City NextGen Edition. Read only.
 - Archives are IMG version 3 with a scrambled table: AES-256-ECB, 16 times over; the key is in its `GTAIV.exe` at 0xbe7540 (checked).
 - Map (checked): 38 archives, 2.3 GB: 4,133 `wdr` models, 835 `wtd` texture files, 110 `wbn` + 38 `wbd` collision, 94 `wft`, 31 `wpl` in archives and 26 beside them.
 - Placements (checked): 11,898 of 3,760 models, from (-1720, -1842, -189) to (1716, 2247, 449): 3.4 by 4.1 km.
@@ -388,7 +388,7 @@ In `research/`, each at the commit in `research/SOURCES.md`. Read them; do not r
 - 21:14, seen by the owner: a death still leads to Leonida. The area function sat on the providers of `f_27e8a` (`s151c000` func_2b8d8e), which serve only the first spawn of a session
   (cause 0x8C56D5FD, `shared` func_233cee). Each death and arrest takes its setup from the first function of the object of `s151c000` func_2b90cc (func_2184eb): five providers, all purpose 2.
   Now `make_respawn_setup` in `game/respawn.scr` stands there: func_2184eb with func_227f46 for the chain, so ours comes first and Rockstar's five after it. Run offline beside
-  Rockstar's own (`/tmp/opencode/dq/rsrun.py`): the same five, ours before them, for both causes. Not yet seen in the game.
+  Rockstar's own: the same five, ours before them, for both causes. Not yet seen in the game.
 - 21:25, seen by the owner: **after a death the player comes back in Vice City.** But a loaded save led to Leonida again: the 21:19 build had taken the area function off the providers of
   `f_27e8a`. They are the ones for loading a save (`s151c000` func_3407fd: the nearest place to the saved position), so the save had worked by them, not by the start position alone.
   Now both have it: `with_vice_city_respawns` (loading) and `vice_city_respawns` (death, arrest). Run offline: ours is first in all three. Loading in this build not yet seen.
@@ -457,12 +457,12 @@ GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); o
 - 26 December, late: Sonny's room was there twice: the city has it (`vc_cut_int.wpl`, `mob_...`), and `int_a` and `int_b` animate a copy (`cs_sintlc`, `cs_sintlc2`) that is not in their cast.
   The copies are out: only what the cast names is shown.
 - The airport scene (`int_m`) plays at 12:00, not 6:00: GTA VI is still dark then (the owner). The docks (`int_d`) play at 18:00, as in the Vice City of 2002 (the owner, from footage); NextGen has 6:30.
-- 27 December: a new game dresses Jason as Tommy (`game/clothes.scr`): Hawaiian Shirt (Teal Palms), Slinger Straight Jeans (Light Faded Indigo), Classic Low Tops (White & Almond), as the owner chose.
+- 27 December: a new game dresses Jason as Tommy (`stdlib/clothes.scr`): Hawaiian Shirt (Teal Palms), Slinger Straight Jeans (Light Faded Indigo), Classic Low Tops (White & Almond), as the owner chose.
   Outfits belong to a character by name; his own clothes are 0x9D26590D. "Tommy" in Kerosene's list is a tattoo. Open: whether a save keeps the clothes, as they are not added to his inventory.
 - 27 December: the owner has seen the four scenes with everything after 23:05 (things that move, guns, chair, plane, Abe, the times, one room) and says that all of it works.
 - 27 December: first dressing failed: named outfits only count when the game makes a character, and `_REFRESH_PED_CHARACTER_OUTFIT` left his clothes and drew two lines over his face.
   Second try, body and clothes in one outfit and straight to 0x03E829C0: did nothing either. sub_1427782F0 puts on only what has bytes 124 and 125 set, and only the merge 0x03E841C0 sets 125 (sub_142773C10).
-  Now `game/clothes.scr` merges body (0x03E835F0, from the ped) and clothes and then puts them on, as finalecontinue func_00444. Not seen in the game yet.
+  Now `stdlib/clothes.scr` merges body (0x03E835F0, from the ped) and clothes and then puts them on, as finalecontinue func_00444. Not seen in the game yet.
   Abe's usual outfit is for a building site (helmet); his scenes use 0x7698AB05, that of his office scenes: seen, right.
   Rotors: the clip turned `rotor_main`, and the script ran the engine: neither showed. Stock scenes have an event 0xB95EFA8B with the action 0x90E02E97 (engine on) at 0.0 s, and the stock clip looked at has no rotor tracks.
   int_d now has the same. The template is the stock scene 152ffaab68832c49.zas, which has that event; the other three scenes are the same as before, field by field.
@@ -567,6 +567,97 @@ GTA VI plays its own scenes from `.zas` (scene) and `.zascd` (its animations); o
 - A step (from `shared` 0x65ab) returns 0x3dfb when it is done at once, or 0x58ac and later calls that one's delegate at +0x10 with a 0x3dfb: {node, node, kind 0, output, 0}. `completed` is 0x362e5b2f.
 - **How Rockstar's missions are made**, for the next step: a script of its own, with a class from `s35b000` 0x97. Each stage is a checkpoint with a place. `s35b000` func_18d77 fails it with a reason;
   `WorldEvents` func_02a9e shows Retry Checkpoint, Restart Mission, Quit Mission. Smallest example: `billionairevisitlawyer` (0x8b3000), 29 KB. `shared` func_87e415 is a minigame's screen, not this one.
-- `shared` func_4b6dd1 starts a script (native 0x03DDF420). Tools: `research/graph/` (`cls.py`, `impl.py`, `owner.py`, `f.sh`), which expect to be in /tmp/opencode/graph.
+- `shared` func_4b6dd1 starts a script (native 0x03DDF420). Tools: `research/graph/` (`cls.py`, `impl.py`, `owner.py`, `f.sh`).
 - An objective on the map, as Rockstar's missions have it: BLIP_STYLE_OBJECTIVE, with BLIP_MODIFIER_OBJECTIVE (0xe80a86f4), and a route: native 0x045043D0 (0, blip), cleared by 0x044FCF20 (0). It is the player's own waypoint,
   so it is set once, after the blip has stopped blinking (`lead_to_blip`). Not yet seen.
+
+## Cortez' yacht (27 December), looked up in the original, nothing built yet
+
+- It is the boat `tuga` in vehicles.img (`tuga.wft`, `tuga.wtd`): 62.7 m long, 13.7 wide, the only one with Vice City's yacht textures (`yt_...`). `CORTEZ.sco` makes it at 54.0, -789.9, -3.0 with people on its deck, for the mission in
+  which it sails (line 7919 of its text). `WORLD.sco` (line 1861) keeps it at the same place in the city outside that mission. It is not in the parked cars. `tuga2`, one of those (now `calder`), is another ship; `cl_yachtmdl` is a model ship in the club.
+- The Party never makes it. Its scene on board, `law_1b`, has the set `cs_yachttings` (cutsprops.img), as `col_1`, `col_2` and `col_5a` have with `cs_yachttings2`. The party's marker is at 192.169, -827.01, 2.043.
+- **A mission's script** (27 December; in the simulator `port/test_mission.py`, installed, not yet seen in the game): `stdlib/mission.scr` is our part of a mission, on Rockstar's class `s35b000` 0x97; `vc_the_party.scr` is the first with it,
+  so far only its way to Rafael's. `game/launch.scr` starts it with the game's launcher (gamemodes func_154653, func_2bf2fb), without a budget: with one it turns away scripts of no category. `game/contact.scr` is the marker at Ken's office.
+  It is not in the graph yet, so passing it is not kept.
+  - The script's launch object holds the game's services; ours is empty. Passed is the result `shared` 0x3f85 with 4. A mission that is over waits until its launcher closes it (0x102c method 26, native 0x04461290: clean up and end).
+  - Retry is the launcher's: it starts the script again with the stage's number, and the mission's flag 1 is set. Not tried yet.
+  - `stdlib/common.scr` has what both scripts use. The text archive of the pack has its index under two names, neither with the tag by which the game would find it itself: `build_scene_text.sh`.
+
+## Icons on the map
+
+First try, 27 December 2026: the script asked for the icon and the loader mod gave it, but there was no picture. The map takes a picture only from a dictionary that is loaded already
+(sub_141A2FED0), and does not look again. So `game/contact.scr` asks for `vc_blips` and shows the marker once it is there. Not yet seen.
+
+- Vice City's 96 icons (`pc/textures/blips.wtd`) are in the map pack: `iv_pictures` takes them out, `build_blips.py` makes the texture dictionary `vc_blips` of them, `test_blips.py` compares
+  what the pack has with the originals. Their names are the original's with `vc_` in front. The dictionary's layout is in `build_blips.py`.
+- GTA VI has one table of icons and one lookup, 0x141CC3750 (hash to icon, 0 for none). The loader mod's `blips.rs` answers for ours, listed in `blips.json`: copies of `blip_mission_bg` with
+  another dictionary (+0x08, 64-bit name) and texture (+0x40, joaat). +0x54 is the icon behind it.
+- The game paints a blip's picture in the blip's colour. The eighth argument of 0x142A4A5E0 keeps a picture's own colours; the loader mod sets it for ours. 0x044BC410 is no colour, as was
+  thought, but a position. Vice City's sprite 27, at Ken's, is `radar_roman`, the blue L; `radar_lawyer` is a tie.
+
+## Missions on the map and in the Story tab
+
+Installed 27 December 2026, not yet seen in the game.
+
+- As Story000 does it: the graph starts a mission's node, the node's step switches the mission's entry on with 0x03CD6C10 (name, 1), and the game itself makes the marker and the rest.
+  The entries are in `worldblips/discovery` (story000.rpf): groups, missions (name = label of the title, contact, titles, tags, place), contacts with their icon, and the logic that shows them.
+  Rockstar's 192 story missions are in the group 0xBD255B9F; the look of one carries the tag "Story" (0x4A49FFAF).
+- Ours is a second file of that name in the map pack: `build_offers.py`, one line for each mission; `test_offers.py`. Names are looked up in all such files.
+  Groups are not merged: of two with one name the game keeps the first, and the missions of the other never get their group (sub_141EDF030). First try, 27 December: crash at 0x142EFEB95 for that.
+  Ours have names of our own now; their field 0xB53667BE still says 0xBD255B9F, the story's. `test_offers.py` goes through both files as the game does and fails on the file that crashed.
+- Second try, 27 December: loads, but nothing showed. Two causes. A state of the display logic (0xDF3E00D5, sub_142F05FD0) hides a mission that is not in the game's own list of missions, unless its
+  field 0xE11EE890 is set; ours has it set. And an entry has flags (0x03CD8A00 sets one, 0x03CCE580 clears one): 7 and 10 hide it, and only with 8 has the map it under Story (`shared` func_4aa839).
+  `make_story_entry` clears 7 to 11 and sets 8, as `s151c000` func_0f937 does.
+- The Party is node 0x5EC70003, after An Old Friend. 0x5EC70002 was its first way alone; saves that have it get the whole one.
+- A label without a table is searched in a list of tables that `vcint` was never in. The loader mod's `texts.rs` puts it there.
+
+## The Party, whole (27 December 2026)
+
+Played through by the owner on 27 December. In the simulator from start to end too (`port/test_mission.py`). `vc_the_party.scr` has seven stages, each a checkpoint: Ken's scene `law_1a` (18:40, the clock
+goes back after it), to Rafael's, the suit (19:30) with the bike that stops there, to the yacht, `law_1b` on board (20:30), with Mercedes to the Pole Position (4:35), her goodbye.
+
+- `stdlib/scenes.scr` plays cutscenes for the introduction and the missions, `stdlib/actors.scr` makes people and cars, `stdlib/talk.scr` says lines in play, `stdlib/companion.scr` is who comes along.
+- Lines in play are scenes with a voice and a subtitle alone (`converter/scene_talk.py`). The bike's way is the scene `law_r`, from car recording 2993 (`scene_arrival.py`).
+- The yacht (`tuga`) is a set of the scenes' pack, `vicecity_scenes_ship`, shown by the main script. A vehicle's geometry is in the whole of a .wft, not in its pieces. Its height, 2.0 m in Vice City's
+  world, is by the feet and tables of `law_1b`. It does not sail.
+- Stand-ins: Mercedes `cs_bianca_celestino`, Kent Paul himself, all others generic people by what their names say (`converter/cast.py`). The waiter who meets Tommy is a waitress (the owner). The suit: pastel blue blazer, white shirt, blue chinos,
+  black loafers.
+- `vcint` has 182 texts; its pattern is now a stock table with a larger map of labels. A mission's kind 2 makes s35b000 show its name as the script begins; ours is 0, and the name shows after Ken's scene.
+- Money: `pay` in `stdlib/mission.scr`, as roguedeputystreetperformer func_09428 has it: award 0xE9458527 is a dollar, times factor 0x64C35A35, given by the player's awards (shared 0x6945 method 35).
+- Weather of a cutscene: `Cutscene.weather`, by 0x03E920D0 and back by 0x03E83470. GTA IV's 0 is HIGHPRESSURE, 1 SUNNY. The change back takes some seconds; the original's is at once.
+- An objective can have a picture (`Objective.icon`, SET_BLIP_SPRITE 0x044C29C0). Where the original blinks the radar the objective blinks (`blink_objective`), as scripts have no call that hides GTA VI's radar.
+- The yacht is solid as it looks: kind `s` in city.tsv has a model carry its own triangles as collision, all of them metal. `test_ship.py` checks that who stands on it in `law_1b` has it underfoot;
+  Diaz and his men in the stairwell are not quite on its steps, and his second man is 10 cm in the deck, as in the original.
+- Not as the original: the bike's wheels do not turn while it is on its way.
+
+### The end of a mission
+
+As each of Vice City's scripts ends: TRIGGER_MISSION_COMPLETE_AUDIO(1), MISSION PASSED at 45% and the reward at 50% of the screen's height for 4 s, then the money. `stdlib/passed.scr` does it for any mission,
+in the last stage that the library gives every mission (`MissionIsOver` in `stdlib/stages.scr`): the player is free meanwhile. A mission only says `mission_reward` and `finish_mission`;
+`stdlib/README.md` has all that a mission is made of.
+
+- The tune is MISSION_COMPLETE_01, bank MISSION_COMPLETE_1 of `gps.rpf`, waves HAPPYLEVELS6_LEFT and _RIGHT: 9.2 s of plain samples. It is the scene `t_passed`. It lasts longer than the words, so the main
+  script closes a mission's script only 5.5 s after it is passed (`CLOSES_AFTER` in `game/launch.scr`); until then the same contact offers nothing new.
+- GTA VI's scripts can draw no text in a font of ours, so the words are pictures, `vc_screen` in the map pack beside `vc_blips`, drawn with DRAW_SPRITE (0x03C07B10). `iv_words.py` draws them from the
+  original's font as GTAIV.exe 1.0.7.0 does; the addresses are in it. They are made for 16:9 at 3840 by 2160. The reward is put together from a picture for each letter and one for its edge, so any
+  amount can be shown.
+- `test_words.py` compares what is in the pack. In the simulator: the words once each frame for 4 s, at the right heights, then the money, then passed; with $100 and with $12,050. Not yet seen or heard in the game.
+
+### Crash as a mission starts (27 December, 12:58)
+
+0x141CC36E9 from sub_143E09470, before any of the mission's own code: its library s35b000 was not loaded. The game reads each script's list of libraries from the pack's archive once and loses it when a game is
+started or loaded again in the same session. The loader mod put back only the main script's. So a mission started after the session's first load worked, and after a second one crashed.
+Now `build_pack.py` writes `scripts.json` with the libraries of every script of the pack, and the mod (`story.rs`) gives each one its list back. The file goes in the mod's folder with every build: a new mission
+needs nothing more. In the mod's log: "2 of 2 scripts have their libraries".
+
+### Everybody has one look (27 December)
+
+The owner saw other people each time: a scene names a model and a look, and ours had only Ken's; without one the game picks any. A model's looks are in `packs.rpf/24d333737dd56bf5.zmt` (kitped_definitions): name (joaat),
+weight, and whether it is ever picked at random. A look is a whole person: 1,061 of 1,072 models have as many characters in their kit as looks. Most are called `outfit_01` and so on. 1,402 of 1,431 looks in
+2,740 scenes of Rockstar's are in the list of their model; those looked at of the rest are lead characters'.
+`converter/cast.py` has who plays whom and in which look, `make_person_later` makes somebody with one in play, and `test_scene_pack.py` fails on anybody without one, or twice the same person in a scene.
+`game_looks.json` (not published) is made of that file. The looks of generic people were picked by number, not seen; whether the owner likes them is open.
+
+### One command (27 December)
+
+`build_all.sh` makes all three packs and the loader mod's files from the two games, with nothing else of ours. Where the scenes' stock files come from is in `converter/scene_templates.sh`.

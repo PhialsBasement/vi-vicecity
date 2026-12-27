@@ -4,7 +4,7 @@ import re
 import sys
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUR_FILES = [os.path.join(HERE, f) for f in ("vicecity.scr", "game/start.scr", "game/respawn.scr", "game/story.scr")]
+OUR_FILES = [os.path.join(HERE, f) for f in ("vicecity.scr", "game/start.scr", "game/respawn.scr", "game/story.scr", "stdlib/common.scr", "stdlib/scenes.scr")]
 WORD = re.compile(r"\b(?:l\d+|t\d+|p[0-9a-f]+_\d+)\b")
 SET = re.compile(r"((?:l|t)\d+|p[0-9a-f]+_\d+) = (.*);$", re.S)
 ATOM = re.compile(r"(-?\w+|&f_\w+|&\w+::func_\w+)$")

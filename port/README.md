@@ -12,11 +12,14 @@ source of our own language that `scrcc` builds. It has been run; change `game/se
 | `alive.py`, `test_story.py` | run our script on the libraries' real code, objects and all: the story's graph through new games, saves and loads |
 | `check_classes.py` | compares our class records with the originals: size, references, interfaces, flags, methods |
 
+`make_services.sh WORK` does it all; `build_all.sh` calls it. By hand, with OPENVI, RPF9_VM_CFG and RPF9_SCRIPT_ARCHIVE set:
+
 ```
 scrasm_dis VM.cfg 0x2bdd000.bin story.sasm; export STORY_LISTING=story.sasm
-python3 port.py ../game/services.scr --vice-city
 python3 check.py vicecity.bin vicecity.sasm game/start.scr,game/respawn.scr,vicecity.scr,game/story.scr,game/services.scr
 ```
+
+`names.tsv` has the names of the numbers that Story000 uses.
 
 Expected of `check.py` on our script: 4 functions differ. `f_33530` (start place) and `make_services` (starts as Jason, no story) are changed on
 purpose; `f_2bc03` and `f_336cd` read past the end of a list whose length the check makes up. `STEPS=60000 ACTIONS=20000` runs the longest ones to the end.

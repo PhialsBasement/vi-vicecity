@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Puts the scenes' subtitles into text archives of GTA VI, one for each language; all are in English, as Vice City NextGen has them.
 # usage: build_scene_text.sh LINES.json TEMPLATE.rpf OUT      LINES: {label: text}; TEMPLATE: american_story000.rpf of the game; writes OUT/LANGUAGE_scenes.rpf
-# The table is `vcint`; the index `textdatabases_scenes` names it in two lists, so that it is always loaded.
+# The table is `vcint`; the index `textdatabases_scenes` names it in two lists.
 # Needs VICERPF and RPF9_EXE.
 set -euo pipefail
 [ $# = 3 ] || { sed -n 2,4p "$0"; exit 2; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-list=0caf224e3c78b850.zmt table=6f237815b415ca0e.zldbmt         # the template's list of tables, and a table with room for 74 lines more
+list=0caf224e3c78b850.zmt table=f950259a96ae24d6.zldbmt         # the template's list of tables, and a table with room for all of our lines
 languages=(american brazilian chinesesimp chinesetrad french german italian japanese korean mexican polish russian spanish)
 mkdir -p "$work/plain" "$work/game/pack/text" "$work/new/pack/text/x.rpf" "$3"
 "$VICERPF" cat --exe "$RPF9_EXE" "$2/$list" > "$work/plain/textdatabases_scenes.zmt"
@@ -38,11 +38,11 @@ files=$(dirname "$(find "$work/files" -name "*.zldbmt" | head -1)")
 mv "$files"/*.zmt "$files/$list"
 mv "$files"/*.zldbmt "$files/vcint.zldbmt"                        # by its name, from which the tool makes the hash that the game looks for
 python3 "$(dirname "$0")/fix_text_lists.py" "$work/plain/textdatabases_scenes.zmt" "$files/$list"
+# The index under two names, and neither has the tag by which the game would find it by itself: so the scripts name the table, and the loader mod's texts.rs keeps it loaded
+mv "$files/$list" "$files/textdatabases_scenes.zmt"
+cp "$files/textdatabases_scenes.zmt" "$files/textdatabases_vicecity_scenes.zmt"
 for language in "${languages[@]}"; do
-	"$VICERPF" repack --exe "$RPF9_EXE" --only -o "$work/tagged.rpf" "$2" "$files"
-	"$VICERPF" rename --exe "$RPF9_EXE" -o "$3/${language}_scenes.rpf" "$work/tagged.rpf/$list" textdatabases_scenes.zmt
+	"$VICERPF" repack --exe "$RPF9_EXE" --only -o "$3/${language}_scenes.rpf" "$2" "$files"
 done
-# The game finds the index by a tag of its entry (column 0x90456C0FBC4D5746), not by its name. An added file has none, so ours takes the stock index's place and then its name
-"$VICERPF" info --exe "$RPF9_EXE" "$3/american_scenes.rpf" | grep -qE "90456c0fbc4d5746 +1 values" || { echo "the index has no tag, so the game would not find it" >&2; exit 1; }
-"$VICERPF" info --exe "$RPF9_EXE" "$3/american_scenes.rpf" | grep -qE "b7076b6245d35fb5 +2 values" || { echo "an entry has no hash of its name" >&2; exit 1; }
+"$VICERPF" info --exe "$RPF9_EXE" "$3/american_scenes.rpf" | grep -qE "b7076b6245d35fb5 +3 values" || { echo "an entry has no hash of its name" >&2; exit 1; }
 "$VICERPF" verify --deep --exe "$RPF9_EXE" "$3/american_scenes.rpf"
