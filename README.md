@@ -46,7 +46,7 @@ To take it out again, delete the three `vicecity*` folders from the game's `pack
 | Water and ground heights | `plan_water.py`, `ground_tiles.py` | What it writes |
 | The map and the minimap | `convert_minimap.py`, `vi_map_tile.py`, `build_blips.py` | The map and the minimap |
 | Cutscenes with your own animations | `vi_actor.py`, `build_scene_pack.py`, and OpenVI's `rpf9_animscene_write.py` | The opening |
-| Missions | `stdlib/README.md`, `stdlib/example.scr`, `vc_the_party.scr` | The mission graph |
+| Missions | `stdlib/README.md`, `stdlib/example.scr`, `vc_the_party.scr`, `vc_back_alley_brawl.scr` | The mission graph |
 
 `test_*.py` beside each says what has to be true of the result, and is often the quickest way to see how something works.
 

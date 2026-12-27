@@ -19,12 +19,13 @@ import numpy as np
 import iv_skeleton
 from scene_talk import TALKS
 
-SCENES = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l", "law_1a", "law_1b", "law_2a", "law_2b", "law_2c", "law_r", *TALKS, "t_passed")       # int_r, int_l and law_r from scene_arrival.py
+SCENES = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l", "law_1a", "law_1b", "law_2a", "law_2b", "law_2c", "law_r", "law_talk", "law_out", "law_come", "law_go", *TALKS,
+          "t_passed")                  # int_r, int_l and law_r from scene_arrival.py, the next four from scene_alley.py
 FEWEST_PERSON_BONES = 24
 STILL = 0.002                          # metres, and as much of a quaternion: what a thing may move and count as standing
 SHOWN_FROM = 300                       # metres
 SHIP, SHIP_SEEN_FROM = "ship", 1200
-STOCK_VEHICLES = ("cs_merced", "cs_chop", "admiral", "bobber")      # GTA VI's own in place of these (scene_vehicles.py); the plane stays the original
+STOCK_VEHICLES = ("cs_merced", "cs_chop", "admiral", "bobber", "infernus")      # GTA VI's own in place of these (scene_vehicles.py); the plane stays the original
 LIT = ("cs_mbtbemp",)                 # a light belongs to a model: Sonny's table, which the scene's one light hangs over
 CHAIR, CHAIR_BASE, CHAIR_SEAT = "cs_schair", 1, 2        # its bones
 WHOLE, LOWER, UPPER, HUNG, SOLID = "p", "l", "u", "h", "s"           # kinds of parts; the last is whole, and as solid as it looks
@@ -131,7 +132,8 @@ def main(scenes, models, out):
     shutil.copyfile(os.path.join(models, "tuga.wft"), os.path.join(out, "wft", "tuga.wft")), shutil.copyfile(os.path.join(models, "tuga.wtd"), os.path.join(out, "wtd", "tuga.wtd"))
     for model in used:
         shutil.copyfile(os.path.join(models, model + ".wdr"), os.path.join(out, "wdr", model + ".wdr"))
-        shutil.copyfile(os.path.join(models, model + ".wdr"), os.path.join(out, "wtd", model + ".wtd"))
+        own = os.path.join(models, model + ".wtd")               # a thing of the city has its textures beside it
+        shutil.copyfile(own if os.path.exists(own) else os.path.join(models, model + ".wdr"), os.path.join(out, "wtd", model + ".wtd"))
     with open(os.path.join(out, "city.tsv"), "w") as f:
         f.write("file\tindex\tmodel\ttextures\tkind\tx\ty\tz\tqx\tqy\tqz\tqw\tdraw_distance\tfar_distance\thours\tflags\n" + "\n".join(lines) + "\n")
     with open(os.path.join(out, "lights.tsv"), "w") as f:

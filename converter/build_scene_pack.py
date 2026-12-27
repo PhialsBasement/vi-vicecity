@@ -55,7 +55,8 @@ def camera_clips(arrays, origin):
 
 
 def fit_person(actor, arrays, skeleton, originals):
-    lowest = np.array(Resource(os.path.join(originals, actor["model"] + ".wdr"), DRAWABLE).read("3f", LOWEST_CORNER))
+    lowest = actor.get("lowest_point") or Resource(os.path.join(originals, actor["model"] + ".wdr"), DRAWABLE).read("3f", LOWEST_CORNER)
+    lowest = np.array(lowest)
     return vi_actor.Fitting(vi_actor.Original(actor, arrays, lowest), skeleton).fit()
 
 

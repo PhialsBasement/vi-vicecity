@@ -40,9 +40,11 @@ native int IS_SAVE_WAITING(var mode, var character) = 0x04461dc0;
 include "game/start.scr";
 include "game/respawn.scr";
 include "stdlib/money.scr";
+include "stdlib/owned_guns.scr";
 include "game/fees.scr";
 
 class Story : object {
+    GunWheel gun_wheel;
     int stage;
     int waited;                // frames in this stage
     var menu_listener;
@@ -52,7 +54,8 @@ class Story : object {
     Parking parking;
     Shop ammunation;
     HotelRoom hotel_room;
-    Contact ken;
+    Contact party;                               // Ken's missions, each from his office
+    Contact brawl;
     int woke_at;               // the game's time, 0 before
     int new_game;              // set when the player picks New Game in the pause menu
     Services services;
@@ -108,9 +111,11 @@ const var CORTEZ_YACHT = 0x2daaa44fa61b6c3d;     // vicecity_scenes_ship, at its
 
 include "stdlib/clothes.scr";
 include "stdlib/buttons.scr";
+include "stdlib/weapons.scr";
 include "stdlib/shop.scr";
 include "stdlib/wardrobe.scr";
 include "stdlib/bed.scr";
+include "stdlib/gunwheel.scr";
 include "game/ammunation.scr";
 include "game/intro.scr";
 include "game/ride.scr";
@@ -127,6 +132,8 @@ const float KEN_X = 552.217;                   // before his office
 const float KEN_Y = 14906.13;
 const float KEN_Z = 3.656;
 const int THE_PARTY_SCRIPT = 0xcc9ae798;         // vc_the_party
+const int BRAWL_ENTRY = 0xaa1f705d;              // S_LAW_2
+const int BACK_ALLEY_BRAWL_SCRIPT = 0x70a084d5;  // vc_back_alley_brawl
 
 func void enter(Story self, int stage) {
     self.stage = stage;
@@ -328,6 +335,8 @@ func void start_new_game(Story self) {
 }
 
 // Whether the player walks and drives as they like: no cars appear in scenes.
+func bool is_in_mission(Story self) { return self.party.launch != 0 || self.brawl.launch != 0; }
+
 func bool is_out_in_city(Story self) {
     if (self.stage != RIDING) {
         return self.stage == FREE;
@@ -338,10 +347,12 @@ func bool is_out_in_city(Story self) {
 func void tick(Story self) {
     self.waited = self.waited + 1;
     tick_services(self.services);
+    tick_gun_wheel(self.gun_wheel);
     tick_dressing(self.dresser);
     tick_graph();
-    tick_contact(self.ken, self.stage == FREE);
-    show_map_icon(self.hotel_room.icon, self.stage == FREE && self.ken.launch == 0);         // not during a mission, as in the original
+    tick_contact(self.party, self.stage == FREE);
+    tick_contact(self.brawl, self.stage == FREE);
+    show_map_icon(self.hotel_room.icon, self.stage == FREE && !is_in_mission(self));         // not during a mission, as in the original
     if (self.stage == STARTING_NEW_GAME) {
         tick_starting_new_game(self);
         return;
@@ -395,8 +406,10 @@ func void main() {
     story.parking = begin_parking();
     story.ammunation = make_ammunation();
     story.hotel_room = make_hotel_room();
-    story.ken = make_contact(KEN_X, KEN_Y, KEN_Z, THE_PARTY, PARTY_ENTRY, THE_PARTY_SCRIPT);
+    story.party = make_contact(KEN_X, KEN_Y, KEN_Z, THE_PARTY, PARTY_ENTRY, THE_PARTY_SCRIPT);
+    story.brawl = make_contact(KEN_X, KEN_Y, KEN_Z, BACK_ALLEY_BRAWL, BRAWL_ENTRY, BACK_ALLEY_BRAWL_SCRIPT);
     story.services = start_services();
+    story.gun_wheel = make_gun_wheel(plain_wheel, trunk_wheel);
     story.menu_listener = engine_new(2, 0, story, &on_menu_message);
     UI_COMPONENT_ADD(PAUSE_MENU, story.menu_listener);
     SET_TICK(engine_new(2, 0, story, &tick));
@@ -406,6 +419,8 @@ include "game/services.scr";
 
 static var autosaver;                // the game's autosave service, likewise
 static var players_object;           // the game's own, with the money; make_services finds it
+static var plain_wheel;              // the game's two weapon wheels; make_services makes them
+static var trunk_wheel;
 static int from_save;                // whether a save was loaded; make_services finds out
 static float saved_x;                // where the loaded save was made; 0 without one
 static float saved_y;

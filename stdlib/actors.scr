@@ -76,19 +76,57 @@ native void TASK_ENTER_VEHICLE(var[2] ped, var[2] vehicle, int milliseconds, int
 native void TASK_WARP_PED_INTO_VEHICLE(var[2] ped, var[2] vehicle, int seat) = 0x04bfa240;
 native void TASK_COMBAT_PED(var[2] ped, var[2] target, int p2, int p3, int p4, int p5) = 0x044c4990;
 native void TASK_FOLLOW_ENTITY(var[2] ped, var[2] target, int p2, float distance) = 0x044c78b0;
-native int IS_PED_IN_VEHICLE(var[2] ped, var[2] vehicle, int getting_in) = 0x04bf5a80;
+native int IS_PED_SITTING_IN_VEHICLE(var[2] ped, var[2] vehicle) = 0x04bf62c0;         // not 0x04bf5a80, IS_PED_IN_VEHICLE: that is false for who sits
 native int IS_PED_DEAD_OR_DYING(var[2] ped, int p1) = 0x04bd0030;
 native void SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(var[2] ped, int is_on) = 0x04bd5cb0;       // it does only what a script says
 native void SET_PED_AS_NO_LONGER_NEEDED(var ped) = 0x03c12f70;
 native void SET_VEHICLE_FIXED(var[2] vehicle) = 0x04a93300;
 native void SET_CAM_ACTIVE_WITH_INTERP(int next, int now, int milliseconds, int ease_place, int ease_turn) = 0x03cd6440;
 
+native void TASK_NAVIGATE_WITH_PARAMS(var[2] ped, var way) = 0x044c56c0;
+native void SET_PED_RELATIONSHIP_GROUP(var[2] ped, int group) = 0x04bda5d0;
+native void SET_PED_COMBAT_ATTRIBUTES(var[2] ped, int attribute, int is_on) = 0x03cd7a40;
+native void SET_PED_FLEE_ATTRIBUTES(var[2] ped, int attributes, int is_on) = 0x04bd8d60;
+native int GET_SCRIPT_TASK_STATUS(var[2] ped, int task, int p2) = 0x044bf470;
+
 const int PASSENGER = 0;
+const int ENEMIES = 0x4bad542c;                  // the group that Rockstar's missions put those in who fight the player
+const int HOLDS_ON = 7;                          // a combat attribute
+const int NEVER_FLEES = 2;                       // a flee attribute; without it a gun scares him off
+const int COMBAT_TASK = 21;
+const int TASK_RUNS = 1;
+const int WALK_TIME = 60000;                     // milliseconds at most
+
+// Around what stands in the way; go_straight_to runs against it.
+func void walk_to(var[2] ped, var[2] place, float speed) {
+    var way = new s2049000[0xa09]();
+    s2049000::func_1bf23(way);
+    way.blk16_8 = place;
+    way.u32_20 = WALK_TIME;
+    way.u32_18 = speed;                          // u32_24 is how near is near enough
+    TASK_NAVIGATE_WITH_PARAMS(ped, way);
+}
+
+// As Rockstar's hammerladybalconyconfront sends its woman at an armed player. Whenever he may have stopped: gives the order only when he does not have it.
+func void fight_player(var[2] ped) {
+    if (GET_SCRIPT_TASK_STATUS(ped, COMBAT_TASK, 0) == TASK_RUNS) {
+        return;
+    }
+    SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, 0);
+    SET_PED_RELATIONSHIP_GROUP(ped, ENEMIES);
+    SET_PED_COMBAT_ATTRIBUTES(ped, HOLDS_ON, 1);
+    SET_PED_FLEE_ATTRIBUTES(ped, NEVER_FLEES, 1);
+    TASK_COMBAT_PED(ped, PLAYER_PED_ID(), 0, 0, -1, 0);
+}
+
+// What is made
+const int A_CAR = 0;
+const int A_PERSON = 1;
 
 // Somebody or some car that a script asks for, and that is there some frames later.
 class Made : object {
     var model;
-    int is_person;
+    int kind;
     int look;                                    // of the model's: joaat of its name, such as outfit_01; without one the game picks another every time
     var look_task;
     float x;
@@ -101,13 +139,13 @@ class Made : object {
     int is_done;
 }
 
-func Made make_car_later(var model, float x, float y, float z, float heading) { return make_later(model, 0, 0, x, y, z, heading); }
-func Made make_person_later(var model, int look, float x, float y, float z, float heading) { return make_later(model, 1, look, x, y, z, heading); }
+func Made make_car_later(var model, float x, float y, float z, float heading) { return make_later(model, A_CAR, 0, x, y, z, heading); }
+func Made make_person_later(var model, int look, float x, float y, float z, float heading) { return make_later(model, A_PERSON, look, x, y, z, heading); }
 
-func Made make_later(var model, int is_person, int look, float x, float y, float z, float heading) {
+func Made make_later(var model, int kind, int look, float x, float y, float z, float heading) {
     Made self = new Made();
     self.model = model;
-    self.is_person = is_person;
+    self.kind = kind;
     self.look = look;
     self.x = x;
     self.y = y;
@@ -149,17 +187,20 @@ func var ask_for_person(Made self) {
     return MAKE_PED(self.model, position_of(self.x, self.y, self.z), radians(self.heading), 0, 0, 1, 0, outfit, 1, 0, 0, class_id(s2049000[0x517]));
 }
 
+func var ask_for(Made self) {
+    if (self.kind == A_PERSON) {
+        return ask_for_person(self);
+    }
+    return ask_for_car(self);
+}
+
 func void tick_making(Made self) {
     if (self == 0 || self.is_done != 0) {
         return;
     }
     if (self.task == 0) {
         if (HAS_MODEL_LOADED(self.model)) {
-            if (self.is_person != 0) {
-                self.task = ask_for_person(self);
-            } else {
-                self.task = ask_for_car(self);
-            }
+            self.task = ask_for(self);
         }
         return;
     }
@@ -171,7 +212,7 @@ func void tick_making(Made self) {
     self.hi = load64(&made, 8);
     self.is_done = 1;
     SET_MODEL_AS_NO_LONGER_NEEDED(self.model);
-    if (self.is_person != 0 && is_there(self)) {
+    if (self.kind == A_PERSON && is_there(self)) {
         SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(entity_of(self), 1);
     }
 }
@@ -182,7 +223,7 @@ func void let_go(Made self) {
         return;
     }
     var entity[2] = entity_of(self);
-    if (self.is_person != 0) {
+    if (self.kind == A_PERSON) {
         SET_PED_AS_NO_LONGER_NEEDED(&entity);
     } else {
         SET_VEHICLE_AS_NO_LONGER_NEEDED(&entity);

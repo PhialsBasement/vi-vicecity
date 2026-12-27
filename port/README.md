@@ -13,13 +13,16 @@ source of our own language that `scrcc` builds. It has been run; change `game/se
 | `test_fees.py` | what a death and an arrest cost, by the wanted level, with Rockstar's own rule as the control |
 | `test_shop.py` | Ammu-Nation: look, buy, too poor, leave |
 | `test_room.py`, `pretend.py` | the wardrobe and the bed; the made-up player for both tests |
+| `test_gunwheel.py` | the weapon wheel with all guns, on the game's own two screens |
+| `mission_world.py`, `test_brawl.py` | a mission and the main script together; Back Alley Brawl played through |
+| `test_owned_guns.py` | bought guns stay, those from the street go with a death or an arrest |
 | `check_classes.py` | compares our class records with the originals: size, references, interfaces, flags, methods |
 
 `make_services.sh WORK` does it all; `build_all.sh` calls it. By hand, with OPENVI, RPF9_VM_CFG and RPF9_SCRIPT_ARCHIVE set:
 
 ```
 scrasm_dis VM.cfg 0x2bdd000.bin story.sasm; export STORY_LISTING=story.sasm
-python3 check.py vicecity.bin vicecity.sasm stdlib/common.scr,stdlib/scenes.scr,stdlib/actors.scr,game/start.scr,game/respawn.scr,stdlib/money.scr,game/fees.scr,vicecity.scr,stdlib/clothes.scr,stdlib/buttons.scr,stdlib/shop.scr,stdlib/wardrobe.scr,stdlib/bed.scr,game/ammunation.scr,game/intro.scr,game/ride.scr,game/parking.scr,game/parked_spots.scr,game/story.scr,game/graph.scr,game/hotel_room.scr,game/launch.scr,game/contact.scr,game/services.scr
+python3 check.py vicecity.bin vicecity.sasm stdlib/common.scr,stdlib/scenes.scr,stdlib/actors.scr,game/start.scr,game/respawn.scr,stdlib/money.scr,stdlib/owned_guns.scr,game/fees.scr,vicecity.scr,stdlib/clothes.scr,stdlib/buttons.scr,stdlib/shop.scr,stdlib/wardrobe.scr,stdlib/bed.scr,stdlib/gunwheel.scr,game/ammunation.scr,game/intro.scr,game/ride.scr,game/parking.scr,game/parked_spots.scr,game/story.scr,game/graph.scr,game/hotel_room.scr,game/launch.scr,game/contact.scr,game/services.scr
 ```
 
 `names.tsv` has the names of the numbers that Story000 uses.

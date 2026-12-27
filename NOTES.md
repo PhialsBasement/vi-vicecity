@@ -674,13 +674,16 @@ was not looked at. From the wallet, and what that lacks from the bank. `game/fee
 - The money of `pay` goes into the wallet, in the same units: hangoutpartnerfreeroamintro @22ec gives the same award times 3 if there is less than 3 in the wallet.
 - `port/test_fees.py` runs it with a purse that is counted, and Rockstar's rule as the control.
 
-### Back Alley Brawl (27 December; begun)
+### Back Alley Brawl (27 December; played through by the owner in the game)
 
-Ken's second mission, line 1320 to 2884 of LAWYER. Its scenes `law_2a`, `law_2b`, `law_2c` and seven lines (`law_t_look` to `law_t_watch`) convert and pass their tests; the script is not written yet. The owner chose: Lance is
-`cs_jerry_turner` as he is, with suit, tie and glasses; Phil Cassidy (`cs_phil_cassidy`) stands in Ammu-Nation. Lance's Infernus is `infernus2`, colour 112 of GTA IV.
-Steps: Ken 18:40; the Malibu (925.6, 453.8) `law_2b`; the chef with a phone (869.5, -38.0), three lines, a fist fight, pick the phone up; `law_2c`: Lance gives a pistol, three cooks attack with weapons 23, 3 and 23; Lance runs
-to his car (867.5, -116.0); drive to Ammu-Nation (379.1, -948.9), its round of six help texts; to the hotel (671.4, -747.3); recordings 2994 and 2995, `law_t_watch`; $200. Failed if Lance dies or gets out.
-Not in the texts yet: LAW3_11 to 14, HELP46, HELP47, which explain GTA IV's shop and its buttons.
+Ken's second mission, line 1320 to 2884 of LAWYER: `vc_back_alley_brawl.scr`, 13 stages, graph node 0x5EC70004, $200; `port/test_brawl.py` plays it through and fails it in three ways. The missions' simulator is `port/mission_world.py` now.
+The owner chose Lance: `cs_jerry_turner` as he is, with suit, tie and glasses. His Infernus is `infernus2`; GTA IV's colour 112 is white, which no preset of it has: 0x04A7E390 adds a part to a car, here the paint shop's
+VEHICLEMOD_CMN_MF_PREMIX_WHITE (0x04A86C40 gives a part's slot, 0x04A82780 what is in it, 0x04A8CF40 takes it off).
+Scenes of the original's own data (`converter/scene_alley.py`): the chef on the phone and putting it away (`amb@payphone`; animations of play have numbers of few bits, which `iv_animation.py` reads now, and the bones of `componentpeds`),
+and the car's recordings 2994 and 2995, played with the script's offset. A scene of a car takes the road from the recording: its height is right to about 5 cm.
+Whether somebody is in a car: 0x04BF62C0 (or 0x04BF6260 for any car). 0x04BF5A80, IS_PED_IN_VEHICLE, was true in the game while getting in and false while sitting; its code asks for task 157 to run.
+Not as the original: Lance slides over by GTA VI's own task, in the car's own seats; the phone is taken by looting the chef's body (0x03C0DE70: fully looted; no loot list of the game has a phone), as one on the ground, made with 0x04C12A70, did not appear in the game; a light is in the place of the markers; in the shop's texts the buttons are ours. HELP46 and 47 speak of GTA IV's slots for weapons.
+Weapon 23 is VCNE's cleaver: GTA VI has one (WEAPONSPEC_MELEE_CLEAVER_01A). Open: Retry at each stage is written, but not simulated; Tommy wears what he has on, where the original's scenes always have him in the suit.
 
 ### Ammu-Nation (27 December; in the simulator and installed, not yet seen in the game)
 
@@ -697,6 +700,19 @@ the service that make_services gets from func_810209); it is the autosave's slot
 The hotel is on the map as Safe House whenever the player is free and in no mission, from the end of An Old Friend on, as `business_sale` of the original has it. 0x044C29C0 with 1 as its last argument also gives a blip the text whose label
 is the icon's name; `MapIcon` in `common.scr` waits for the pictures, which a blip made earlier never gets.
 Buttons (`stdlib/buttons.scr`): Enter takes, the menu's back button or that for cars leaves, A/D or the arrows change. Rockstar reads those of menus as group 2.
+
+### All guns on the wheel (27 December; confirmed in the game by the owner)
+
+`stdlib/gunwheel.scr`. The game has two wheel screens, made one after the other: the plain one (`gamemodes` func_203040, class 0x31d) and the trunk's (func_1b3469, 0x16bb). Both wait for the same button (0x047008ed) in a part of class `shared` 0x5fdb,
+whose delegate at +0x30 says whether it may open: func_d9219 or func_0819c, the second only beside one's own car. We put our own there: the trunk's on foot, the plain one in cars. A gun that is swapped out is filed under 0xb0d77466 with the holder
+inventory | 0x100, "in the trunk"; the list (0x17b2) has those only with +0x71 set, "his car is here", so we set that and call func_23a7f7, which makes it again. The chosen gun is drawn by us if the game does not.
+The idea is VYNE's (git.gtahub.st/Anh/VYNE), which finds the screens in memory and opens the trunk's from outside; none of its code is used. Not taken over: its patch by which the last long gun can be put away with an empty slot.
+
+### Which guns stay (27 December; confirmed in the game by the owner)
+
+The weapon container of the player's inventory (0x03E89E30 with 1) has guns in three files: 0x7a78c04d for good (what Rockstar's shop uses, `shared` 0x86ca53), 0x1d2757a5 carried, 0xb0d77466 carried ones that were put away.
+Both a gun from the street and one that GIVE_WEAPON_TO_PED gives come under carried (0x142EE4C60, 0x143705A20). So the shop files what it sold for good (`keep_gun`, 0x03E8AFA0 with a request of class `native` 0x9cc), and a death or an
+arrest takes all other guns (`lose_street_guns`, from `fees.scr`), but not where a mission has switched the fees off. Knives, throwables and rounds stay. Guns bought before this count as from the street.
 
 ### How a GTA VI gun shop is made (27 December; read in its files, not used)
 

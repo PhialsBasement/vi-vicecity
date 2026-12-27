@@ -1,0 +1,125 @@
+// Every gun that the player owns on the weapon wheel, wherever he is. The game has two wheels on one button: the plain one, and beside his own car that of the trunk,
+// with all of his guns. Here the trunk's opens whenever he is on foot. The idea is VYNE's (git.gtahub.st/Anh/VYNE, GPL-3.0), the way is our own.
+
+native int GET_CURRENT_PED_WEAPON(var[2] ped, var weapon, int p2, int p3) = 0x04a82950;
+native int HAS_PED_GUN(var[2] ped, var gun) = 0x04a7f670;                      // whether that very gun is on him
+native void DRAW_GUN(var[2] ped, var gun, int at_once, int p3, int p4, int p5, int p6) = 0x04a8ebe0;
+
+const int WHEEL_BUTTON = 0x047008ed;             // what the parts that open the wheels listen to
+const int LIST_OF_GUNS = 0xb5a4f9b4;             // the trunk wheel's data with this name
+const int IS_SHOWN = 5;                          // bits of a screen's state: asked for (1), open (4)
+const int GUN_SLOTS = 4;                         // the first ones of the wheel; then come melee, throwables and so on
+const int DRAWING = 2500;                        // milliseconds in which the chosen gun has to come out
+const int DRAW_AGAIN = 400;
+
+class GunWheel : object {
+    var plain;                                   // the game's two screens
+    var trunk;
+    int gun;                                     // the one chosen: its kind; 0 for none
+    var gun_low;                                 // and its own number
+    var gun_high;
+    int draw_until;
+    int draw_next;
+}
+
+func bool is_on_foot() { return IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID()) == 0; }
+
+// The game's own condition without the part about the car: no other screen has the buttons.
+func int may_open(var screen) { return gamemodes::func_d9219(0, &screen); }
+
+func int may_open_plain(GunWheel self) { return !is_on_foot() && may_open(self.plain); }
+
+func int may_open_trunk(GunWheel self) { return is_on_foot() && may_open(self.trunk); }
+
+func void set_condition(var screen, var condition) {
+    var parts = screen.u64_10.u64_8;
+    int i = 0;
+    while (i < parts.u32_10) {
+        var part = cast(shared[0x5fdb], aget(parts.u64_8, i));
+        i = i + 1;
+        if (part != 0 && part.u32_20 == WHEEL_BUTTON) {
+            part.ref_30 = condition;
+        }
+    }
+}
+
+func GunWheel make_gun_wheel(var plain, var trunk) {
+    GunWheel self = new GunWheel();
+    self.plain = plain;
+    self.trunk = trunk;
+    set_condition(plain, engine_new(2, 0, self, &may_open_plain));
+    set_condition(trunk, engine_new(2, 0, self, &may_open_trunk));
+    return self;
+}
+
+func var list_of_guns(var screen) {
+    if (screen.u64_e0 == 0) {
+        return 0;
+    }
+    var maker = 0;
+    shared::func_4bfedf(screen.u64_e0.u64_8, LIST_OF_GUNS, &maker);
+    if (maker == 0) {
+        return 0;
+    }
+    return shared::func_4cd5a7(maker);
+}
+
+// The guns that he put away count as in the trunk, and the list has them only while his car is there: so it always is.
+func void show_stored_guns(var list) {
+    if (list.u8_71 != 0) {
+        return;
+    }
+    list.u8_71 = 1;
+    gamemodes::func_23a7f7(list);
+}
+
+func void remember_choice(GunWheel self, var list) {
+    self.gun = 0;
+    int slot = list.u32_48;
+    if (slot < 0 || slot >= GUN_SLOTS || !gamemodes::func_1567bd(list.u64_40, slot)) {
+        return;
+    }
+    int place = gamemodes::func_1566fe(list.u64_40, slot);
+    if (place < 0 || place >= list.u64_58.u32_18) {
+        return;
+    }
+    var owned = aref(list.u64_58.u64_10, place);
+    self.gun_low = owned.u64_8;
+    self.gun_high = owned.u64_10;
+    self.gun = owned.u32_1c;
+    self.draw_until = GET_GAME_TIMER() + DRAWING;
+    self.draw_next = GET_GAME_TIMER() + DRAW_AGAIN;
+}
+
+// The game draws the chosen gun itself, but not always one that was put away before.
+func void draw_chosen(GunWheel self) {
+    int in_hand = 0;
+    GET_CURRENT_PED_WEAPON(PLAYER_PED_ID(), &in_hand, 0, 0);
+    if (in_hand == self.gun || !is_on_foot() || GET_GAME_TIMER() > self.draw_until) {
+        self.gun = 0;
+        return;
+    }
+    var chosen[2];
+    store64(&chosen, 0, self.gun_low);
+    store64(&chosen, 8, self.gun_high);
+    if (GET_GAME_TIMER() < self.draw_next || !HAS_PED_GUN(PLAYER_PED_ID(), &chosen)) {
+        return;
+    }
+    DRAW_GUN(PLAYER_PED_ID(), &chosen, 0, 0, 0, 0, 4);
+    self.draw_next = GET_GAME_TIMER() + DRAW_AGAIN;
+}
+
+func void tick_gun_wheel(GunWheel self) {
+    if ((self.trunk.u32_20 & IS_SHOWN) == 0) {
+        if (self.gun != 0) {
+            draw_chosen(self);
+        }
+        return;
+    }
+    var list = list_of_guns(self.trunk);
+    if (list == 0) {
+        return;
+    }
+    show_stored_guns(list);
+    remember_choice(self, list);
+}

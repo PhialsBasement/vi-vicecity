@@ -363,7 +363,8 @@ class Alive(Machine):
                306: lambda v: abs(signed(v)), 341: lambda v: v & 0xFF if v & 0x80 == 0 else v | 0xFFFFFF00, 342: lambda v: v & 0xFF if v & 0x80 == 0 else v | 0xFFFFFF00,
                343: lambda v: v & 0xFF, 344: lambda v: v & 0xFF, 345: lambda v: v & 0xFFFF | (0xFFFF0000 if v & 0x8000 else 0), 346: lambda v: v & 0xFFFF | (0xFFFF0000 if v & 0x8000 else 0),
                347: lambda v: v & 0xFFFF, 348: lambda v: v & 0xFFFF, 349: lambda v: v & MASK32, 350: lambda v: int(single(v)) & MASK32, 352: lambda v: v & MASK32,
-               353: lambda v: signed(v) & MASK, 356: lambda v: v & MASK32, 357: lambda v: bits(float(signed(v))), 358: lambda v: bits(float(s64(v)))}
+               353: lambda v: signed(v) & MASK, 356: lambda v: v & MASK32, 357: lambda v: bits(float(signed(v))), 358: lambda v: bits(float(s64(v))),
+               351: lambda v: int(struct.unpack('<d', struct.pack('<Q', v))[0]) & MASK32, 362: lambda v: u64(struct.pack('<d', signed(v)))}
         import math as _m
         real = {305: lambda x: -x, 308: abs, 309: lambda x: x ** .5 if x >= 0 else 0.0, 310: lambda x: x * x, 314: _m.sin, 315: lambda x: _m.asin(max(-1, min(1, x))), 316: _m.cos, 317: lambda x: _m.acos(max(-1, min(1, x))), 318: _m.tan, 319: _m.atan, 331: round, 332: _m.floor, 333: _m.ceil}
         if op in real: s.append(bits(float(real[op](single(value(s.pop())))))); return True
@@ -384,6 +385,15 @@ class Alive(Machine):
         except Unknown as e:
             t = str(e)
             raise Unknown('op %d (%s) at %s, stack %s' % (op, bytes(o).hex(), self.where(), [hex(value(v)) for v in s[-3:]])) if t == str(op) else e
+
+def classes_of(path):
+    """Our classes in the order the compiler numbers them"""
+    found = []
+    for line in open(path):
+        included, named = re.match(r'include "(.*)";', line), re.match(r'class (\w+) :', line)
+        if included: found += classes_of(os.path.join('..', included[1]))
+        elif named: found.append(named[1])
+    return found
 
 STATIC_SPAN = 1 << 24
 def static_place(self, page, at):

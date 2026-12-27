@@ -111,9 +111,9 @@ def way_of(recording, recorded, times):
     return smooth(times, recorded, recording["place"].astype(float)), turn_of(*(smooth(times, recorded, recording[axis].astype(float)) for axis in ("right", "forward")))
 
 
-def drive(recording, frames):
+def drive(recording, frames, speed=SPEED):
     """The car's own bone and its four wheels, for each frame"""
-    recorded = recording["time"] / MILLISECONDS / SPEED
+    recorded = recording["time"] / MILLISECONDS / speed
     times = np.minimum(np.arange(frames) / FRAMES_PER_SECOND, recorded[-1])
     places, turns = way_of(recording, recorded, times)
     rolled = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(places, axis=0), axis=1))]) / WHEEL_RADIUS

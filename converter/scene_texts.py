@@ -11,6 +11,7 @@ import scene_things
 
 MISSION_TEXTS = ("HELP42", "BRID_CL", "HELP44", "HELP16", "HELP19", "NEHELP1", "S_INT_B", "S_LAW_1", "LAW1_1", "LAW1_2", "LAW1_3", "LAW1_4", "NE_LAWYER", "NE_LEFT", "NECLOTH1", "NE_SHOP", "NE_POINT",
                  "S_LAW_2", "LAW2_6", "LAW2_7", "LAW2_10", "LAW2_11", "LAW2_12", "LAW2_15",
+                 "LAW3_11", "LAW3_12", "LAW3_13", "LAW3_14", "HELP46", "HELP47",
                  "NE_FIGHT", "NE_IN_CAR", "NE_LANCE", "NE_CAR", "MO_TARGET", "IN_VEH", "COK2_26")
 BUTTONS = "~n~~INPUT_MOVE_LEFT_ONLY~ ~INPUT_MOVE_RIGHT_ONLY~ Look around~n~~INPUT_FRONTEND_ACCEPT~ Buy~n~~INPUT_FRONTEND_CANCEL~ Leave"
 SHOP = {"VC_SHOP_COLT": "Colt .45  ~b~$100~b~" + BUTTONS, "VC_SHOP_MAC": "Mac-10  ~b~$300~b~" + BUTTONS, "VC_SHOP_SHOTGUN": "Shotgun  ~b~$500~b~" + BUTTONS,
@@ -23,11 +24,16 @@ FAILURES = {"VC_NO_MODELS": "Arrival left out: the car or Ken did not load.", "V
             "VC_NO_ARRIVAL": "The scene of the arrival did not play."}       # ours; seen only if something is wrong
 COLOURED = re.compile(r"~(?:COL_NET_12|m)~(.*?)\s*(?:~w~\s*|(?=[.]?$))")      # pink and mauve, up to white or the end
 WHOLE = re.compile(r"~(?:COL_NET_12|r)~([^~]*)")                              # all of a text in one colour: an objective, a failure
-MARK = re.compile(r"~(?!b~)\w+~")
+MARK = re.compile(r"~(?!b~|INPUT_)\w+~")
+# The buttons that our shops have in the place of the original's
+BUTTON_FOR = {"~INPUT_KB_LEFT~": "~INPUT_MOVE_LEFT_ONLY~", "~INPUT_KB_RIGHT~": "~INPUT_MOVE_RIGHT_ONLY~",
+              "~INPUT_PHONE_ACCEPT~": "~INPUT_FRONTEND_ACCEPT~", "~INPUT_PHONE_CANCEL~": "~INPUT_FRONTEND_CANCEL~"}
 
 
 def with_our_marks(text):
     """GTA VI's help boxes set such words in bold"""
+    for theirs, ours in BUTTON_FOR.items():
+        text = text.replace(theirs, ours)
     if WHOLE.fullmatch(text):
         return WHOLE.fullmatch(text)[1].strip()
     plain = COLOURED.sub(lambda m: "~b~%s~b~ " % m[1], text).replace("~b~ .", "~b~.").strip()

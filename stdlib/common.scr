@@ -9,6 +9,7 @@ native var MAKE_MESSAGE(int table, int label, var values) = 0x037589b0;
 native int SHOW_BOX(var box) = 0x044c1970;                                                       // its number
 native void REMOVE_OF_SCREEN(int kind, int number) = 0x044bd300;                                 // at once; kind 4 is a box (shared @4fda4e)
 native int BLIP_ADD_FOR_COORDS(int style, var[2] at) = 0x044bbfe0;
+native int BLIP_ADD_FOR_ENTITY(int style, var[2] entity, int modifier, int p3, var[2] offset, int p5) = 0x044bc040;
 native void REMOVE_BLIP(var blip) = 0x044c2080;
 native void SET_BLIP_SPRITE(int blip, int icon, int with_name) = 0x044c29c0;                       // with_name: the text whose label is the icon's name
 native int BLIP_ADD_MODIFIER(int blip, int modifier) = 0x044bc2f0;
@@ -97,6 +98,13 @@ func void show_objective(Objective self, float x, float y, float z) {
     if (self.icon != 0) {
         SET_BLIP_SPRITE(self.blip, self.icon, 0);
     }
+}
+
+// The same on somebody or on a car.
+func void show_objective_on(Objective self, var[2] entity) {
+    var nowhere[2];
+    self.blip = BLIP_ADD_FOR_ENTITY(BLIP_STYLE_OBJECTIVE, entity, 0, 0, nowhere, 1);
+    BLIP_ADD_MODIFIER(self.blip, BLIP_MODIFIER_OBJECTIVE);
 }
 
 // Once: a waypoint that the player sets later stays theirs.

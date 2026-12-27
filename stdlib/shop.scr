@@ -1,18 +1,13 @@
 // A shop: somebody behind a counter, a marker before it, and things on show that the player looks at one after another and buys. For cash.
 // A script makes one with make_shop, gives it its goods with add_goods, and calls tick_shop each frame.
 
-native var GIVE_WEAPON_TO_PED(var[2] ped, var[6] what, var canceller, int promise) = 0x04a87f20;
-native int GET_PED_AMMO_BY_TYPE(var[2] ped, int kind) = 0x04a84f50;
-native void SET_PED_AMMO_BY_TYPE(var[2] ped, int kind, int rounds, int reason) = 0x04a90910;
-
-const int AMMO_REASON = 0x4eb1d11a;              // as Rockstar's calls have it
-const int USUAL = 0xe4df46d5;                    // default
 const float SHOP_REACHED = 1.0;                  // metres from the marker
 const float SHOP_LEFT = 2.0;                     // before it opens again
 const float SHOP_NEAR = 60.0;                    // the seller is there from here on
 const float SHOP_FAR = 90.0;                     // and gone from here
 const float GOODS_DISTANCE = 1.6;                // of the camera
 const int TOO_POOR_TIME = 2000;                  // milliseconds
+const int KEEP_AGAIN = 500;
 
 class Goods : object {
     int text;                                    // label: its name, price and the buttons
@@ -20,6 +15,7 @@ class Goods : object {
     int weapon;                                  // a WEAPONSPEC; 0 for a vest
     int ammo;                                    // its kind
     int rounds;
+    int keep_next;                               // when to make the bought gun his own, until it is; 0 when there is none
     float x;                                     // where it hangs
     float y;
     float z;
@@ -148,17 +144,6 @@ func void close_shop(Shop self) {
     hold_player(0);
 }
 
-func void give_weapon(int weapon, int ammo, int rounds) {
-    var what[6];
-    store32(&what, 0x10, weapon);
-    store32(&what, 0x18, 1);
-    store32(&what, 0x1c, -1);
-    store32(&what, 0x24, USUAL);
-    store32(&what, 0x28, 1);
-    GIVE_WEAPON_TO_PED(PLAYER_PED_ID(), what, 0, 0);
-    SET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), ammo, GET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), ammo) + rounds, AMMO_REASON);
-}
-
 func void buy(Shop self, var player, Dresser dresser) {
     Goods goods = self.chosen;
     if (money_of(player) < goods.price) {
@@ -168,7 +153,9 @@ func void buy(Shop self, var player, Dresser dresser) {
     }
     charge(player, FEE_WASTED_DYNAMIC, goods.price, 0);
     if (goods.weapon != 0) {
-        give_weapon(goods.weapon, goods.ammo, goods.rounds);
+        give_weapon(PLAYER_PED_ID(), goods.weapon);
+        give_rounds(goods.ammo, goods.rounds);
+        goods.keep_next = GET_GAME_TIMER();
     } else {
         dresser.has_vest = 1;
         begin_dressing(dresser);
@@ -198,10 +185,27 @@ func void tick_shopping(Shop self, var player, Dresser dresser) {
     }
 }
 
+func void keep_bought(Shop self) {
+    Goods goods = self.first;
+    while (goods != 0) {
+        if (goods.keep_next != 0 && GET_GAME_TIMER() >= goods.keep_next) {
+            goods.keep_next = GET_GAME_TIMER() + KEEP_AGAIN;
+            if (keep_gun(goods.weapon)) {
+                goods.keep_next = 0;
+            }
+        }
+        goods = goods.next;
+        if (goods == self.first) {
+            return;
+        }
+    }
+}
+
 // player: the game's object of the player, for the money; dresser: puts on a vest.
 func void tick_shop(Shop self, var player, Dresser dresser) {
     show_map_icon(self.icon, true);
     tick_seller(self);
+    keep_bought(self);
     if (is_shopping(self)) {
         tick_shopping(self, player, dresser);
         return;

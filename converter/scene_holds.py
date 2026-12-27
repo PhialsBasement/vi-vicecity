@@ -15,7 +15,7 @@ RIDES_WITHIN = 0.35                   # metres from the middle of what it rides 
 LONGEST_SLIP, FEWEST_HELD = 12, 5     # frames: a shorter pause in a hold is none, a shorter hold is none
 EASE = 9                              # frames in which a hold begins and ends
 CARRIERS = ("cs_svntray",)
-HELD = CARRIERS + ("cs_drink", "cs_brfcase", "cs_delcase", "cs_colphon", "cs_plyphon", "cs_guncolt")      # not a chair, though a hand lies on its arm rest
+HELD = CARRIERS + ("cs_drink", "cs_brfcase", "cs_delcase", "cs_colphon", "cs_plyphon", "cs_guncolt", "vc_mob_phone")      # not a chair, though a hand lies on its arm rest
 # Parts that are one thing: a case's halves open, but stay together.
 HALVES = {"cs_brfcase": {1: "a", 3: "a", 5: "a", 2: "b", 4: "b", 6: "b"}, "cs_delcase": {1: "a", 2: "a"}}
 

@@ -34,7 +34,7 @@ func bool is_with_player_in_car(Companion self) {
     if (!IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
         return false;
     }
-    return IS_PED_IN_VEHICLE(entity_of(self.made), GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0), 0) != 0;
+    return IS_PED_SITTING_IN_VEHICLE(entity_of(self.made), GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0)) != 0;
 }
 
 func void get_in_with_player(Companion self) {

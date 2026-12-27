@@ -397,7 +397,7 @@ func bool player_took_bike() {
     if (!is_there(party.bike) || !is_there(party.thug) || !player_drives()) {
         return false;
     }
-    return IS_PED_IN_VEHICLE(PLAYER_PED_ID(), entity_of(party.bike), 0) != 0 && !IS_PED_DEAD_OR_DYING(entity_of(party.thug), 1);
+    return IS_PED_SITTING_IN_VEHICLE(PLAYER_PED_ID(), entity_of(party.bike)) != 0 && !IS_PED_DEAD_OR_DYING(entity_of(party.thug), 1);
 }
 
 func void to_yacht_tick(MissionStage self) {
@@ -406,7 +406,7 @@ func void to_yacht_tick(MissionStage self) {
         say(party.talk, SAYS_MY_BIKE);
         go_to_part(self, 1);
     } else if (self.part == 1 && part_time(self) > 2000) {
-        TASK_COMBAT_PED(entity_of(party.thug), PLAYER_PED_ID(), 0, 0, -1, 0);
+        fight_player(entity_of(party.thug));
         show_help(GET_TO_BOAT, HELP_TIME);
         go_to_part(self, 2);
     }
@@ -536,7 +536,7 @@ func void talk_on_the_way(MissionStage self) {
         if (!is_with_player_in_car(party.daughter)) {
             return;
         }
-        if (is_there(party.bike) && IS_PED_IN_VEHICLE(PLAYER_PED_ID(), entity_of(party.bike), 0)) {
+        if (is_there(party.bike) && IS_PED_SITTING_IN_VEHICLE(PLAYER_PED_ID(), entity_of(party.bike))) {
             say(party.talk, SAYS_LIKE_BIKE);
         }
         go_to_part(self, 1);

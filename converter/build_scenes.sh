@@ -18,6 +18,10 @@ cp vehicles/tuga.wft vehicles/tuga.wtd models/            # the Colonel's yacht
 python3 "$here/export_scenes.py" cuts models "$texts" scenes
 python3 "$here/iv_audio.py" "$key" "$game/pc/audio/Sfx" scenes/audio
 python3 "$here/scene_arrival.py" "$game/common/data/cdimages/carrec.img" "$key" "$texts" scenes
+for source in anim/anim.img=wad=anim models/cdimages/componentpeds.img=wft=people data/maps/vc_generic/mission_props.img=wdr=models data/maps/vc_generic/mission_props.img=wtd=models; do
+	IFS== read -r from kind to <<< "$source"; mkdir -p "$to"; "$tools/iv_archive" "$key" "$game/pc/$from" "$to" ".$kind"
+done
+python3 "$here/scene_alley.py" "$game/common/data/cdimages/carrec.img" "$key" anim/amb@payphone.wad people/m_m_koreacook_01.wft models scenes
 python3 "$here/scene_talk.py" "$texts" scenes
 python3 "$here/scene_texts.py" "$texts" scenes lines.json
 # Their sets and what people hold

@@ -7,7 +7,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 from alive import *
 from rpf9_rename import joaat
 
-SOURCES = ['../stdlib/%s.scr' % n for n in ('common', 'actors', 'scenes', 'buttons', 'shop', 'wardrobe', 'bed')]
+SOURCES = ['../stdlib/%s.scr' % n for n in ('common', 'actors', 'scenes', 'buttons', 'weapons', 'shop', 'wardrobe', 'bed')]
 NATIVES = {name: int(at, 16) for path in SOURCES for name, at in re.findall(r'^native \S+ (\w+)\(.*\) = (0x\w+);', open(path).read(), re.M)}
 NAME_OF = {at: name for name, at in NATIVES.items()}
 LEFT, RIGHT, CONFIRM, LEAVE = (joaat('input_' + n) for n in ('move_left_only', 'move_right_only', 'frontend_accept', 'enter'))
@@ -58,13 +58,6 @@ m, c, P = alive(Game)
 def call(name, *args):
     m.frame = STACK; m.code, m.next, m.a, m.l, m.depth, m.stack = c, 0, 0, 0, 0, []
     return m.run(c, P[name], list(args))
-def classes_of(path):
-    found = []
-    for line in open(path):
-        included, named = re.match(r'include "(.*)";', line), re.match(r'class (\w+) :', line)
-        if included: found += classes_of(os.path.join('..', included[1]))
-        elif named: found.append(named[1])
-    return found
 CLASSES = classes_of('../vicecity.scr')
 
 

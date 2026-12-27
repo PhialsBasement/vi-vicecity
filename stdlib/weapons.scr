@@ -1,0 +1,26 @@
+// Weapons for the player and for others.
+
+native var GIVE_WEAPON_TO_PED(var[2] ped, var[6] what, var canceller, int promise) = 0x04a87f20;
+native int GET_PED_AMMO_BY_TYPE(var[2] ped, int kind) = 0x04a84f50;
+native void SET_PED_AMMO_BY_TYPE(var[2] ped, int kind, int rounds, int reason) = 0x04a90910;
+native void SET_CURRENT_PED_WEAPON(var[2] ped, int weapon, int at_once, int p3, int p4, int p5, int p6) = 0x04a8eca0;
+
+const int AMMO_REASON = 0x4eb1d11a;              // as Rockstar's calls have it
+const int USUAL = 0xe4df46d5;                    // default
+
+func void give_weapon(var[2] ped, int weapon) {
+    var what[6];
+    store32(&what, 0x10, weapon);
+    store32(&what, 0x18, 1);
+    store32(&what, 0x1c, -1);
+    store32(&what, 0x24, USUAL);
+    store32(&what, 0x28, 1);
+    GIVE_WEAPON_TO_PED(ped, what, 0, 0);
+}
+
+// To the player, on top of what he has.
+func void give_rounds(int ammo, int rounds) {
+    SET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), ammo, GET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), ammo) + rounds, AMMO_REASON);
+}
+
+func void draw_weapon(var[2] ped, int weapon) { SET_CURRENT_PED_WEAPON(ped, weapon, 1, 0, 0, 0, 4); }

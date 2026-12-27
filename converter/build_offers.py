@@ -46,7 +46,8 @@ WORD = re.compile(r'[\w:.]+')
 
 # title: the label of its text, and the entry's name; more: the label of what is told below it; place: in GTA VI's world
 Offer = collections.namedtuple('Offer', 'title more contact icon place')
-OFFERS = (Offer('S_LAW_1', 'LAW1_1', 'vc_ken', 'vc_radar_roman', (552.217, 14906.13, 3.656)),)
+KEN = 552.217, 14906.13, 3.656
+OFFERS = (Offer('S_LAW_1', 'LAW1_1', 'vc_ken', 'vc_radar_roman', KEN), Offer('S_LAW_2', 'LAW2_6', 'vc_ken', 'vc_radar_roman', KEN))
 
 
 def our_name(name):

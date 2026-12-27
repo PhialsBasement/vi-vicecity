@@ -1,0 +1,1291 @@
+// Back Alley Brawl, Ken Rosenberg's second mission, as GTA IV's script LAWYER has it: his scene, Kent Paul at the Malibu, the chef on Ocean Drive with his
+// phone, Lance Vance, three cooks, the drive to Ammu-Nation, and back to the hotel.
+script "vc_back_alley_brawl";
+
+include "stdlib/mission.scr";
+
+native int GET_CLOCK_HOURS() = 0x03cd0e10;
+native int GET_CLOCK_MINUTES() = 0x03cd0e60;
+native void SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS(var[2] vehicle, int locked) = 0x04a92ef0;
+native void SET_VEHICLE_DOORS_SHUT(var[2] vehicle, int at_once) = 0x04a93040;
+native void TASK_SHUFFLE_TO_NEXT_VEHICLE_SEAT(var[2] ped, var[2] vehicle, int p2) = 0x044c8410;
+native void SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(float density) = 0x04a92990;
+native void SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(float density) = 0x04a90fd0;
+native void CLEAR_AREA(var[2] at, float radius, var flags) = 0x03e82f40;
+native int IS_ENTITY_FULLY_LOOTED(var[2] entity) = 0x03c0de70;
+native int IS_PED_INJURED(var[2] ped) = 0x04bd0580;
+native int IS_PED_DYING(var[2] ped) = 0x04bd0200;
+native int IS_PED_KNOCKED_OUT(var[2] ped) = 0x04bdce60;
+native int GET_MOD_SLOT(int mod) = 0x04a86c40;
+native int GET_VEHICLE_MOD(var[2] vehicle, int slot) = 0x04a82780;
+native void REMOVE_VEHICLE_MOD(var[2] vehicle, int mod) = 0x04a8cf40;
+native void ADD_VEHICLE_MOD(var[2] vehicle, int mod) = 0x04a7e390;
+
+const int THIS_MISSION = 0x70a084d5;
+const int BACK_ALLEY_BRAWL = 0xaa1f705d;
+
+// The stages; Retry names one, so never change a number
+const int KENS_SCENE = 0x5a700001;
+const int TO_MALIBU = 0x5a700002;
+const int PAULS_SCENE = 0x5a700003;
+const int TO_CHEF = 0x5a700004;
+const int MEET_CHEF = 0x5a700005;
+const int FIST_FIGHT = 0x5a700006;
+const int CHEFS_PHONE = 0x5a700007;
+const int LANCES_SCENE = 0x5a700008;
+const int TO_LANCES_CAR = 0x5a700009;
+const int TO_GUN_SHOP = 0x5a70000a;
+const int GUN_SHOP = 0x5a70000b;
+const int TO_HOTEL = 0x5a70000c;
+const int AT_HOTEL = 0x5a70000d;
+
+const int FIND_PAUL = 0x3fb59509;
+const int FIND_CHEF = 0x6e6f727c;
+const int PICK_UP_PHONE = 0xba7f1bad;
+const int GOT_PHONE = 0xc0312711;
+const int GO_TO_SHOP = 0x200066b6;
+const int GO_TO_HOTEL = 0x38ad9804;
+const int GET_IN_CAR = 0x29bdc50d;
+const int GET_BACK_IN = 0x0850e84e;
+const int AFRAID_OF_FIGHT = 0xa5c6ce51;
+const int LANCE_DEAD = 0x4d25bc16;
+const int WEAPONS_ICON = 0x3ae814fa;     // GTA IV's sprite 59
+
+// Lines and scenes, joaat vicecity@law_t_look and so on
+const int SAYS_LOOKING = 0x61499074;
+const int SAYS_TALK = 0x83efe4c0;
+const int SAYS_MAKE_ME = 0x223f49f3;
+const int SAYS_THIS_WAY = 0x835dc6a4;
+const int SAYS_HEAT = 0x601cc7b1;
+const int SAYS_SHOP = 0x0051a003;
+const int SAYS_WATCHING = 0x22b0761d;
+const int KENS_SCENE_FILE = 0xcd550ad9;
+const var KENS_SCENE_SET = 0x4e3041385f1bc5e5;
+const int PAULS_SCENE_FILE = 0xde89ad46;
+const int LANCES_SCENE_FILE = 0xcb5b86ea;
+const int CHEF_TALKS = 0x37843b73;      // the chef on the phone, and putting it away
+const int CHEF_PUTS_AWAY = 0x84dec47d;
+const int CAR_COMES = 0x32051ac4;       // the car's two recorded drives
+const int CAR_GOES = 0x5c4068a6;
+const int TOMMY = 0x5411fee5;                     // roles
+const int CHEF = 0xbf59cc9a;
+const int INFERNUS = 0x18f25ac7;
+
+const var COOK_MODEL = 0xc6091dd9591d6fc0;
+const int CHEFS_LOOK = 0xdc7e739b;              // of the four, only he is in no cutscene
+const int COOK_1 = 0x3f4d392b;                  // these as in converter/cast.py
+const int COOK_2 = 0x67fb0a96;
+const int COOK_3 = 0x4d85d5c8;
+const var LANCE_MODEL = 0x1b40cbe9b70a631b;
+const int LANCES_LOOK = 0xf7c6ed90;
+const var CAR_MODEL = 0x541613f9417c82ba;
+const int WHITE = 0x5135bb3f;               // GTA IV's colour 112
+
+const int CLEAVER = 0xd5b28de0;                // GTA IV's weapon 23 here
+const int KNIFE = 0x6b992eee;
+const int COLT = 0x362c337e;             // as in the shop, with its rounds
+const int COLTS_ROUNDS = 0x743d4f54;
+const int ROUNDS = 14;
+
+const float REACHED = 1.3;                       // metres
+const float CHEF_SEES = 15.3;
+const float CHEF_NEAR = 150.0;                   // from here on he is there; farther off there is no ground under him yet
+const float TOO_FAR = 20.0;                      // from the chef, each way
+const float CAR_REACHED = 1.5;
+const float CAR_NEAR = 5.3;                      // Lance gets in
+const float SHOP_REACHED = 2.1;
+const int RUNS_AGAIN = 18000;                    // milliseconds; a way ends after 20 s
+const int GETTING_IN_TIME = 10000;               // then he sits
+const int LANCE_IS_LATE = 60000;                 // from the scene on; then he sits too, whatever held him up
+const int FIGHTS_AGAIN = 2000;
+const int LINE_WAITS = 200;
+const int ARMED_AFTER = 500;                     // the game takes a moment to give weapons
+const float NO_TRAFFIC = 0.0;
+const var CARS_TOO = 0x100002;                   // as Rockstar's scripts clear a place of cars
+
+const float OFFICE_X = 552.036;
+const float OFFICE_Y = 14906.286;
+const float OFFICE_Z = 4.066;
+const float MALIBU_X = 925.599;
+const float MALIBU_Y = 15653.827;
+const float MALIBU_Z = 4.689;
+const float CHEF_X = 869.546;
+const float CHEF_Y = 15162.016;
+const float CHEF_Z = 4.153;
+const float CORNER_X = 838.004;
+const float CORNER_Y = 15096.737;
+const float CORNER_Z = 4.218;
+const float CAR_X = 867.521;
+const float CAR_Y = 15083.958;
+const float CAR_Z = 4.819;
+const float DOOR_X = 867.269;
+const float DOOR_Y = 15084.077;
+const float DOOR_Z = 4.819;
+const float CAR_SIDE_X = 868.855;
+const float CAR_SIDE_Y = 15083.708;
+const float CAR_SIDE_Z = 4.38;
+const float SHOP_X = 379.082;
+const float SHOP_Y = 14251.142;
+const float SHOP_Z = 3.517;
+const float HOTEL_X = 671.379;
+const float HOTEL_Y = 14452.682;
+const float HOTEL_Z = 4.027;
+const float HOTEL_WEST = 653.863;                // where the car has arrived
+const float HOTEL_EAST = 703.863;
+const float HOTEL_SOUTH = 14404.98;
+const float HOTEL_NORTH = 14504.98;
+
+func int mission_hash() { return THIS_MISSION; }
+func int mission_title() { return BACK_ALLEY_BRAWL; }
+func int first_stage() { return KENS_SCENE; }
+func int mission_reward() { return 200; }
+func var mission_stages() {
+    var stages = stage_list(13);
+    aset(stages, 0, KENS_SCENE);
+    aset(stages, 1, TO_MALIBU);
+    aset(stages, 2, PAULS_SCENE);
+    aset(stages, 3, TO_CHEF);
+    aset(stages, 4, MEET_CHEF);
+    aset(stages, 5, FIST_FIGHT);
+    aset(stages, 6, CHEFS_PHONE);
+    aset(stages, 7, LANCES_SCENE);
+    aset(stages, 8, TO_LANCES_CAR);
+    aset(stages, 9, TO_GUN_SHOP);
+    aset(stages, 10, GUN_SHOP);
+    aset(stages, 11, TO_HOTEL);
+    aset(stages, 12, AT_HOTEL);
+    return stages;
+}
+
+// Who and what the mission has made; a stage asks for what it needs, as Retry can begin with any.
+class Brawl : object {
+    Made chef;
+    Made cook_1;
+    Made cook_2;
+    Made cook_3;
+    Made lance;
+    Made car;
+    Talk talk;
+    int is_painted;
+    var chef_plays;                              // scenes
+    var chef_plays_next;
+    var car_plays;
+    int help;                                    // the box that stays
+    int clock;                                   // minutes since midnight, when Ken's scene began
+    int is_attack_begun;
+    int attack_since;
+    int fight_next;                              // when to see whether they still fight
+    int seat_since;                              // when Lance was told to get back in; 0 if he sits
+    int is_car_open;
+    Objective on_car;
+    int is_unseated;                             // after Retry both are to be put in the car
+    int guides_to;                               // what the map and the help box show now: one of the three below
+}
+
+const int NOTHING = 0;
+const int THE_CAR = 1;
+const int THE_PLACE = 2;
+
+static Brawl brawl;
+
+// Whether it is there only now: this stage is the script's first.
+func bool need_brawl() {
+    if (brawl != 0) {
+        return false;
+    }
+    brawl = new Brawl();
+    brawl.talk = new Talk();
+    brawl.on_car = new Objective();
+    return true;
+}
+
+// Retry began the script again with this very stage; for the ones after it, that is over.
+func bool is_begun_by_retry(Mission mission) { return need_brawl() && is_retry(mission); }
+
+func void paint_car() {
+    if (brawl.is_painted != 0 || !is_there(brawl.car)) {
+        return;
+    }
+    brawl.is_painted = 1;
+    var car[2] = entity_of(brawl.car);
+    int before = GET_VEHICLE_MOD(car, GET_MOD_SLOT(WHITE));
+    if (before != 0) {
+        REMOVE_VEHICLE_MOD(car, before);
+    }
+    ADD_VEHICLE_MOD(car, WHITE);
+}
+
+func void tick_brawl() {
+    tick_making(brawl.chef);
+    tick_making(brawl.cook_1);
+    tick_making(brawl.cook_2);
+    tick_making(brawl.cook_3);
+    tick_making(brawl.lance);
+    tick_making(brawl.car);
+    paint_car();
+    tick_talk(brawl.talk);
+}
+
+func bool is_dead(Made made) { return is_there(made) && IS_PED_DEAD_OR_DYING(entity_of(made), 1) != 0; }
+
+// Bare hands knock people out as well; Rockstar's scripts ask for all three.
+func bool is_beaten(Made made) {
+    if (!is_there(made)) {
+        return false;
+    }
+    var ped[2] = entity_of(made);
+    return IS_PED_INJURED(ped) != 0 || IS_PED_DYING(ped) != 0 || IS_PED_KNOCKED_OUT(ped) != 0;
+}
+
+// Asked anew each frame, of this player and this car; nothing remembers the answer.
+func bool is_player_in_car() { return is_there(brawl.car) && IS_PED_SITTING_IN_VEHICLE(PLAYER_PED_ID(), entity_of(brawl.car)) != 0; }
+
+func bool is_near(Made made, float x, float y, float distance) {
+    return is_there(made) && square_distance(entity_of(made), x, y) < distance * distance;
+}
+
+func void need_chef(float x, float y, float z, float heading) {
+    if (brawl.chef == 0) {
+        brawl.chef = make_person_later(COOK_MODEL, CHEFS_LOOK, x, y, z, heading);
+    }
+}
+
+func void need_cooks() {
+    if (brawl.cook_1 != 0) {
+        return;
+    }
+    brawl.cook_1 = make_person_later(COOK_MODEL, COOK_1, 871.851, 15166.394, 4.218, 154.994);
+    brawl.cook_2 = make_person_later(COOK_MODEL, COOK_2, 870.694, 15167.167, 4.218, 154.994);
+    brawl.cook_3 = make_person_later(COOK_MODEL, COOK_3, 869.312, 15167.849, 4.218, 154.994);
+}
+
+func void need_lance(float x, float y, float z, float heading) {
+    if (brawl.lance == 0) {
+        brawl.lance = make_person_later(LANCE_MODEL, LANCES_LOOK, x, y, z, heading);
+    }
+}
+
+func void need_car(float x, float y, float z, float heading) {
+    if (brawl.car == 0) {
+        brawl.car = make_car_later(CAR_MODEL, x, y, z, heading);
+    }
+}
+
+func void give_colt() {
+    give_weapon(PLAYER_PED_ID(), COLT);
+    give_rounds(COLTS_ROUNDS, ROUNDS);
+}
+
+func void show_made(Made made, int visible) {
+    if (is_there(made)) {
+        SET_ENTITY_VISIBLE(entity_of(made), visible);
+        FREEZE_ENTITY_POSITION(entity_of(made), 1 - visible);
+    }
+}
+
+// A cutscene in its stage: the black screen before it, then the scene. Says whether it goes on.
+func bool plays_cutscene(MissionStage self) {
+    if (part_time(self) < FADED) {
+        return true;
+    }
+    if (self.scene == 0 || tick_cutscene(self.scene)) {
+        return self.scene != 0;
+    }
+    Cutscene none;
+    self.scene = none;
+    return false;
+}
+
+func void stop_cutscene(MissionStage self) {
+    if (self.scene != 0) {
+        end_cutscene(self.scene);
+    }
+}
+
+// 1: Ken is out of his mind with worry.
+class KensScene : MissionStage {
+    method 6 = kens_scene_begin;
+    method 7 = kens_scene_tick;
+    method 9 = stop_cutscene;
+}
+
+func void kens_scene_begin(MissionStage self) {
+    need_brawl();
+    brawl.clock = GET_CLOCK_HOURS() * 60 + GET_CLOCK_MINUTES();
+    go_black();
+    self.scene = make_cutscene(KENS_SCENE_FILE, KENS_SCENE_SET, 18, 40, TOMMY);
+    place_cutscene(self.scene, 586.4, 14914.9, 16.6);
+    self.scene.weather = EXTRA_SUNNY;
+    go_to_part(self, 0);
+}
+
+func void kens_scene_tick(MissionStage self) {
+    if (plays_cutscene(self)) {
+        return;
+    }
+    SET_CLOCK_TIME(brawl.clock / 60, brawl.clock % 60, 0, 0);
+    put_player(OFFICE_X, OFFICE_Y, OFFICE_Z, 52.894);
+    give_control();
+    go_bright(SCENE_FADE);
+    go_to_stage(self.mission, TO_MALIBU);
+}
+
+// 2: to the Malibu.
+class ToMalibu : MissionStage {
+    method 6 = to_malibu_begin;
+    method 7 = to_malibu_tick;
+    method 9 = to_malibu_clear;
+}
+
+func void to_malibu_begin(MissionStage self) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(OFFICE_X, OFFICE_Y, OFFICE_Z, 52.894);
+    }
+    show_mission_name(BACK_ALLEY_BRAWL);
+    show_help(FIND_PAUL, HELP_TIME);
+    self.objective = new Objective();
+    show_objective(self.objective, MALIBU_X, MALIBU_Y, MALIBU_Z);
+    lead_to_objective(self.objective);
+    go_to_part(self, 0);
+}
+
+func void to_malibu_tick(MissionStage self) {
+    tick_brawl();
+    if (self.part == 1) {
+        if (part_time(self) > FADED) {
+            go_to_stage(self.mission, PAULS_SCENE);
+        }
+        return;
+    }
+    light_marker(MALIBU_X, MALIBU_Y, MALIBU_Z);
+    if (!player_within(MALIBU_X, MALIBU_Y, REACHED) || player_drives()) {
+        return;
+    }
+    hide_objective(self.objective);
+    look(self, camera_at(position_of(936.918, 15637.017, 6.193), -2.0, 37.29));
+    go_straight_to(PLAYER_PED_ID(), position_of(921.141, 15657.901, 4.988), WALK);
+    go_black();
+    go_to_part(self, 1);
+}
+
+func void to_malibu_clear(MissionStage self) {
+    hide_objective(self.objective);
+    drop_cameras(self);
+}
+
+// 3: Kent Paul knows of a chef.
+class PaulsScene : MissionStage {
+    method 6 = pauls_scene_begin;
+    method 7 = pauls_scene_tick;
+    method 9 = stop_cutscene;
+}
+
+func void pauls_scene_begin(MissionStage self) {
+    need_brawl();
+    go_black();
+    CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
+    self.scene = make_cutscene(PAULS_SCENE_FILE, 0, KEEP_CLOCK, 0, TOMMY);
+    place_cutscene(self.scene, 925.06, 15653.041, 5.063);
+    go_to_part(self, 0);
+}
+
+func void pauls_scene_tick(MissionStage self) {
+    if (plays_cutscene(self)) {
+        return;
+    }
+    put_player(925.06, 15653.041, 5.063, -128.321);
+    give_control();
+    go_bright(SCENE_FADE);
+    go_to_stage(self.mission, TO_CHEF);
+}
+
+// 4: to the chef, who talks on his phone.
+class ToChef : MissionStage {
+    method 6 = to_chef_begin;
+    method 7 = to_chef_tick;
+    method 9 = to_chef_clear;
+}
+
+func void to_chef_begin(MissionStage self) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(925.06, 15653.041, 5.063, -128.321);
+    }
+    show_help(FIND_CHEF, HELP_TIME);
+    self.objective = new Objective();
+    show_objective(self.objective, CHEF_X, CHEF_Y, CHEF_Z);
+    lead_to_objective(self.objective);
+}
+
+func var ask_for_chefs_scene(int name) {
+    var scene = CREATE_SCENE(name, SCENE_FLAGS, 0, 0, 1);
+    if (scene != 0) {
+        bind_to_role(scene, CHEF, entity_of(brawl.chef));
+        request_scene(scene);
+    }
+    return scene;
+}
+
+// His call begins again as it ends; the next round is asked for ahead, so that there is no pause.
+func void keep_chef_talking() {
+    if (!is_there(brawl.chef) || is_beaten(brawl.chef)) {
+        return;
+    }
+    if (brawl.chef_plays_next == 0) {
+        brawl.chef_plays_next = ask_for_chefs_scene(CHEF_TALKS);
+        return;
+    }
+    if (brawl.chef_plays != 0 && !is_scene_over(brawl.chef_plays)) {
+        return;
+    }
+    if (!is_scene_ready(brawl.chef_plays_next)) {
+        return;
+    }
+    if (brawl.chef_plays != 0) {
+        stop_scene(brawl.chef_plays);
+    }
+    start_scene(brawl.chef_plays_next);
+    brawl.chef_plays = brawl.chef_plays_next;
+    brawl.chef_plays_next = 0;
+}
+
+func void end_chefs_call() {
+    if (brawl.chef_plays != 0) {
+        stop_scene(brawl.chef_plays);
+        brawl.chef_plays = 0;
+    }
+    if (brawl.chef_plays_next != 0) {
+        stop_scene(brawl.chef_plays_next);
+        brawl.chef_plays_next = 0;
+    }
+}
+
+func void to_chef_tick(MissionStage self) {
+    tick_brawl();
+    if (player_within(CHEF_X, CHEF_Y, CHEF_NEAR)) {
+        need_chef(CHEF_X, CHEF_Y, CHEF_Z, 56.323);
+    }
+    keep_chef_talking();
+    if (is_beaten(brawl.chef)) {                   // shot from afar
+        go_to_stage(self.mission, CHEFS_PHONE);
+        return;
+    }
+    if (is_there(brawl.chef) && player_within(CHEF_X, CHEF_Y, CHEF_SEES)) {
+        go_to_stage(self.mission, MEET_CHEF);
+    }
+}
+
+func void to_chef_clear(MissionStage self) {
+    end_chefs_call();
+    hide_objective(self.objective);
+}
+
+// 5: they have words.
+class MeetChef : MissionStage {
+    method 6 = meet_chef_begin;
+    method 7 = meet_chef_tick;
+    method 9 = meet_chef_clear;
+}
+
+func void meet_chef_begin(MissionStage self) {
+    need_brawl();
+    need_chef(CHEF_X, CHEF_Y, CHEF_Z, -15.994);
+    look(self, camera_at(position_of(871.836, 15162.592, 5.537), -4.67, 103.47));
+    if (player_drives()) {
+        var car[2] = GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0);
+        CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
+        place_entity(car, 879.131, 15173.371, 4.69, 156.233);
+    }
+    put_player(872.062, 15168.346, 4.218, 154.994);
+    go_to_part(self, 0);
+}
+
+func void put_phone_away() {
+    if (!is_there(brawl.chef)) {
+        return;
+    }
+    place_entity(entity_of(brawl.chef), CHEF_X, CHEF_Y, CHEF_Z, -15.994);
+    brawl.chef_plays_next = ask_for_chefs_scene(CHEF_PUTS_AWAY);
+}
+
+func bool is_putting_away() {
+    if (brawl.chef_plays_next == 0) {
+        return brawl.chef_plays != 0;
+    }
+    if (!is_scene_ready(brawl.chef_plays_next)) {
+        return false;
+    }
+    start_scene(brawl.chef_plays_next);
+    brawl.chef_plays = brawl.chef_plays_next;
+    brawl.chef_plays_next = 0;
+    return true;
+}
+
+func void meet_chef_tick(MissionStage self) {
+    tick_brawl();
+    int time = part_time(self);
+    if (self.part == 0 && time > 800 && (is_there(brawl.chef) || time > LONGEST_WAIT)) {
+        put_phone_away();
+        go_to_part(self, 1);
+    } else if (self.part == 1 && (is_putting_away() || time > LONGEST_WAIT)) {
+        go_to_part(self, 2);
+    } else if (self.part == 2 && time > SECOND) {
+        go_straight_to(PLAYER_PED_ID(), position_of(870.175, 15163.348, 4.218), WALK);
+        go_to_part(self, 3);
+    } else if (self.part == 3 && time > LINE_WAITS) {
+        look(self, camera_at(position_of(867.869, 15174.329, 8.117), -18.13, -167.51));
+        say(brawl.talk, SAYS_LOOKING);
+        go_to_part(self, 4);
+    } else if (self.part == 4 && !is_talking(brawl.talk)) {
+        say(brawl.talk, SAYS_TALK);
+        go_to_part(self, 5);
+    } else if (self.part == 5 && !is_talking(brawl.talk)) {
+        say(brawl.talk, SAYS_MAKE_ME);
+        go_to_part(self, 6);
+    } else if (self.part == 6 && !is_talking(brawl.talk)) {
+        go_to_stage(self.mission, FIST_FIGHT);
+    }
+}
+
+func void meet_chef_clear(MissionStage self) {
+    end_chefs_call();
+    end_talk(brawl.talk);
+    drop_cameras(self);
+}
+
+// 6: he fights.
+class FistFight : MissionStage {
+    method 6 = fist_fight_begin;
+    method 7 = fist_fight_tick;
+    method 9 = fist_fight_clear;
+}
+
+func void fist_fight_begin(MissionStage self) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(870.175, 15163.348, 4.218, 154.994);
+    }
+    need_chef(CHEF_X, CHEF_Y, CHEF_Z, -15.994);
+    self.objective = new Objective();
+    go_to_part(self, 0);
+}
+
+// The original measures along the axes, not straight.
+func bool is_out_of_reach(float a, float b) { return a - b > TOO_FAR || b - a > TOO_FAR; }
+
+func bool has_run_from_chef() {
+    var chefs[2] = GET_ENTITY_COORDS(entity_of(brawl.chef), 0);
+    var ours[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
+    return is_out_of_reach(load32(&chefs, 0), load32(&ours, 0)) || is_out_of_reach(load32(&chefs, 4), load32(&ours, 4));
+}
+
+func void fist_fight_tick(MissionStage self) {
+    tick_brawl();
+    if (!is_there(brawl.chef)) {
+        return;
+    }
+    if (self.part == 0 && part_time(self) > LINE_WAITS) {
+        show_objective_on(self.objective, entity_of(brawl.chef));
+        go_to_part(self, 1);
+    } else if (self.part == 1 && part_time(self) > 3000) {
+        go_to_part(self, 2);
+    }
+    if (is_beaten(brawl.chef)) {
+        go_to_stage(self.mission, CHEFS_PHONE);
+        return;
+    }
+    if (self.part > 0 && GET_GAME_TIMER() >= brawl.fight_next) {
+        brawl.fight_next = GET_GAME_TIMER() + FIGHTS_AGAIN;
+        attack(brawl.chef);
+    }
+    if (self.part == 2 && has_run_from_chef()) {
+        fail_mission(self.mission, AFRAID_OF_FIGHT);
+    }
+}
+
+func void fist_fight_clear(MissionStage self) { hide_objective(self.objective); }
+
+// 7: the player takes the phone from his body, by the game's own looting.
+class ChefsPhone : MissionStage {
+    method 6 = chefs_phone_begin;
+    method 7 = chefs_phone_tick;
+    method 9 = chefs_phone_clear;
+}
+
+const int NO_BODY = 3;                           // a part: after Retry he is to be fought once more
+
+func void chefs_phone_begin(MissionStage self) {
+    go_to_part(self, 0);
+    if (is_begun_by_retry(self.mission)) {
+        put_player(870.175, 15163.348, 4.218, 154.994);
+        go_to_part(self, NO_BODY);
+        return;
+    }
+    show_help(PICK_UP_PHONE, HELP_TIME);
+    self.objective = new Objective();
+    if (is_there(brawl.chef)) {
+        show_objective_on(self.objective, entity_of(brawl.chef));
+    }
+}
+
+func void chefs_phone_tick(MissionStage self) {
+    tick_brawl();
+    if (self.part == NO_BODY) {
+        go_to_stage(self.mission, FIST_FIGHT);
+    } else if (self.part == 0) {
+        if (is_there(brawl.chef) && !IS_ENTITY_FULLY_LOOTED(entity_of(brawl.chef))) {
+            return;
+        }
+        hide_objective(self.objective);
+        brawl.help = change_help(brawl.help, GOT_PHONE);
+        go_to_part(self, 1);
+    } else if (self.part == 1 && part_time(self) > SECOND) {
+        go_black();
+        go_to_part(self, 2);
+    } else if (self.part == 2 && part_time(self) > FADED) {
+        go_to_stage(self.mission, LANCES_SCENE);
+    }
+}
+
+func void chefs_phone_clear(MissionStage self) {
+    if (self.objective != 0) {
+        hide_objective(self.objective);
+    }
+    brawl.help = change_help(brawl.help, 0);
+}
+
+// 8: Lance Vance, and three cooks.
+class LancesScene : MissionStage {
+    method 6 = lances_scene_begin;
+    method 7 = lances_scene_tick;
+    method 9 = lances_scene_clear;
+}
+
+func void lances_scene_begin(MissionStage self) {
+    need_brawl();
+    go_black();
+    need_cooks();
+    need_lance(867.607, 15158.886, 4.218, 154.994);
+    need_car(CAR_X, CAR_Y, CAR_Z, 156.233);
+    self.scene = make_cutscene(LANCES_SCENE_FILE, 0, KEEP_CLOCK, 0, TOMMY);
+    place_cutscene(self.scene, 867.67, 15161.113, 4.218);
+    go_to_part(self, 0);
+}
+
+// The cutscene has people of its own.
+func void show_people(int visible) {
+    show_made(brawl.chef, visible);
+    show_made(brawl.cook_1, visible);
+    show_made(brawl.cook_2, visible);
+    show_made(brawl.cook_3, visible);
+    show_made(brawl.lance, visible);
+}
+
+func bool are_people_there() {
+    return is_there(brawl.cook_1) && is_there(brawl.cook_2) && is_there(brawl.cook_3) && is_there(brawl.lance) && is_there(brawl.car);
+}
+
+func void arm(Made cook, int weapon) {
+    if (is_there(cook)) {
+        give_weapon(entity_of(cook), weapon);
+        draw_weapon(entity_of(cook), weapon);
+    }
+}
+
+func void arm_all() {
+    arm(brawl.cook_1, CLEAVER);
+    arm(brawl.cook_2, KNIFE);
+    arm(brawl.cook_3, CLEAVER);
+    draw_weapon(PLAYER_PED_ID(), COLT);
+}
+
+func void close_car() {
+    if (is_there(brawl.car)) {
+        FREEZE_ENTITY_POSITION(entity_of(brawl.car), 1);
+        SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS(entity_of(brawl.car), 1);
+    }
+}
+
+func void send_lance(float x, float y, float z) {
+    if (is_there(brawl.lance)) {
+        walk_to(entity_of(brawl.lance), position_of(x, y, z), SPRINT_SPEED);
+    }
+}
+
+func void lances_scene_tick(MissionStage self) {
+    tick_brawl();
+    int time = part_time(self);
+    if (self.part == 0) {
+        show_people(0);
+        if (plays_cutscene(self) || (!are_people_there() && time < LONGEST_WAIT + 60000)) {
+            return;
+        }
+        put_player(867.67, 15161.113, 4.218, -21.819);
+        give_control();
+        show_people(1);
+        give_colt();
+        close_car();
+        look(self, camera_at(position_of(864.445, 15155.933, 5.419), -2.07, -30.42));
+        go_bright(SCENE_FADE);
+        go_to_part(self, 1);
+    } else if (self.part == 1 && time > ARMED_AFTER) {
+        arm_all();
+        go_to_part(self, 2);
+    } else if (self.part == 2 && time > 2000 - ARMED_AFTER) {
+        look(self, camera_at(position_of(869.913, 15164.835, 5.137), -1.76, 147.44));
+        say(brawl.talk, SAYS_THIS_WAY);
+        send_lance(CORNER_X, CORNER_Y, CORNER_Z);
+        go_to_part(self, 3);
+    } else if (self.part == 3 && !is_talking(brawl.talk)) {
+        go_to_part(self, 4);
+    } else if (self.part == 4 && time > 500) {
+        go_to_stage(self.mission, TO_LANCES_CAR);
+    }
+}
+
+func void lances_scene_clear(MissionStage self) {
+    stop_cutscene(self);
+    end_talk(brawl.talk);
+    drop_cameras(self);
+    show_people(1);
+}
+
+// 9: after Lance, with the cooks behind. The stage's parts are what he does.
+class ToLancesCar : MissionStage {
+    method 6 = to_lances_car_begin;
+    method 7 = to_lances_car_tick;
+    method 9 = to_lances_car_clear;
+}
+
+const int RUNS_TO_CORNER = 0;
+const int RUNS_TO_CAR = 1;
+const int GETS_IN_CAR = 2;
+const int SITS_IN_CAR = 3;
+
+func void to_lances_car_begin(MissionStage self) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(867.67, 15161.113, 4.218, -21.819);
+        give_colt();
+    }
+    need_cooks();
+    need_lance(867.607, 15158.886, 4.218, 154.994);
+    need_car(CAR_X, CAR_Y, CAR_Z, 156.233);
+    self.objective = new Objective();
+    go_to_part(self, RUNS_TO_CORNER);
+    brawl.is_attack_begun = 0;
+    brawl.is_car_open = 0;
+}
+
+func void attack(Made made) {
+    if (is_there(made) && !is_beaten(made)) {
+        fight_player(entity_of(made));
+    }
+}
+
+func void keep_cooks_fighting() {
+    if (GET_GAME_TIMER() < brawl.fight_next) {
+        return;
+    }
+    brawl.fight_next = GET_GAME_TIMER() + FIGHTS_AGAIN;
+    attack(brawl.cook_1);
+    attack(brawl.cook_2);
+    attack(brawl.cook_3);
+}
+
+func void begin_attack(MissionStage self) {
+    brawl.is_attack_begun = 1;
+    brawl.attack_since = GET_GAME_TIMER();
+    arm_all();
+    close_car();
+    send_lance(CORNER_X, CORNER_Y, CORNER_Z);
+    show_objective_on(self.objective, entity_of(brawl.lance));
+    go_to_part(self, RUNS_TO_CORNER);
+}
+
+func void open_car_for_player(MissionStage self) {
+    if (brawl.is_car_open != 0 || (self.part != SITS_IN_CAR && !player_within(CAR_SIDE_X, CAR_SIDE_Y, CAR_REACHED))) {
+        return;
+    }
+    brawl.is_car_open = 1;
+    FREEZE_ENTITY_POSITION(entity_of(brawl.car), 0);
+    SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS(entity_of(brawl.car), 0);
+}
+
+func bool is_lance_in_car() { return IS_PED_SITTING_IN_VEHICLE(entity_of(brawl.lance), entity_of(brawl.car)) != 0; }
+
+func void lead_lance(MissionStage self) {
+    if (self.part < SITS_IN_CAR && !is_lance_in_car() && GET_GAME_TIMER() - brawl.attack_since > LANCE_IS_LATE) {
+        TASK_WARP_PED_INTO_VEHICLE(entity_of(brawl.lance), entity_of(brawl.car), PASSENGER);
+        go_to_part(self, GETS_IN_CAR);
+        return;
+    }
+    if (self.part == RUNS_TO_CORNER) {
+        if (is_near(brawl.lance, CORNER_X, CORNER_Y, REACHED)) {
+            send_lance(DOOR_X, DOOR_Y, DOOR_Z);
+            go_to_part(self, RUNS_TO_CAR);
+        } else if (part_time(self) > RUNS_AGAIN) {
+            send_lance(CORNER_X, CORNER_Y, CORNER_Z);
+            go_to_part(self, RUNS_TO_CORNER);
+        }
+    } else if (self.part == RUNS_TO_CAR) {
+        if (is_near(brawl.lance, DOOR_X, DOOR_Y, CAR_NEAR)) {
+            TASK_ENTER_VEHICLE(entity_of(brawl.lance), entity_of(brawl.car), GETTING_IN_TIME, PASSENGER, 2.0, 1);
+            go_to_part(self, GETS_IN_CAR);
+        } else if (part_time(self) > RUNS_AGAIN) {
+            send_lance(DOOR_X, DOOR_Y, DOOR_Z);
+            go_to_part(self, RUNS_TO_CAR);
+        }
+    } else if (self.part == GETS_IN_CAR) {
+        if (is_lance_in_car()) {
+            if (!is_player_in_car()) {
+                show_help(GET_IN_CAR, HELP_TIME);
+            }
+            hide_objective(self.objective);
+            go_to_part(self, SITS_IN_CAR);
+        } else if (part_time(self) > GETTING_IN_TIME) {
+            TASK_WARP_PED_INTO_VEHICLE(entity_of(brawl.lance), entity_of(brawl.car), PASSENGER);
+        }
+    }
+}
+
+// Each frame of the ride: out of the car, the way to it; in the car, the way to the place, once that is known. text: said as he is out.
+func void guide_player(MissionStage self, int text, bool knows_place, int place_text, float x, float y, float z) {
+    int wanted = THE_CAR;
+    if (is_player_in_car()) {
+        wanted = NOTHING;
+        if (knows_place) {
+            wanted = THE_PLACE;
+        }
+    }
+    if (wanted == brawl.guides_to) {
+        return;
+    }
+    stop_guiding(self);
+    brawl.guides_to = wanted;
+    if (wanted == THE_CAR) {
+        if (text != 0) {
+            show_help(text, HELP_TIME);
+        }
+        show_objective_on(brawl.on_car, entity_of(brawl.car));
+    } else if (wanted == THE_PLACE) {
+        show_help(place_text, HELP_TIME);
+        show_objective(self.objective, x, y, z);
+        lead_to_objective(self.objective);
+    }
+}
+
+func void stop_guiding(MissionStage self) {
+    if (brawl.guides_to == THE_PLACE) {
+        hide_objective(self.objective);
+    }
+    hide_objective(brawl.on_car);
+    brawl.guides_to = NOTHING;
+}
+
+func void to_lances_car_tick(MissionStage self) {
+    tick_brawl();
+    if (!are_people_there()) {
+        return;
+    }
+    if (brawl.is_attack_begun == 0) {
+        begin_attack(self);
+    }
+    if (is_dead(brawl.lance)) {
+        fail_mission(self.mission, LANCE_DEAD);
+        return;
+    }
+    keep_cooks_fighting();
+    lead_lance(self);
+    open_car_for_player(self);
+    guide_player(self, 0, false, 0, 0.0, 0.0, 0.0);
+    if (self.part == SITS_IN_CAR && is_player_in_car()) {
+        go_to_stage(self.mission, TO_GUN_SHOP);
+    }
+}
+
+func void to_lances_car_clear(MissionStage self) {
+    hide_objective(self.objective);
+    stop_guiding(self);
+    let_go(brawl.cook_1);
+    let_go(brawl.cook_2);
+    let_go(brawl.cook_3);
+    let_go(brawl.chef);
+}
+
+// The way in the car, with Lance beside him: both the one to the shop and the one to the hotel.
+func void begin_ride(MissionStage self, float x, float y, float z, float heading) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(x, y, z, heading);
+        need_car(x, y, z, heading);
+        need_lance(x, y, z, heading);
+        brawl.is_unseated = 1;
+    }
+    self.objective = new Objective();
+    go_to_part(self, 0);
+}
+
+// After Retry both are put in.
+func bool is_ride_ready() {
+    if (!is_there(brawl.car) || !is_there(brawl.lance)) {
+        return false;
+    }
+    if (brawl.is_unseated != 0) {
+        brawl.is_unseated = 0;
+        SET_PED_INTO_VEHICLE(entity_of(brawl.lance), entity_of(brawl.car), PASSENGER);
+        SET_PED_INTO_VEHICLE(PLAYER_PED_ID(), entity_of(brawl.car), DRIVER);
+        return false;                            // the game says so from the next frame on
+    }
+    return true;
+}
+
+// The original's Lance cannot leave the car. This one can be thrown out, so he gets in again; the mission fails only with his death.
+func void keep_lance_in() {
+    if (is_lance_in_car()) {
+        brawl.seat_since = 0;
+        return;
+    }
+    if (brawl.seat_since == 0) {
+        brawl.seat_since = GET_GAME_TIMER();
+        TASK_ENTER_VEHICLE(entity_of(brawl.lance), entity_of(brawl.car), GETTING_IN_TIME, PASSENGER, 2.0, 1);
+    } else if (GET_GAME_TIMER() - brawl.seat_since > GETTING_IN_TIME) {
+        TASK_WARP_PED_INTO_VEHICLE(entity_of(brawl.lance), entity_of(brawl.car), PASSENGER);
+    }
+}
+
+func bool is_lance_lost(MissionStage self) {
+    if (is_dead(brawl.lance)) {
+        fail_mission(self.mission, LANCE_DEAD);
+        return true;
+    }
+    keep_lance_in();
+    return false;
+}
+
+func void end_ride(MissionStage self) {
+    end_talk(brawl.talk);
+    stop_guiding(self);
+}
+
+// 10: "You gotta pack some heat."
+class ToGunShop : MissionStage {
+    method 6 = to_gun_shop_begin;
+    method 7 = to_gun_shop_tick;
+    method 9 = end_ride;
+}
+
+func void to_gun_shop_begin(MissionStage self) {
+    begin_ride(self, CAR_X, CAR_Y, CAR_Z, 156.233);
+    self.objective.icon = WEAPONS_ICON;
+}
+
+func void to_gun_shop_tick(MissionStage self) {
+    tick_brawl();
+    if (!is_ride_ready() || is_lance_lost(self)) {
+        return;
+    }
+    guide_player(self, GET_BACK_IN, self.part == 4, GO_TO_SHOP, SHOP_X, SHOP_Y, SHOP_Z);
+    if (!is_player_in_car()) {
+        return;                                  // Lance waits with what he has to say
+    }
+    if (self.part == 0 && part_time(self) > 2000) {
+        SET_VEHICLE_DOORS_SHUT(entity_of(brawl.car), 0);
+        say(brawl.talk, SAYS_HEAT);
+        go_to_part(self, 1);
+    } else if (self.part == 1 && !is_talking(brawl.talk)) {
+        say(brawl.talk, SAYS_SHOP);
+        go_to_part(self, 2);
+    } else if (self.part == 2 && !is_talking(brawl.talk)) {
+        go_to_part(self, 3);
+    } else if (self.part == 3 && part_time(self) > SECOND) {
+        go_to_part(self, 4);
+    }
+    if (self.part != 4) {
+        return;
+    }
+    light_marker(SHOP_X, SHOP_Y, SHOP_Z);
+    if (player_within(SHOP_X, SHOP_Y, SHOP_REACHED)) {
+        go_to_stage(self.mission, GUN_SHOP);
+    }
+}
+
+// 11: how a gun shop works, in six pictures. The buttons are those of ours.
+class GunShop : MissionStage {
+    method 6 = gun_shop_begin;
+    method 7 = gun_shop_tick;
+    method 9 = gun_shop_clear;
+}
+
+const int PICTURES = 6;
+const int PICTURE_TIME = 3500;                   // milliseconds
+const int HALF_FADED = 600;                      // a little longer than a fade of half a second
+
+func void gun_shop_begin(MissionStage self) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(SHOP_X, SHOP_Y, SHOP_Z, 85.0);
+        need_car(SHOP_X, SHOP_Y, SHOP_Z, 85.0);
+        need_lance(SHOP_X, SHOP_Y, SHOP_Z, 85.0);
+        brawl.is_unseated = 1;
+    }
+    BEGIN_BLACKOUT(BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+    go_to_part(self, 0);
+}
+
+func int picture_text(int picture) {
+    if (picture == 1) {
+        return 0x0ab3e61f;
+    }
+    if (picture == 2) {
+        return 0x6dacac0f;
+    }
+    if (picture == 3) {
+        return 0x5be50880;
+    }
+    if (picture == 4) {
+        return 0x466bdd22;
+    }
+    if (picture == 5) {
+        return 0xd227bd1f;
+    }
+    return 0x8b1c2f01;
+}
+
+func int picture_camera(int picture) {
+    if (picture == 1) {
+        return camera_at(position_of(379.696, 14253.398, 5.801), -5.88, 101.38);
+    }
+    if (picture == 2 || picture == 5) {
+        return camera_at(position_of(370.659, 14254.964, 6.413), -0.08, 173.28);
+    }
+    if (picture == 3 || picture == 6) {
+        return camera_at(position_of(372.485, 14254.529, 5.822), 5.34, 156.17);
+    }
+    return camera_at(position_of(366.303, 14257.197, 6.769), -15.45, -142.17);
+}
+
+func void show_picture(MissionStage self, int picture) {
+    look(self, picture_camera(picture));
+    brawl.help = change_help(brawl.help, picture_text(picture));
+    go_to_part(self, picture);
+}
+
+func bool is_tour_skipped(MissionStage self) {
+    return (self.part > 1 || part_time(self) > SECOND) && is_skip_pressed(SKIP_AFTER);
+}
+
+func void gun_shop_tick(MissionStage self) {
+    tick_brawl();
+    int time = part_time(self);
+    if (self.part == 0) {
+        if (time > HALF_FADED && is_ride_ready()) {
+            hold_player(1);
+            go_bright(SCENE_FADE);
+            show_picture(self, 1);
+        }
+        return;
+    }
+    if (self.part > PICTURES) {
+        if (time > HALF_FADED) {
+            go_to_stage(self.mission, TO_HOTEL);
+        }
+        return;
+    }
+    if (is_tour_skipped(self) || (time > PICTURE_TIME && self.part == PICTURES)) {
+        BEGIN_BLACKOUT(BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+        go_to_part(self, PICTURES + 1);
+        return;
+    }
+    if (time > PICTURE_TIME) {
+        show_picture(self, self.part + 1);
+    }
+}
+
+func void gun_shop_clear(MissionStage self) {
+    brawl.help = change_help(brawl.help, 0);
+    drop_cameras(self);
+    hold_player(0);
+    go_bright(SCENE_FADE);
+}
+
+// 12: back to the hotel.
+class ToHotel : MissionStage {
+    method 6 = to_hotel_begin;
+    method 7 = to_hotel_tick;
+    method 9 = end_ride;
+}
+
+func void to_hotel_begin(MissionStage self) { begin_ride(self, SHOP_X, SHOP_Y, SHOP_Z, 85.0); }
+
+func bool is_at_hotel() {
+    var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
+    float x = load32(&at, 0);
+    float y = load32(&at, 4);
+    return x > HOTEL_WEST && x < HOTEL_EAST && y > HOTEL_SOUTH && y < HOTEL_NORTH;
+}
+
+func void to_hotel_tick(MissionStage self) {
+    tick_brawl();
+    if (!is_ride_ready() || is_lance_lost(self)) {
+        return;
+    }
+    guide_player(self, GET_BACK_IN, true, GO_TO_HOTEL, HOTEL_X, HOTEL_Y, HOTEL_Z);
+    if (is_player_in_car() && is_at_hotel()) {
+        go_to_stage(self.mission, AT_HOTEL);
+    }
+}
+
+// 13: Lance drives off.
+class AtHotel : MissionStage {
+    method 6 = at_hotel_begin;
+    method 7 = at_hotel_tick;
+    method 9 = at_hotel_clear;
+}
+
+func void at_hotel_begin(MissionStage self) {
+    if (is_begun_by_retry(self.mission)) {
+        put_player(HOTEL_X, HOTEL_Y, HOTEL_Z, 0.0);
+        need_car(HOTEL_X, HOTEL_Y, HOTEL_Z, 0.0);
+        need_lance(HOTEL_X, HOTEL_Y, HOTEL_Z, 0.0);
+        brawl.is_unseated = 1;
+    }
+    go_black();
+    load_mission_end();
+    go_to_part(self, 0);
+}
+
+func void ask_for_drive(int name) {
+    brawl.car_plays = CREATE_SCENE(name, SCENE_FLAGS, 0, 0, 1);
+    if (brawl.car_plays != 0) {
+        bind_to_role(brawl.car_plays, INFERNUS, entity_of(brawl.car));
+        request_scene(brawl.car_plays);
+    }
+}
+
+func void end_drive() {
+    if (brawl.car_plays != 0) {
+        stop_scene(brawl.car_plays);
+        brawl.car_plays = 0;
+    }
+}
+
+func bool is_drive_ready(MissionStage self) {
+    return part_time(self) > LONGEST_WAIT || (brawl.car_plays != 0 && is_scene_ready(brawl.car_plays));
+}
+
+func void start_drive() {
+    if (brawl.car_plays != 0) {
+        start_scene(brawl.car_plays);
+    }
+}
+
+func void at_hotel_tick(MissionStage self) {
+    tick_brawl();
+    SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(NO_TRAFFIC);
+    SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(NO_TRAFFIC);
+    int time = part_time(self);
+    if (self.part == 0 && time > FADED && is_ride_ready()) {
+        CLEAR_AREA(position_of(680.758, 14444.036, 0.454), 100.0, CARS_TOO);
+        ask_for_drive(CAR_COMES);
+        go_to_part(self, 1);
+    } else if (self.part == 1 && is_drive_ready(self)) {
+        start_drive();
+        look(self, camera_at(position_of(670.527, 14447.606, 4.654), 5.3, -16.81));
+        go_bright(SECOND);
+        go_to_part(self, 2);
+    } else if (self.part == 2 && time > 3000) {
+        TASK_LEAVE_ANY_VEHICLE(PLAYER_PED_ID(), 0, 0);
+        go_to_part(self, 3);
+    } else if (self.part == 3 && time > 3000) {
+        end_drive();
+        if (!player_drives()) {
+            hold_player(1);
+        }
+        ask_for_drive(CAR_GOES);
+        look(self, camera_at(position_of(673.211, 14462.363, 7.429), -16.76, -167.71));
+        TASK_SHUFFLE_TO_NEXT_VEHICLE_SEAT(entity_of(brawl.lance), entity_of(brawl.car), 0);
+        go_to_part(self, 4);
+    } else if (self.part == 4 && time > 1500) {
+        say(brawl.talk, SAYS_WATCHING);
+        go_to_part(self, 5);
+    } else if (self.part == 5 && time > 4200 && is_drive_ready(self)) {
+        look(self, camera_at(position_of(674.922, 14477.789, 6.408), -7.39, -175.96));
+        start_drive();
+        go_to_part(self, 6);
+    } else if (self.part == 6 && time > 5800) {
+        finish_mission(self.mission);
+    }
+}
+
+func void remove_lance() {
+    if (!is_there(brawl.lance)) {
+        return;
+    }
+    var lance[2] = entity_of(brawl.lance);
+    DELETE_PED(&lance);
+}
+
+func void at_hotel_clear(MissionStage self) {
+    hold_player(0);
+    end_drive();
+    end_talk(brawl.talk);
+    drop_cameras(self);
+    if (self.part < 2) {
+        go_bright(SCENE_FADE);
+    }
+    if (self.part == 6) {
+        remove_lance();
+    }
+    let_go(brawl.lance);
+    let_go(brawl.car);
+}
+
+// The player is free, and the library shows that it is over.
+func void at_mission_end(Mission mission) {
+    if (is_begun_by_retry(mission)) {
+        put_player(HOTEL_X, HOTEL_Y, HOTEL_Z, 0.0);
+    }
+}
+
+func var make_stage(var stage) {
+    int which = stage;
+    if (which == KENS_SCENE) {
+        return new KensScene();
+    }
+    if (which == TO_MALIBU) {
+        return new ToMalibu();
+    }
+    if (which == PAULS_SCENE) {
+        return new PaulsScene();
+    }
+    if (which == TO_CHEF) {
+        return new ToChef();
+    }
+    if (which == MEET_CHEF) {
+        return new MeetChef();
+    }
+    if (which == FIST_FIGHT) {
+        return new FistFight();
+    }
+    if (which == CHEFS_PHONE) {
+        return new ChefsPhone();
+    }
+    if (which == LANCES_SCENE) {
+        return new LancesScene();
+    }
+    if (which == TO_LANCES_CAR) {
+        return new ToLancesCar();
+    }
+    if (which == TO_GUN_SHOP) {
+        return new ToGunShop();
+    }
+    if (which == GUN_SHOP) {
+        return new GunShop();
+    }
+    if (which == TO_HOTEL) {
+        return new ToHotel();
+    }
+    if (which == AT_HOTEL) {
+        return new AtHotel();
+    }
+    return new Stage();
+}
+
+func void main(var launched) { start_mission_script(launched); }
+entry main;

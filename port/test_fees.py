@@ -49,16 +49,6 @@ def owner(name): return next(h for h, n in K.PAGE_NAMES.items() if n == name)
 def lib(name): return m.code_of(owner(name))
 def number(name, index): return CLASS + (owner(name) << 24) + index
 
-def classes_of(path):
-    """Our classes in the order the compiler numbers them"""
-    found = []
-    for line in open(path):
-        included, named = re.match(r'include "(.*)";', line), re.match(r'class (\w+) :', line)
-        if included: found += classes_of(os.path.join('..', included[1]))
-        elif named: found.append(named[1])
-    return found
-
-
 PLAYER, PARTS, STATE = (m.allocate(16, ROOT) for _ in range(3))
 PART_OF_CLASS = {kind: m.allocate(32, kind) for kind in (number('shared', 0x53a9), number('shared', 0x5cb9))}      # his money, and what he carries
 OURS = CLASS + classes_of('../vicecity.scr').index('ViceCityFees')

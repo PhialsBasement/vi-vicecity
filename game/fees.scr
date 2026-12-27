@@ -1,4 +1,5 @@
 // What a death or an arrest costs: Vice City's prices in place of Rockstar's, which take the whole wallet and a share of the bank.
+// Guns from the street are lost too; those from a shop stay (stdlib/owned_guns.scr).
 // Rockstar's own methods still do all that follows (the police, lost things): they only find their fee switched off.
 
 const int HOSPITAL_PRICE = 100;                  // dollars
@@ -32,6 +33,7 @@ func void pay_for_arrest(ViceCityFees self, var event) {
     self.u32_30 = int(self.u32_30) + ARREST_IS_FREE;
     gamemodes::func_26a6a2(self, event);
     self.u32_30 = int(self.u32_30) - ARREST_IS_FREE;
+    lose_street_guns();
 }
 
 func void pay_for_death(ViceCityFees self, var event) {
@@ -43,4 +45,5 @@ func void pay_for_death(ViceCityFees self, var event) {
     self.u32_30 = int(self.u32_30) + DEATH_IS_FREE;
     gamemodes::func_26ac96(self, event);
     self.u32_30 = int(self.u32_30) - DEATH_IS_FREE;
+    lose_street_guns();
 }

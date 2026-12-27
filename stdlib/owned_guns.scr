@@ -1,0 +1,92 @@
+// Which guns the player keeps. The game files each item of his under a name: guns for good, those that he only carries, and carried ones that he put away.
+// A gun from the street, and any that a script gives, is only carried; keep_gun files it for good, as Rockstar's own shop does. lose_street_guns takes the others.
+
+native int GET_PED_INVENTORY(var[2] ped) = 0x03e8a2d0;
+native int GET_CONTAINER(int inventory, int which, var container) = 0x03e89e30;
+native int COUNT_FILED(int inventory, var container, int file) = 0x03e8a0d0;
+native int GET_FILED(int inventory, var container, int file, int index, var item) = 0x03e8a130;
+native int MOVE_ITEM(int inventory, var move) = 0x03e8afa0;
+native int TAKE_GUN_AWAY(var[2] ped, var gun, int reason) = 0x04a8d3d0;
+native int IS_LONG_GUN(int weapon) = 0x04a8ae90;
+native int IS_SHORT_GUN(int weapon) = 0x04a8aef0;
+
+const int WEAPONS = 1;                           // which container
+const int FOR_GOOD = 0x7a78c04d;                 // files
+const int CARRIED = 0x1d2757a5;
+const int PUT_AWAY = 0xb0d77466;
+const int NO_REASON = 0xe4df46d5;                // default
+
+func bool is_gun(int weapon) { return IS_LONG_GUN(weapon) != 0 || IS_SHORT_GUN(weapon) != 0; }
+
+// The number of the first such gun in a file, or -1. An item: its own number (16 bytes), what it is at 0x10.
+func int find_gun(int file, int weapon) {
+    int inventory = GET_PED_INVENTORY(PLAYER_PED_ID());
+    var container[2];
+    if (!GET_CONTAINER(inventory, WEAPONS, &container)) {
+        return -1;
+    }
+    int count = COUNT_FILED(inventory, &container, file);
+    int i = 0;
+    while (i < count) {
+        var item[8];
+        if (GET_FILED(inventory, &container, file, i, &item) && load32(&item, 0x10) == weapon) {
+            return i;
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+func void file_for_good(int file, int index) {
+    int inventory = GET_PED_INVENTORY(PLAYER_PED_ID());
+    var container[2];
+    var item[8];
+    if (!GET_CONTAINER(inventory, WEAPONS, &container) || !GET_FILED(inventory, &container, file, index, &item)) {
+        return;
+    }
+    var move = new s2049000[0x9cc]();
+    move.u32_8 = NO_REASON;
+    move.blk16_14 = pair(load64(&item, 0), load64(&item, 8));
+    move.blk16_24 = pair(load64(&container, 0), load64(&container, 8));
+    move.u32_34 = FOR_GOOD;
+    move.u64_38 = 1;                             // how many
+    MOVE_ITEM(inventory, move);
+}
+
+// Makes a gun that he has his own for good. Says whether it is; the game takes a moment, so ask again until then.
+func bool keep_gun(int weapon) {
+    if (find_gun(FOR_GOOD, weapon) >= 0) {
+        return true;
+    }
+    int file = CARRIED;
+    int index = find_gun(file, weapon);
+    if (index < 0) {
+        file = PUT_AWAY;
+        index = find_gun(file, weapon);
+    }
+    if (index >= 0) {
+        file_for_good(file, index);
+    }
+    return false;
+}
+
+func void lose_guns_of(int file) {
+    int inventory = GET_PED_INVENTORY(PLAYER_PED_ID());
+    var container[2];
+    if (!GET_CONTAINER(inventory, WEAPONS, &container)) {
+        return;
+    }
+    int i = COUNT_FILED(inventory, &container, file);
+    while (i > 0) {                              // from the last one, as the others move up
+        i = i - 1;
+        var item[8];
+        if (GET_FILED(inventory, &container, file, i, &item) && is_gun(load32(&item, 0x10))) {
+            TAKE_GUN_AWAY(PLAYER_PED_ID(), &item, NO_REASON);
+        }
+    }
+}
+
+func void lose_street_guns() {
+    lose_guns_of(CARRIED);
+    lose_guns_of(PUT_AWAY);
+}

@@ -14,6 +14,7 @@ from iv_animation import ROTATION, TRANSLATION
 from iv_resource import DRAWABLE, Resource
 
 SKELETON, BONE_BYTES = 0x0C, 0xE0
+FRAGMENT, ITS_DRAWABLE = 112, 0xB4
 STRETCH = 0.05                    # metres; the animations move a joint by up to 3 cm
 
 
@@ -28,13 +29,22 @@ class Skeleton:
 
 
 def read(path):
-    r = Resource(path, DRAWABLE)
-    skeleton = r.place(SKELETON)
+    return read_at(Resource(path, DRAWABLE), 0)
+
+
+def read_fragment(path):
+    """Of a person of the street or a vehicle (.wft)"""
+    r = Resource(path, FRAGMENT)
+    return read_at(r, r.place(ITS_DRAWABLE))
+
+
+def read_at(r, drawable):
+    skeleton = r.place(drawable + SKELETON)
     count = r.u16(skeleton + 0x14)
     bones = [r.place(skeleton) + BONE_BYTES * i for i in range(count)]
     parents = [-1] + list(r.read("%di" % count, r.place(skeleton + 4)))[1:]
     if any(not 0 <= parent < i for i, parent in enumerate(parents) if i) or [r.u16(b + 0x14) for b in bones] != list(range(count)):
-        raise ValueError("%s: the bones are not in order" % path)
+        raise ValueError("%s: the bones are not in order" % r.path)
     vectors = lambda form, offset: np.array([r.read(form, b + offset) for b in bones])
     return Skeleton([r.text(b) for b in bones], [r.u16(b + 0x16) for b in bones], parents,
                     vectors("3f", 0x20), vectors("4f", 0x40), vectors("3f", 0x60))

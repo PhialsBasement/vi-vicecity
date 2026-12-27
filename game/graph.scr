@@ -4,7 +4,8 @@
 
 const int AN_OLD_FRIEND = 0x5ec70001;
 const int THE_PARTY = 0x5ec70003;                 // 0x5ec70002 was its first way alone, 27 December 2026
-const int NODE_COUNT = 2;
+const int BACK_ALLEY_BRAWL = 0x5ec70004;
+const int NODE_COUNT = 3;
 const int NO_NODE = 0;
 
 const int GRAPH_ID_LOW = 0x56435354;             // whose progress a save has: ours has these two
@@ -19,6 +20,9 @@ func int node_at(int index) {
     if (index == 1) {
         return THE_PARTY;
     }
+    if (index == 2) {
+        return BACK_ALLEY_BRAWL;
+    }
     return NO_NODE;
 }
 
@@ -26,6 +30,9 @@ func int node_at(int index) {
 func int next_mission(int node) {
     if (node == AN_OLD_FRIEND) {
         return THE_PARTY;
+    }
+    if (node == THE_PARTY) {
+        return BACK_ALLEY_BRAWL;
     }
     return NO_NODE;
 }
@@ -293,6 +300,7 @@ class StoryGraph : object {
     int has_progress;                            // the save has progress of ours
     int is_friend_over;                          // An Old Friend
     int is_party_over;
+    int is_brawl_over;                           // Back Alley Brawl
     var finished;                                // the game's list of finished missions, once it runs
 }
 
@@ -306,12 +314,18 @@ func bool is_mission_over(int node) {
     if (node == THE_PARTY) {
         return story_graph.is_party_over != 0;
     }
+    if (node == BACK_ALLEY_BRAWL) {
+        return story_graph.is_brawl_over != 0;
+    }
     return node == AN_OLD_FRIEND && story_graph.is_friend_over;
 }
 
 func void pass_node(int node) {
     if (node == THE_PARTY) {
         story_graph.is_party_over = 1;
+    }
+    if (node == BACK_ALLEY_BRAWL) {
+        story_graph.is_brawl_over = 1;
     }
 }
 

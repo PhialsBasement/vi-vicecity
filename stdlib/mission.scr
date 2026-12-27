@@ -15,6 +15,7 @@ include "scenes.scr";
 include "actors.scr";
 include "clothes.scr";
 include "talk.scr";
+include "weapons.scr";
 include "companion.scr";
 include "passed.scr";
 
