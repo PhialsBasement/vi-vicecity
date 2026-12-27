@@ -73,17 +73,45 @@ static void find_form(Item *item, const IvTexture *texture, void *given) {
 	if (!item->found) printf("cannot store %s/%s: %ux%u, %u levels\n", item->dictionary, item->name, texture->width, texture->height, texture->levels);
 }
 
-typedef struct { FILE *out; uint64_t *words; uint32_t word_count, page; size_t offset, problem; } Writer;
+// A piece that waits to be packed. Many are packed at once, on all cores, and written in their order.
+typedef struct { uint8_t *data; size_t size, packed; uint32_t page; } Piece;
+enum { MOST_WAITING = 512 };
+static const size_t MOST_WAITING_BYTES = (size_t)512 << 20;
+
+typedef struct { FILE *out; uint64_t *words; uint32_t word_count, page; size_t offset, problem, waiting_bytes; Piece waiting[MOST_WAITING]; uint32_t waiting_count; } Writer;
+
+// Puts its packed bytes in the place of a piece's own, and zeros up to the next place where one can begin.
+static int pack(Piece *piece) {
+	uLongf packed = compressBound(piece->size);
+	uint8_t *buffer = calloc(1, packed + OFFSET_UNIT);
+	int is_good = buffer && compress2(buffer, &packed, piece->data, piece->size, Z_BEST_COMPRESSION) == Z_OK;
+	free(piece->data);
+	piece->data = buffer, piece->packed = packed;
+	return is_good;
+}
+
+static void write_waiting(Writer *w) {
+	int bad = 0;
+	#pragma omp parallel for schedule(dynamic) reduction(+ : bad)
+	for (uint32_t i = 0; i < w->waiting_count; i++) bad += !pack(&w->waiting[i]);
+	for (uint32_t i = 0; i < w->waiting_count && !bad; i++) {
+		const Piece *piece = &w->waiting[i];
+		uint32_t pad = (OFFSET_UNIT - piece->packed % OFFSET_UNIT) % OFFSET_UNIT;
+		w->words[w->word_count++] = word(w->offset, CODEC_ZLIB, piece->page, pad);
+		bad += fwrite(piece->data, 1, piece->packed + pad, w->out) != piece->packed + pad;
+		w->offset += piece->packed + pad;
+	}
+	for (uint32_t i = 0; i < w->waiting_count; i++) free(w->waiting[i].data);
+	w->problem |= bad != 0, w->waiting_count = 0, w->waiting_bytes = 0;
+}
 
 static void write_piece(Writer *w, const uint8_t *data, size_t size) {
-	uLongf packed = compressBound(size);
-	uint8_t *buffer = calloc(1, packed + OFFSET_UNIT);
-	w->problem |= compress2(buffer, &packed, data, size, Z_BEST_COMPRESSION) != Z_OK;
-	uint32_t pad = (OFFSET_UNIT - packed % OFFSET_UNIT) % OFFSET_UNIT;
-	w->words[w->word_count++] = word(w->offset, CODEC_ZLIB, w->page, pad);
-	w->problem |= fwrite(buffer, 1, packed + pad, w->out) != packed + pad;
-	w->offset += packed + pad, w->page += size / VI_STORE_PAGE;
-	free(buffer);
+	uint8_t *copy = malloc(size);
+	if (!copy) { w->problem = 1; return; }
+	memcpy(copy, data, size);
+	w->waiting[w->waiting_count++] = (Piece){.data = copy, .size = size, .page = w->page};
+	w->page += size / VI_STORE_PAGE, w->waiting_bytes += size;
+	if (w->waiting_count == MOST_WAITING || w->waiting_bytes > MOST_WAITING_BYTES) write_waiting(w);
 }
 
 static void write_texture(Item *item, const IvTexture *texture, void *given) {
@@ -134,6 +162,7 @@ int main(int argc, char **argv) {
 	w.offset = index_at + index_size, w.page = index_size / VI_STORE_PAGE;
 	fseek(w.out, w.offset, SEEK_SET);
 	each_texture(&items, argv[1], write_texture, &w);
+	write_waiting(&w);
 	w.words[w.word_count++] = word(w.offset, CODEC_ZLIB, w.page, 0);
 	uint8_t *index = index_bytes(&items, count, index_size);
 	uint64_t size = (uint64_t)w.page * VI_STORE_PAGE | STORE_KIND;

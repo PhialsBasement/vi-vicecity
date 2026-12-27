@@ -106,6 +106,8 @@ def main(unpacked, out, name, every):
     store = Store(os.path.join(out, name + '.ttpf'))
     by_key = {int(k): d for k, d in zip(store.keys, store.descriptors)}
     wanted = [line.rstrip('\n').split('\t') for line in open(os.path.join(out, 'textures.tsv'))]
+    are_there = set(by_key) == {int(w[0], 16) for w in wanted}
+    print('%d textures in the store of %d wanted' % (len(by_key), len(wanted)))
     wanted = [w for w in wanted if w[3] != 'g']            # those of light are made from the originals, and differ
     looked = wrong = 0
     for key, dictionary, texture, _ in wanted[::every]:
@@ -116,7 +118,7 @@ def main(unpacked, out, name, every):
         if not same_pixels(store, by_key[int(key, 16)], source):
             wrong += 1
             print('other pixels in', dictionary, texture)
-    print('%d textures in the store of %d wanted; %d compared, %d wrong' % (len(by_key), len(wanted), looked, wrong))
+    print('%d compared, %d wrong' % (looked, wrong))
     stock = collections.Counter()
     for path in glob.glob(os.environ['RPF9_GAME'] + '/data/ttdb/**/*.ttpf', recursive=True):
         stock.update(form(d) for d in Store(path).descriptors if int(d[1]) >> 3 & 0x7F in BYTES)
@@ -125,7 +127,7 @@ def main(unpacked, out, name, every):
     print('%d of them have a form that a texture of the game has too, of the same size and levels' % known)
     for f, n in [x for x in ours.most_common() if x[0] not in stock][:8]:
         print('   not in the game: %dx%d, levels %d+%d, tile mode %d, fields %x %x: %d' % ((f[0] & 0x3FFF) + 1, (f[0] >> 14 & 0x3FFF) + 1, f[0] >> 28, f[1] & 7, f[1] >> 24 & 15, f[2], f[3], n))
-    return 1 if wrong or len(by_key) != len(wanted) else 0
+    return 1 if wrong or not looked or not are_there else 0
 
 
 if __name__ == '__main__':

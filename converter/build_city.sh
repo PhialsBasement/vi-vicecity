@@ -20,7 +20,8 @@ python3 "$here/check_model_fields.py" stock_models out/models
 python3 "$here/test_doors.py" out
 "$tools/convert_lights" . city.tsv out
 "$tools/convert_textures" . out vcne
-"$tools/iv_archive" "$game/pc/data/cdimages/paths.img" nod
+mkdir -p nod nav
+"$tools/iv_archive" key.bin "$game/pc/data/cdimages/paths.img" nod .nod
 python3 -W ignore "$here/convert_roads.py" nod out      # the points that convert_collision finds the floors under
 "$tools/convert_collision" . city.tsv "$here/states.tsv" "$game/common/data/materials/materials.dat" "$game/common/data/water.dat" out "${sea[@]}" "${ground[@]}"
 export PYTHONPATH=$OPENVI/openvi${PYTHONPATH:+:$PYTHONPATH}
@@ -42,7 +43,7 @@ python3 -W ignore "$here/plan_graph.py" out "$name"            # out/graph.json 
 python3 -W ignore "$here/test_graph.py" out
 python3 -W ignore "$here/plan_junctions.py" nod out city.tsv "$name"            # out/junctions.json goes in the loader mod's folder too
 python3 -W ignore "$here/test_junctions.py" out city.tsv "$name"
-"$tools/iv_archive" "$game/pc/data/cdimages/navmeshes.img" nav
+"$tools/iv_archive" key.bin "$game/pc/data/cdimages/navmeshes.img" nav .wnv
 python3 -W ignore "$here/convert_navmesh.py" nav nod out "$name"            # out/navmesh.json goes in the loader mod's folder too
 python3 -W ignore "$here/test_navmesh.py" nav out
 python3 -W ignore "$here/convert_pavements.py" nav nod out template

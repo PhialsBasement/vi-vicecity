@@ -27,6 +27,6 @@ $(BUILD)/convert_models: convert_models.c iv_pieces.c city_list.c states.c mater
 $(BUILD)/convert_lights: convert_lights.c city_list.c iv_placement.c $(READER) | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lz -lm
 $(BUILD)/convert_textures: convert_textures.c vi_texture.c iv_glow.c iv_texture.c $(READER) | $(BUILD)
-	$(CC) $(CFLAGS) -o $@ $^ -lz
+	$(CC) $(CFLAGS) -fopenmp -o $@ $^ -lz
 $(BUILD)/convert_collision: convert_collision.c road_floors.c ground.c city_list.c states.c materials.c iv_placement.c iv_model.c iv_collision.c vi_collision.c vi_open.c vi_block.c $(READER) | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lz -lm

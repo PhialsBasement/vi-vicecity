@@ -63,7 +63,7 @@ Node = collections.namedtuple('Node', 'position links side')                # li
 def read_paths(folder):
     """{(area, number): Node} of the roads, where they stand in this game"""
     raw, links, side = {}, {}, {}
-    for path in glob.glob(os.path.join(folder, 'nodes*.nod')):
+    for path in sorted(glob.glob(os.path.join(folder, 'nodes*.nod'))):
         with open(path, 'rb') as f:
             data = f.read()
         area = int(re.search(r'(\d+)\.nod$', path)[1])
