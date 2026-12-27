@@ -613,7 +613,7 @@ Installed 27 December 2026, not yet seen in the game.
 
 ## The Party, whole (27 December 2026)
 
-Played through by the owner on 27 December. In the simulator from start to end too (`port/test_mission.py`). `vc_the_party.scr` has seven stages, each a checkpoint: Ken's scene `law_1a` (18:40, the clock
+Played through by the owner on 27 December, and again in its whole form with `stdlib`: it works. In the simulator from start to end too (`port/test_mission.py`). `vc_the_party.scr` has seven stages, each a checkpoint: Ken's scene `law_1a` (18:40, the clock
 goes back after it), to Rafael's, the suit (19:30) with the bike that stops there, to the yacht, `law_1b` on board (20:30), with Mercedes to the Pole Position (4:35), her goodbye.
 
 - `stdlib/scenes.scr` plays cutscenes for the introduction and the missions, `stdlib/actors.scr` makes people and cars, `stdlib/talk.scr` says lines in play, `stdlib/companion.scr` is who comes along.
