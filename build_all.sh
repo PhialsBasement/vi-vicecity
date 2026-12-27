@@ -51,7 +51,7 @@ say "the cutscenes"
 say "the main script's services and the parked cars"
 "$here/port/make_services.sh" "$work"
 rm -rf "$work/vehicles"; "$VICERPF" convert --exe "$RPF9_EXE" "$RPF9_GAME/packs.rpf/323df7ea46ec4c21.rpf" -o "$work/vehicles" > /dev/null
-python3 -W ignore "$here/converter/parked_cars.py" "$work/city/wpl" "$work/vehicles" "$here/game/parked_spots.scr" | head -1
+python3 -W ignore "$here/converter/parked_cars.py" "$work/city/wpl" "$work/vehicles" "$here/game/parked_spots.scr"
 say "the scripts"
 "$here/build.sh" "$work/script"
 

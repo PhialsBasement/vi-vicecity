@@ -23,10 +23,10 @@ $(BUILD)/iv_collision_census: iv_collision_census.c iv_collision.c $(READER) | $
 $(BUILD)/iv_city: iv_city.c iv_placement.c iv_collision.c iv_model.c $(READER) | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lz -lm
 $(BUILD)/convert_models: convert_models.c iv_pieces.c city_list.c states.c materials.c iv_placement.c iv_collision.c iv_model.c iv_texture.c vi_collision.c $(WRITER) $(READER) | $(BUILD)
-	$(CC) $(CFLAGS) -o $@ $^ -lz -lm
+	$(CC) $(CFLAGS) -fopenmp -o $@ $^ -lz -lm
 $(BUILD)/convert_lights: convert_lights.c city_list.c iv_placement.c $(READER) | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lz -lm
 $(BUILD)/convert_textures: convert_textures.c vi_texture.c iv_glow.c iv_texture.c $(READER) | $(BUILD)
 	$(CC) $(CFLAGS) -fopenmp -o $@ $^ -lz
 $(BUILD)/convert_collision: convert_collision.c road_floors.c ground.c city_list.c states.c materials.c iv_placement.c iv_model.c iv_collision.c vi_collision.c vi_open.c vi_block.c $(READER) | $(BUILD)
-	$(CC) $(CFLAGS) -o $@ $^ -lz -lm
+	$(CC) $(CFLAGS) -fopenmp -o $@ $^ -lz -lm

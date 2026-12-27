@@ -37,29 +37,51 @@ static int by_name(const void *a, const void *b) {
 	return order ? order : strcmp(p->dictionary, q->dictionary);
 }
 
-static void list_textures(KnownList *known, const char *unpacked) {
+// The textures of one dictionary, `file` in the folder. Returns how many; the list is to be freed.
+static uint32_t read_known(Known **out, const char *folder, const char *file_name) {
 	char path[PATH];
-	snprintf(path, sizeof path, "%s/wtd", unpacked);
-	DIR *folder = opendir(path);
-	for (struct dirent *e; folder && (e = readdir(folder));) {
-		const char *problem;
-		size_t size;
-		IvTextures textures;
-		snprintf(path, sizeof path, "%s/wtd/%s", unpacked, e->d_name);
-		uint8_t *file = e->d_name[0] == '.' ? NULL : iv_file_read(path, &size);
-		int read = file && iv_textures_read(&textures, file, size, &problem);
-		free(file);
-		if (!read) continue;
-		known->items = realloc(known->items, (known->count + textures.count + 1) * sizeof *known->items);
-		for (uint32_t t = 0; t < textures.count; t++) {
-			Known *k = memset(&known->items[known->count++], 0, sizeof *k);
-			for (size_t c = 0; c + 1 < sizeof k->dictionary && e->d_name[c] && e->d_name[c] != '.'; c++) k->dictionary[c] = e->d_name[c] | (e->d_name[c] >= 'A' && e->d_name[c] <= 'Z' ? 0x20 : 0);
-			strcpy(k->name, textures.textures[t].name);
-			k->has_holes = iv_transparent_part(&textures.textures[t]) > HOLES;
-		}
-		iv_textures_free(&textures);
+	const char *problem;
+	size_t size;
+	IvTextures textures;
+	*out = NULL;
+	snprintf(path, sizeof path, "%s/%s", folder, file_name);
+	uint8_t *file = iv_file_read(path, &size);
+	int read = file && iv_textures_read(&textures, file, size, &problem);
+	free(file);
+	if (!read) return 0;
+	uint32_t count = textures.count;
+	*out = calloc(count + 1, sizeof **out);
+	for (uint32_t t = 0; t < count; t++) {
+		Known *k = &(*out)[t];
+		for (size_t c = 0; c + 1 < sizeof k->dictionary && file_name[c] && file_name[c] != '.'; c++) k->dictionary[c] = file_name[c] | (file_name[c] >= 'A' && file_name[c] <= 'Z' ? 0x20 : 0);
+		strcpy(k->name, textures.textures[t].name);
+		k->has_holes = iv_transparent_part(&textures.textures[t]) > HOLES;
 	}
-	if (folder) closedir(folder);
+	iv_textures_free(&textures);
+	return count;
+}
+
+static int is_not_hidden(const struct dirent *entry) { return entry->d_name[0] != '.'; }
+
+static void list_textures(KnownList *known, const char *unpacked) {
+	char folder[PATH];
+	struct dirent **entries;
+	snprintf(folder, sizeof folder, "%s/wtd", unpacked);
+	int files = scandir(folder, &entries, is_not_hidden, alphasort);
+	if (files < 0) return;
+	#pragma omp parallel for schedule(dynamic)
+	for (int i = 0; i < files; i++) {
+		Known *found;
+		uint32_t count = read_known(&found, folder, entries[i]->d_name);
+		#pragma omp critical
+		{
+			known->items = realloc(known->items, (known->count + count + 1) * sizeof *known->items);
+			if (count) memcpy(known->items + known->count, found, count * sizeof *found);
+			known->count += count;
+		}
+		free(found), free(entries[i]);
+	}
+	free(entries);
 	qsort(known->items, known->count, sizeof *known->items, by_name);
 }
 
@@ -90,13 +112,23 @@ static Known *find_known(KnownList *known, const char *dictionary, const char *n
 	return found;
 }
 
+// Several models may mark one at once.
+static void mark_used(Known *texture, Use use) {
+	uint8_t *marks[] = {use == AS_GLOW ? &texture->used_as_glow : &texture->used, use == AS_COLOUR ? &texture->is_colour : NULL};
+	for (int i = 0; i < 2; i++) {
+		if (!marks[i]) continue;
+		#pragma omp atomic write
+		*marks[i] = 1;
+	}
+}
+
 static uint64_t find_texture(KnownList *known, const char *dictionary, const char *name, Use use, Counts *c) {
 	Known *found = find_known(known, dictionary, name);
 	if (!name[0]) return 0;
 	if (!found) { c->missing++; return 0; }
 	c->borrowed += strcmp(found->dictionary, dictionary) != 0;
-	if (use == AS_GLOW) return found->used_as_glow = 1, glow_key(found);
-	found->used = 1, found->is_colour |= use == AS_COLOUR;
+	mark_used(found, use);
+	if (use == AS_GLOW) return glow_key(found);
 	return vi_texture_key(found->dictionary, found->name);
 }
 
@@ -163,35 +195,48 @@ static const char *convert(ViFile *out, const IvModel *model, const char *name, 
 	return problem;
 }
 
-// Finds a solid by its name in the collision files, and gives it to the model. Returns how many triangles it has.
-static uint32_t carry_collision(ViFile *out, const char *unpacked, const char *solid_name, const uint32_t materials[MOST_MATERIALS]) {
+// The collision that comes and goes with a model: by the city's states.
+typedef struct { ViTriangle *triangles; uint32_t count; } Carried;
+
+static Carried copy_solid(const IvSolid *solid, const uint32_t materials[MOST_MATERIALS]) {
+	Carried c = {calloc(solid->face_count + 1, sizeof *c.triangles), solid->face_count};
+	for (uint32_t f = 0; f < solid->face_count; f++) {
+		for (int k = 0; k < 3; k++) memcpy(c.triangles[f].corner[k], solid->corners[solid->faces[f].corner[k]], 12);
+		c.triangles[f].material = materials[solid->faces[f].material & 0xFF];
+	}
+	return c;
+}
+
+// Finds the solid of each state in the collision files, and which file has it: the first counts.
+static void find_in_file(Carried *carried, size_t *found_in, const States *states, const char *path, size_t number, const uint32_t materials[MOST_MATERIALS]) {
+	size_t size;
+	const char *problem;
+	IvCollision collision;
+	uint8_t *file = iv_file_read(path, &size);
+	int is_read = file && iv_collision_read(&collision, file, size, &problem);
+	free(file);
+	if (!is_read) return;
+	for (uint32_t s = 0; s < collision.count; s++)
+		for (int k = 0; k < states->count; k++) {
+			if (collision.solids[s].model != iv_hash(states->items[k].collision)) continue;
+			#pragma omp critical
+			if (number < found_in[k]) free(carried[k].triangles), carried[k] = copy_solid(&collision.solids[s], materials), found_in[k] = number;
+		}
+	iv_collision_free(&collision);
+}
+
+// One for each state; to be freed, as its triangles.
+static Carried *find_carried(const States *states, const char *unpacked, const uint32_t materials[MOST_MATERIALS]) {
 	glob_t files = {0};
 	char pattern[PATH];
-	uint32_t written = 0;
+	Carried *carried = calloc(states->count + 1, sizeof *carried);
+	size_t *found_in = malloc((states->count + 1) * sizeof *found_in);
+	for (int k = 0; k < states->count; k++) found_in[k] = SIZE_MAX;
 	snprintf(pattern, sizeof pattern, "%s/wbd/*.wbd", unpacked), glob(pattern, 0, NULL, &files);
-	for (size_t i = 0; !written && i < files.gl_pathc; i++) {
-		size_t size;
-		const char *problem;
-		IvCollision collision;
-		uint8_t *file = iv_file_read(files.gl_pathv[i], &size);
-		int read = file && iv_collision_read(&collision, file, size, &problem);
-		free(file);
-		if (!read) continue;
-		for (uint32_t s = 0; !written && s < collision.count; s++) {
-			const IvSolid *solid = &collision.solids[s];
-			if (solid->model != iv_hash(solid_name)) continue;
-			ViTriangle *t = calloc(solid->face_count + 1, sizeof *t);
-			for (uint32_t f = 0; f < solid->face_count; f++) {
-				for (int c = 0; c < 3; c++) memcpy(t[f].corner[c], solid->corners[solid->faces[f].corner[c]], 12);
-				t[f].material = materials[solid->faces[f].material & 0xFF];
-			}
-			written = vi_model_add_collision(out, t, solid->face_count);
-			free(t);
-		}
-		iv_collision_free(&collision);
-	}
-	globfree(&files);
-	return written;
+	#pragma omp parallel for schedule(dynamic)
+	for (size_t i = 0; i < files.gl_pathc; i++) find_in_file(carried, found_in, states, files.gl_pathv[i], i, materials);
+	free(found_in), globfree(&files);
+	return carried;
 }
 
 typedef struct { float turn, bottom; } Hinge;        // how a door was turned about its hinge, in radians, and where its lower edge was
@@ -276,6 +321,78 @@ static void name_part(char *out, size_t size, const CityItem *item) {
 	else snprintf(out, size, "%s_%u%c", item->model, item->index, item->kind);
 }
 
+typedef struct { const char *unpacked, *folder; const States *states; const Carried *carried; const ViFile *donor; KnownList *known; } Job;
+// Of one model: what to say, its line in models.tsv, and whether its file could not be written.
+typedef struct { char message[512], line[512]; Counts counts; int failed; } Result;
+
+static void add_counts(Counts *sum, const Counts *c) {
+	sum->made += c->made, sum->no_file += c->no_file, sum->unread += c->unread, sum->refused += c->refused;
+	sum->borrowed += c->borrowed, sum->missing += c->missing, sum->triangles += c->triangles;
+}
+
+static uint8_t *read_model_file(const char *unpacked, const char *model, size_t *size) {
+	static const char *const KINDS[] = {"wdr", "wft"};
+	uint8_t *file = NULL;
+	for (int i = 0; !file && i < 2; i++) {
+		char path[PATH];
+		snprintf(path, sizeof path, "%s/%s/%s.%s", unpacked, KINDS[i], model, KINDS[i]);
+		file = iv_file_read(path, size);
+	}
+	return file;
+}
+
+static int keep_part(IvModel *model, const CityItem *item) {
+	if (!is_part(item)) return 1;
+	return item->kind == PART || item->kind == SOLID_PART ? keep_bone(model, item->index) : iv_keep_pieces(model, item->kind, item->index);
+}
+
+static int write_model(const ViFile *model, const char *path) {
+	FILE *f = fopen(path, "wb");
+	if (!f) return 0;
+	int is_written = fwrite(model->data, 1, model->size, f) == model->size;
+	return !fclose(f) && is_written;
+}
+
+// The triangles are copied: writing puts them in another order.
+static uint32_t add_carried(ViFile *model, const Carried *carried) {
+	if (!carried->count) return 0;
+	ViTriangle *t = malloc(carried->count * sizeof *t);
+	memcpy(t, carried->triangles, carried->count * sizeof *t);
+	uint32_t written = vi_model_add_collision(model, t, carried->count);
+	free(t);
+	return written;
+}
+
+static Result convert_item(const Job *job, const CityItem *item) {
+	Result r = {0};
+	size_t size;
+	const char *problem = "";
+	uint8_t *file = read_model_file(job->unpacked, item->model, &size);
+	if (!file) return r.counts.no_file++, snprintf(r.message, sizeof r.message, "no file for %s\n", item->model), r;
+	IvModel *model = iv_model_read(file, size, &problem);
+	free(file);
+	if (!model) return r.counts.unread++, snprintf(r.message, sizeof r.message, "unread %s: %s\n", item->model, problem), r;
+	if (!keep_part(model, item)) return iv_model_free(model), snprintf(r.message, sizeof r.message, "nothing on bone %u of %s\n", item->index, item->model), r;
+	ViFile out;
+	char name[3 * IV_WORD], source[2 * IV_WORD], path[PATH];
+	name_part(source, sizeof source, item), snprintf(name, sizeof name, VI_PREFIX "%s", source);
+	int is_door = item->kind == 'd';
+	Hinge hinge = is_door ? hang_door(model) : (Hinge){0};
+	problem = convert(&out, model, name, item->textures, item->hours != 0, is_door ? job->donor : NULL, job->known, &r.counts);
+	if (problem) return iv_model_free(model), r.counts.refused++, snprintf(r.message, sizeof r.message, "refused %s: %s\n", item->model, problem), r;
+	if (is_part(item)) vi_model_add_skeleton(&out, name);
+	if (item->kind == SOLID_PART) snprintf(r.message, sizeof r.message, "%s carries %u triangles of its own as collision\n", source, add_own_collision(&out, model));
+	const StateModel *state = states_find(job->states, item->model);
+	if (state) snprintf(r.message, sizeof r.message, "%s of %s carries %u triangles of collision\n", item->model, state->state, add_carried(&out, &job->carried[state - job->states->items]));
+	snprintf(path, sizeof path, "%s/models/%s.%s", job->folder, name, is_door ? "zft" : "zdr");
+	r.failed = !write_model(&out, path);
+	snprintf(r.line, sizeof r.line, "%s\t%s\t%zu\t%zu\t%g\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%c\t%.6f\t%.4f\t%u\n", name, source, out.size, out.system_size, item->draw_distance, model->low[0], model->low[1], model->low[2],
+		model->high[0], model->high[1], model->high[2], is_door ? 'd' : 'o', hinge.turn, hinge.bottom, item->hours);
+	r.counts.made++;
+	free(out.data), iv_model_free(model);
+	return r;
+}
+
 int main(int argc, char **argv) {
 	if (argc != 6) return fprintf(stderr, "usage: convert_models UNPACKED CITY.tsv STATES.tsv MATERIALS.dat OUT\n"), 2;
 	const char *folder = argv[5];
@@ -295,42 +412,23 @@ int main(int argc, char **argv) {
 	FILE *list = fopen(path, "w");
 	if (!list) return perror(path), 1;
 	qsort(city.items, city.count, sizeof *city.items, by_model);
+	Carried *carried = find_carried(&states, argv[1], materials);
+	Job job = {argv[1], folder, &states, carried, &donor, &known};
+	Result *results = calloc(city.count, sizeof *results);
+	#pragma omp parallel for schedule(dynamic)
 	for (uint32_t i = 0; i < city.count; i++) {
 		const CityItem *item = &city.items[i];
 		if (item->kind == 'm' || (i && !by_model(item, item - 1))) continue;
-		size_t size;
-		const char *problem = "";
-		snprintf(path, sizeof path, "%s/wdr/%s.wdr", argv[1], item->model);
-		uint8_t *file = iv_file_read(path, &size);
-		if (!file) snprintf(path, sizeof path, "%s/wft/%s.wft", argv[1], item->model), file = iv_file_read(path, &size);
-		if (!file) { c.no_file++; printf("no file for %s\n", item->model); continue; }
-		IvModel *model = iv_model_read(file, size, &problem);
-		free(file);
-		if (!model) { c.unread++; printf("unread %s: %s\n", item->model, problem); continue; }
-		ViFile out;
-		char name[3 * IV_WORD], source[2 * IV_WORD];
-		name_part(source, sizeof source, item), snprintf(name, sizeof name, VI_PREFIX "%s", source);
-		if (is_part(item) && !(item->kind == PART || item->kind == SOLID_PART ? keep_bone(model, item->index) : iv_keep_pieces(model, item->kind, item->index))) { printf("nothing on bone %u of %s\n", item->index, item->model), iv_model_free(model); continue; }
-		int is_door = item->kind == 'd';
-		Hinge hinge = is_door ? hang_door(model) : (Hinge){0};
-		problem = convert(&out, model, name, item->textures, item->hours != 0, is_door ? &donor : NULL, &known, &c);
-		if (!problem && is_part(item)) vi_model_add_skeleton(&out, name);
-		if (!problem && item->kind == SOLID_PART) printf("%s carries %u triangles of its own as collision\n", source, add_own_collision(&out, model));
-		const StateModel *state = states_find(&states, item->model);
-		if (!problem && state) printf("%s of %s carries %u triangles of collision\n", item->model, state->state, carry_collision(&out, argv[1], state->collision, materials));
-		if (problem) {
-			c.refused++, printf("refused %s: %s\n", item->model, problem);
-		} else {
-			snprintf(path, sizeof path, "%s/models/%s.%s", folder, name, is_door ? "zft" : "zdr");
-			FILE *f = fopen(path, "wb");
-			if (!f || fwrite(out.data, 1, out.size, f) != out.size || fclose(f)) return perror(path), 1;
-			fprintf(list, "%s\t%s\t%zu\t%zu\t%g\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%c\t%.6f\t%.4f\t%u\n", name, source, out.size, out.system_size, item->draw_distance, model->low[0], model->low[1], model->low[2], model->high[0], model->high[1], model->high[2],
-				is_door ? 'd' : 'o', hinge.turn, hinge.bottom, item->hours);
-			c.made++;
-			free(out.data);
-		}
-		iv_model_free(model);
+		results[i] = convert_item(&job, item);
 	}
+	int failed = 0;
+	for (uint32_t i = 0; i < city.count; i++) {
+		fputs(results[i].message, stdout), fputs(results[i].line, list);
+		add_counts(&c, &results[i].counts), failed |= results[i].failed;
+	}
+	for (int k = 0; k < states.count; k++) free(carried[k].triangles);
+	free(results), free(carried);
+	if (failed) return fprintf(stderr, "a model could not be written to %s\n", folder), 1;
 	fclose(list);
 	snprintf(path, sizeof path, "%s/textures.tsv", folder);
 	list = fopen(path, "w");

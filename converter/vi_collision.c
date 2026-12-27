@@ -24,7 +24,7 @@ typedef struct { uint16_t low, high, triangle; uint8_t side, backwards; } Side;
 typedef struct { uint16_t corner[3], next[3]; uint8_t angle[3]; } Row;
 
 static const Box NOTHING = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
-static int sort_axis;
+static _Thread_local int sort_axis;
 
 uint32_t vi_material_number(const char *name) {
 	uint32_t hash = 0;

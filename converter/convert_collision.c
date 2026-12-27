@@ -25,7 +25,13 @@ enum { PATH = 1024, ACROSS = 64 };
 static const float SIDE = 128, FIRST = -4096;              // metres: of a tile; the least x and y of GTA IV's map that has one
 
 typedef struct { ViTriangle *items; uint32_t count; } Tile;
-typedef struct { Tile tiles[ACROSS][ACROSS]; uint32_t materials[MOST_MATERIALS]; float move[3]; long taken, outside; uint8_t *has; Ground ground; } World;      // has: by the city's items
+// A solid is named after its model with one of these at the end; an interior's walls and floor have the interior's name.
+static const char *const ENDS[] = {"", "col", "_col"};
+enum { END_COUNT = sizeof ENDS / sizeof *ENDS, FILES_AT_ONCE = 64 };
+typedef struct { uint32_t hash[END_COUNT]; } SolidNames;
+
+// has, names: by the city's items
+typedef struct { Tile tiles[ACROSS][ACROSS]; uint32_t materials[MOST_MATERIALS]; float move[3]; long taken, outside; uint8_t *has; SolidNames *names; Ground ground; } World;
 
 // What a thing has of collision: none yet, some, or some that its model carries.
 enum { NONE, SOME, CARRIED };
@@ -67,19 +73,31 @@ static void add_solid(World *world, const IvSolid *solid, const float position[3
 	}
 }
 
+typedef struct { IvCollision collision; const char *problem; int is_read; } CollisionFile;
+
+static CollisionFile read_collision(const char *path) {
+	CollisionFile read = {.problem = "no such file"};
+	size_t size;
+	uint8_t *file = iv_file_read(path, &size);
+	read.is_read = file && iv_collision_read(&read.collision, file, size, &read.problem);
+	free(file);
+	return read;
+}
+
+// Files are read on all cores, and their solids used one after the other: a tile keeps its triangles in that order.
 static void each_solid(World *world, const char *pattern, void (*use)(World *, const IvSolid *, const City *), const City *city) {
 	glob_t files = {0};
 	glob(pattern, 0, NULL, &files);
-	for (size_t i = 0; i < files.gl_pathc; i++) {
-		size_t size;
-		const char *problem = "no such file";
-		IvCollision collision;
-		uint8_t *file = iv_file_read(files.gl_pathv[i], &size);
-		int read = file && iv_collision_read(&collision, file, size, &problem);
-		free(file);
-		if (!read) { printf("unread %s: %s\n", files.gl_pathv[i], problem); continue; }
-		for (uint32_t s = 0; s < collision.count; s++) use(world, &collision.solids[s], city);
-		iv_collision_free(&collision);
+	for (size_t first = 0; first < files.gl_pathc; first += FILES_AT_ONCE) {
+		CollisionFile read[FILES_AT_ONCE];
+		size_t count = files.gl_pathc - first < FILES_AT_ONCE ? files.gl_pathc - first : FILES_AT_ONCE;
+		#pragma omp parallel for schedule(dynamic)
+		for (size_t i = 0; i < count; i++) read[i] = read_collision(files.gl_pathv[first + i]);
+		for (size_t i = 0; i < count; i++) {
+			if (!read[i].is_read) { printf("unread %s: %s\n", files.gl_pathv[first + i], read[i].problem); continue; }
+			for (uint32_t s = 0; s < read[i].collision.count; s++) use(world, &read[i].collision.solids[s], city);
+			iv_collision_free(&read[i].collision);
+		}
 	}
 	globfree(&files);
 }
@@ -90,20 +108,24 @@ static void add_piece(World *world, const IvSolid *solid, const City *city) {
 	add_solid(world, solid, NOWHERE, UNTURNED);
 }
 
-// Some solids are named after their model with one of these at the end; an interior's walls and floor have the interior's name.
-static int is_solid_of(const char *model, uint32_t solid) {
-	static const char *const ENDS[] = {"", "col", "_col"};
-	for (int i = 0; i < 3; i++) {
+static SolidNames solid_names(const char *model) {
+	SolidNames names;
+	for (int i = 0; i < END_COUNT; i++) {
 		char name[IV_WORD + 8];
 		snprintf(name, sizeof name, "%s%s", model, ENDS[i]);
-		if (iv_hash(name) == solid) return 1;
+		names.hash[i] = iv_hash(name);
 	}
+	return names;
+}
+
+static int is_among(const SolidNames *names, uint32_t solid) {
+	for (int i = 0; i < END_COUNT; i++) if (names->hash[i] == solid) return 1;
 	return 0;
 }
 
 static void add_props(World *world, const IvSolid *solid, const City *city) {
 	for (uint32_t i = 0; i < city->count; i++)
-		if (world->has[i] != CARRIED && is_solid_of(city->items[i].model, solid->model)) add_solid(world, solid, city->items[i].position, city->items[i].rotation), world->has[i] = SOME;
+		if (world->has[i] != CARRIED && is_among(&world->names[i], solid->model)) add_solid(world, solid, city->items[i].position, city->items[i].rotation), world->has[i] = SOME;
 }
 
 static void add_box(World *world, const IvMesh *mesh, const CityItem *item) {
@@ -198,6 +220,27 @@ static int write_file(const char *path, const ViFile *file) {
 	return !fclose(f) && written;
 }
 
+typedef struct { long triangles, tiles; uint32_t largest; int failed; } Written;
+
+static Written add_written(Written a, Written b) {
+	return (Written){a.triangles + b.triangles, a.tiles + b.tiles, a.largest > b.largest ? a.largest : b.largest, a.failed || b.failed};
+}
+
+// Its triangles are freed.
+static Written write_tile(Tile *tile, int x, int y, const char *folder) {
+	ViFile file;
+	char path[PATH];
+	uint32_t count = vi_collision_write(&file, tile->items, tile->count);
+	free(tile->items);
+	if (tile->count > VI_MOST_TRIANGLES) printf("tile %d %d has too much: %u\n", x, y, tile->count);
+	if (!count) return (Written){0};
+	snprintf(path, sizeof path, "%s/collision/" VI_PREFIX "col_%d_%d.zbn", folder, x, y);
+	int is_written = write_file(path, &file);
+	if (!is_written) perror(path);
+	free(file.data);
+	return (Written){count, 1, count, !is_written};
+}
+
 int main(int argc, char **argv) {
 	if (argc != 12) return fprintf(stderr, "usage: convert_collision UNPACKED CITY.tsv STATES.tsv MATERIALS.dat WATER.dat OUT X Y Z WEST NORTH\n"), 2;
 	const char *folder = argv[6];
@@ -207,7 +250,8 @@ int main(int argc, char **argv) {
 	char path[PATH];
 	if (!city_read(&city, argv[2])) return fprintf(stderr, "cannot read %s\n", argv[2]), 1;
 	if (!states_read(&states, argv[3])) return fprintf(stderr, "cannot read %s\n", argv[3]), 1;
-	world.has = calloc(city.count, 1);
+	world.has = calloc(city.count, 1), world.names = calloc(city.count, sizeof *world.names);
+	for (uint32_t i = 0; i < city.count; i++) world.names[i] = solid_names(city.items[i].model);
 	for (uint32_t i = 0; i < city.count; i++) if (city.items[i].kind == 'd' || states_find(&states, city.items[i].model)) world.has[i] = CARRIED;
 	int materials = materials_read(world.materials, argv[4]);
 	if (!materials) return fprintf(stderr, "cannot read %s\n", argv[4]), 1;
@@ -230,21 +274,15 @@ int main(int argc, char **argv) {
 	printf("the ground is written; the sea has %d areas\n", sea);
 	if (!find_road_floors(&world, folder)) return fprintf(stderr, "no road_points.txt in %s\n", folder), 1;
 	snprintf(path, sizeof path, "%s/collision", folder), mkdir(path, 0777);
-	long written = 0, tiles = 0;
-	uint32_t largest = 0;
-	for (int x = 0; x < ACROSS; x++)
-		for (int y = 0; y < ACROSS; y++) {
-			ViFile file;
-			Tile *tile = &world.tiles[x][y];
-			uint32_t count = vi_collision_write(&file, tile->items, tile->count);
-			free(tile->items);
-			if (tile->count > VI_MOST_TRIANGLES) printf("tile %d %d has too much: %u\n", x, y, tile->count);
-			if (!count) continue;
-			snprintf(path, sizeof path, "%s/collision/" VI_PREFIX "col_%d_%d.zbn", folder, x, y);
-			if (!write_file(path, &file)) return perror(path), 1;
-			free(file.data), written += count, tiles++, largest = count > largest ? count : largest;
-		}
+	Written all = {0};
+	#pragma omp parallel for schedule(dynamic)
+	for (int i = 0; i < ACROSS * ACROSS; i++) {
+		Written one = write_tile(&world.tiles[i / ACROSS][i % ACROSS], i / ACROSS, i % ACROSS, folder);
+		#pragma omp critical
+		all = add_written(all, one);
+	}
+	if (all.failed) return 1;
 	printf("%d materials; %ld triangles of the map, %ld of models; %ld outside of all tiles\n", materials, own, world.taken - own, world.outside);
-	printf("%ld triangles in %ld tiles, %u in the largest; %ld too thin\n", written, tiles, largest, world.taken - written);
+	printf("%ld triangles in %ld tiles, %u in the largest; %ld too thin\n", all.triangles, all.tiles, all.largest, world.taken - all.triangles);
 	return 0;
 }
