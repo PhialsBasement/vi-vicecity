@@ -269,6 +269,7 @@ func void work_on_ours(StoryState self) {
     if (int(self.u8_20) == 0 || int(self.u8_ec) == 0) {      // it does not run, or has not yet started what the save says
         return;
     }
+    story_graph.finished = self.u64_8.u64_20;
     if (self.has_caught_up == 0) {
         catch_up(self);
     }
@@ -292,6 +293,7 @@ class StoryGraph : object {
     int has_progress;                            // the save has progress of ours
     int is_friend_over;                          // An Old Friend
     int is_party_over;
+    var finished;                                // the game's list of finished missions, once it runs
 }
 
 static StoryGraph story_graph;
@@ -340,6 +342,12 @@ func bool is_running(int node) {
         step = step.next;
     }
     return false;
+}
+
+// In this session or before the save.
+func bool is_finished(int node) {
+    int seen = 0;
+    return story_graph.finished != 0 && int(shared::func_2c02f6(story_graph.finished, node, &seen)) != 0;
 }
 
 // Rockstar's runner with our graph, put together as shared func_9c2e89 does it. ticks: what runs each frame; the other three are the game's services

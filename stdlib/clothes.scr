@@ -23,6 +23,7 @@ const int PASTEL_BLUE_BLAZER = 0x115b67fe;
 const int WHITE_SHIRT = 0x1dedadec;
 const int BLUE_CHINOS = 0x3f1e7414;
 const int BLACK_LOAFERS = 0xc6928412;
+const int VEST = 0x63eebfa8;                     // garment_s01_armortorsomilitary_mr1_000_001: body armour is worn
 
 // Sets of clothes
 const int TOMMYS_CLOTHES = 0;
@@ -37,6 +38,7 @@ const int PUTTING_ON = 3;
 class Dresser : object {
     int step;
     int clothing;                                // which clothes
+    int has_vest;
     int body;                                    // outfits
     int clothes;
     int whole;                                   // both
@@ -86,6 +88,9 @@ func void merge_body_and_clothes(Dresser self) {
     }
     self.clothes = CREATE_OUTFIT();
     add_clothes(self.clothes, self.clothing);
+    if (self.has_vest != 0) {
+        add_garment(self.clothes, VEST);
+    }
     keep_outfits(self);
     self.whole = CREATE_OUTFIT();
     var parts = box(s2049000[0xe8], 2);

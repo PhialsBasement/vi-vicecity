@@ -4,7 +4,6 @@ native void SET_MISSION_ENTRY(int name, int is_on) = 0x03cd6c10;                
 native void SET_ENTRY_FLAG(int name, int flag) = 0x03cd8a00;
 native void CLEAR_ENTRY_FLAG(int name, int flag) = 0x03cce580;
 
-const var ICON_PICTURES = 0x8d9b4af1d7a13bc2;    // vc_blips; the map shows no picture of one that is not loaded, and does not look again
 const int FIRST_STATE_FLAG = 7;                  // of an entry; 7 and 10 hide it
 const int LAST_STATE_FLAG = 11;
 const int STORY_FLAG = 8;                        // the map has it under Story (shared func_4aa839)

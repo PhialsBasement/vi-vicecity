@@ -24,6 +24,8 @@ VICE_CITY = {
               r"f_4347a\(": "vice_city_missions(",
               r"^((\w+) = gamemodes::func_2e075f\((\w+), \w+, \w+, \w+, (\w+), .*\);)$": r"\1\n    make_mission_launcher(\3, \4);",
               r"^((\w+) = s151c000::func_2b90cc\((\S+), \S+, \S+, \S+, (\S+), .*\);)$": r"\1\n    \2.ref_8 = vice_city_respawns(\3, \4);",      # after a death or an arrest
+              r"^((\w+) = shared::func_810209\(.*\);)$": r"\1\n    autosaver = \2.u64_0;",         # for the bed
+              r"^(gamemodes::func_157e20\((\w+), \w+, (\w+), .*\);)$": r"\1\n    players_object = \3;",         # the player, with the money
               r"new gamemodes\[0x13fb\]\(\)": "new ViceCityFees()",       # what a death or an arrest costs
               r"s2049000::func_2b042\(PLAYER_LUCIA\)": "s2049000::func_2b042(PLAYER_JASON)",      # whom a new game starts with
               r"^(shared::func_5bb5c1\(.*\);)$": "from_save = l0.u32_48 != 1;\n    if (from_save) {                            // not at one of Rockstar's places (3) or missions (4), in Leonida\n        l0.u32_48 = 2;                          // to go on where the player was\n    }\n    \\1"},

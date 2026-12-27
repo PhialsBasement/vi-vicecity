@@ -1,0 +1,220 @@
+// A shop: somebody behind a counter, a marker before it, and things on show that the player looks at one after another and buys. For cash.
+// A script makes one with make_shop, gives it its goods with add_goods, and calls tick_shop each frame.
+
+native var GIVE_WEAPON_TO_PED(var[2] ped, var[6] what, var canceller, int promise) = 0x04a87f20;
+native int GET_PED_AMMO_BY_TYPE(var[2] ped, int kind) = 0x04a84f50;
+native void SET_PED_AMMO_BY_TYPE(var[2] ped, int kind, int rounds, int reason) = 0x04a90910;
+
+const int AMMO_REASON = 0x4eb1d11a;              // as Rockstar's calls have it
+const int USUAL = 0xe4df46d5;                    // default
+const float SHOP_REACHED = 1.0;                  // metres from the marker
+const float SHOP_LEFT = 2.0;                     // before it opens again
+const float SHOP_NEAR = 60.0;                    // the seller is there from here on
+const float SHOP_FAR = 90.0;                     // and gone from here
+const float GOODS_DISTANCE = 1.6;                // of the camera
+const int TOO_POOR_TIME = 2000;                  // milliseconds
+
+class Goods : object {
+    int text;                                    // label: its name, price and the buttons
+    int price;                                   // dollars
+    int weapon;                                  // a WEAPONSPEC; 0 for a vest
+    int ammo;                                    // its kind
+    int rounds;
+    float x;                                     // where it hangs
+    float y;
+    float z;
+    Goods next;
+    Goods before;
+}
+
+class Shop : object {
+    float x;                                     // of the marker
+    float y;
+    float z;
+    float facing;                                // degrees, from the marker to the goods
+    float ahead_x;                               // the same as a direction
+    float ahead_y;
+    var seller_model;
+    int seller_look;
+    float seller_x;
+    float seller_y;
+    float seller_heading;
+    Made seller;
+    int has_seller;
+    Goods first;
+    Goods chosen;
+    int is_open;
+    int camera;
+    Buttons buttons;
+    int help;                                    // the box on the screen
+    int poor_since;                              // 0, or when it said so
+    int waits_for_leaving;
+    int too_poor;                                // label for who cannot pay
+    MapIcon icon;
+}
+
+func Shop make_shop(float x, float y, float z, float facing, float ahead_x, float ahead_y, int icon, int too_poor) {
+    Shop self = new Shop();
+    self.x = x;
+    self.y = y;
+    self.z = z;
+    self.facing = facing;
+    self.ahead_x = ahead_x;
+    self.ahead_y = ahead_y;
+    self.too_poor = too_poor;
+    self.buttons = new Buttons();
+    self.icon = make_map_icon(x, y, z, icon);
+    return self;
+}
+
+func void set_seller(Shop self, var model, int look, float x, float y, float heading) {
+    self.seller_model = model;
+    self.seller_look = look;
+    self.seller_x = x;
+    self.seller_y = y;
+    self.seller_heading = heading;
+}
+
+func void add_goods(Shop self, int text, int price, int weapon, int ammo, int rounds, float x, float y, float z) {
+    Goods goods = new Goods();
+    goods.text = text;
+    goods.price = price;
+    goods.weapon = weapon;
+    goods.ammo = ammo;
+    goods.rounds = rounds;
+    goods.x = x;
+    goods.y = y;
+    goods.z = z;
+    if (self.first == 0) {
+        self.first = goods;
+        goods.next = goods;
+        goods.before = goods;
+        return;
+    }
+    Goods last = self.first.before;
+    last.next = goods;
+    goods.before = last;
+    goods.next = self.first;
+    self.first.before = goods;
+}
+
+func bool is_shopping(Shop self) { return self.is_open != 0; }
+
+func void tick_seller(Shop self) {
+    if (self.has_seller == 0) {
+        if (player_within(self.x, self.y, SHOP_NEAR)) {
+            self.seller = make_person_later(self.seller_model, self.seller_look, self.seller_x, self.seller_y, self.z, self.seller_heading);
+            self.has_seller = 1;
+        }
+        return;
+    }
+    tick_making(self.seller);
+    if (self.seller.is_done != 0 && !player_within(self.x, self.y, SHOP_FAR)) {
+        let_go(self.seller);
+        self.has_seller = 0;
+    }
+}
+
+func void show_goods(Shop self) {
+    self.help = change_help(self.help, self.chosen.text);
+    self.poor_since = 0;
+}
+
+func void choose(Shop self, Goods goods) {
+    self.chosen = goods;
+    if (self.camera != 0) {
+        DESTROY_CAM(self.camera, 0);
+    }
+    self.camera = camera_at(position_of(goods.x - self.ahead_x * GOODS_DISTANCE, goods.y - self.ahead_y * GOODS_DISTANCE, goods.z), 0.0, self.facing);
+    show_goods(self);
+}
+
+func void open_shop(Shop self) {
+    self.is_open = 1;
+    hold_player(1);
+    begin_buttons(self.buttons);
+    choose(self, self.first);
+}
+
+func void close_shop(Shop self) {
+    if (!is_shopping(self)) {
+        return;
+    }
+    drop_camera(self.camera);
+    self.camera = 0;
+    self.help = change_help(self.help, 0);
+    self.is_open = 0;
+    self.waits_for_leaving = 1;
+    hold_player(0);
+}
+
+func void give_weapon(int weapon, int ammo, int rounds) {
+    var what[6];
+    store32(&what, 0x10, weapon);
+    store32(&what, 0x18, 1);
+    store32(&what, 0x1c, -1);
+    store32(&what, 0x24, USUAL);
+    store32(&what, 0x28, 1);
+    GIVE_WEAPON_TO_PED(PLAYER_PED_ID(), what, 0, 0);
+    SET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), ammo, GET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), ammo) + rounds, AMMO_REASON);
+}
+
+func void buy(Shop self, var player, Dresser dresser) {
+    Goods goods = self.chosen;
+    if (money_of(player) < goods.price) {
+        self.help = change_help(self.help, self.too_poor);
+        self.poor_since = GET_GAME_TIMER();
+        return;
+    }
+    charge(player, FEE_WASTED_DYNAMIC, goods.price, 0);
+    if (goods.weapon != 0) {
+        give_weapon(goods.weapon, goods.ammo, goods.rounds);
+    } else {
+        dresser.has_vest = 1;
+        begin_dressing(dresser);
+    }
+}
+
+func void tick_shopping(Shop self, var player, Dresser dresser) {
+    int button = new_button(self.buttons);
+    if (button == LEAVE || IS_PED_DEAD_OR_DYING(PLAYER_PED_ID(), 1)) {
+        close_shop(self);
+        return;
+    }
+    if (button == LEFT) {
+        choose(self, self.chosen.before);
+        return;
+    }
+    if (button == RIGHT) {
+        choose(self, self.chosen.next);
+        return;
+    }
+    if (button == CONFIRM) {
+        buy(self, player, dresser);
+        return;
+    }
+    if (self.poor_since != 0 && GET_GAME_TIMER() - self.poor_since > TOO_POOR_TIME) {
+        show_goods(self);
+    }
+}
+
+// player: the game's object of the player, for the money; dresser: puts on a vest.
+func void tick_shop(Shop self, var player, Dresser dresser) {
+    show_map_icon(self.icon, true);
+    tick_seller(self);
+    if (is_shopping(self)) {
+        tick_shopping(self, player, dresser);
+        return;
+    }
+    if (player_within(self.x, self.y, SHOP_NEAR)) {
+        light_marker(self.x, self.y, self.z);
+    }
+    if (!player_within(self.x, self.y, SHOP_LEFT)) {
+        self.waits_for_leaving = 0;
+        return;
+    }
+    if (self.waits_for_leaving != 0 || !player_within(self.x, self.y, SHOP_REACHED) || IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
+        return;
+    }
+    open_shop(self);
+}

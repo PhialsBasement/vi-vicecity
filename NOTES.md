@@ -682,13 +682,33 @@ Steps: Ken 18:40; the Malibu (925.6, 453.8) `law_2b`; the chef with a phone (869
 to his car (867.5, -116.0); drive to Ammu-Nation (379.1, -948.9), its round of six help texts; to the hotel (671.4, -747.3); recordings 2994 and 2995, `law_t_watch`; $200. Failed if Lance dies or gets out.
 Not in the texts yet: LAW3_11 to 14, HELP46, HELP47, which explain GTA IV's shop and its buttons.
 
-### How a GTA VI gun shop is made (27 December; read in its files, nothing built or tried)
+### Ammu-Nation (27 December; in the simulator and installed, not yet seen in the game)
 
-The owner wants Ammu-Nation exactly as GTA VI's. There are 24, all named `ammunation_BLOCK_sgNUMBER`; joaat of that is also the label of the name shown. Phil's Ammu-Nation is `ammunation_ss_72_sg11352` at -1792.8, -2462.6, 5.8.
+A shop of our own, by the owner's choice: `stdlib/shop.scr` for any shop, `game/ammunation.scr` the one at Ocean Beach, in Vice City's own room. Phil Cassidy stands behind the counter. Goods, prices and order are the first Vice City's there and
+hang on the wall behind him: Colt .45 $100, Mac-10 $300, shotgun $500, Ruger $1,000, body armour $200. Stand-ins of GTA VI: military pistol, micro SMG, pump-action shotgun, sporting rifle, military vest (worn, by `clothes.scr`).
+Paid in cash by `stdlib/money.scr`, which the fees use too; the amount goes through the game as FEE_WASTED_DYNAMIC, the only kind of fee whose amount a script says. `port/test_shop.py` plays it through.
+Its help box changes without delay: a box with time -1 stays, and 0x044BD300(4, its number) takes it off at once (`change_help` in `common.scr`).
+
+### Tommy's room (27 December; in the simulator and installed, not yet seen in the game)
+
+`game/hotel_room.scr` with `stdlib/wardrobe.scr` and `stdlib/bed.scr`. The wardrobe (the one with two doors) offers the outfits that he has: classic Tommy, and the soiree outfit once The Party is in the
+graph's list of finished missions, so nothing more goes in the save. The next one needs a set in `clothes.scr`, a text and a line in `make_hotel_room`. The bed: black, six hours, and the game's own autosave at once (`shared` func_66f0c9 on
+the service that make_services gets from func_810209); it is the autosave's slot, not one of the player's choice. Open: after a save is loaded the main script takes him to wear the classic clothes, whatever he wears.
+The hotel is on the map as Safe House whenever the player is free and in no mission, from the end of An Old Friend on, as `business_sale` of the original has it. 0x044C29C0 with 1 as its last argument also gives a blip the text whose label
+is the icon's name; `MapIcon` in `common.scr` waits for the pictures, which a blip made earlier never gets.
+Buttons (`stdlib/buttons.scr`): Enter takes, the menu's back button or that for cars leaves, A/D or the arrows change. Rockstar reads those of menus as group 2.
+
+### How a GTA VI gun shop is made (27 December; read in its files, not used)
+
+There are 24, all named `ammunation_BLOCK_sgNUMBER`; joaat of that is also the label of the name shown. Phil's Ammu-Nation is `ammunation_ss_72_sg11352` at -1792.8, -2462.6, 5.8.
 Script: `worldshops` (0x3104000, on library s30bf000), shared by all kinds of shop. A shop is in these files (S = story000.rpf):
-- `levels.rpf/eb2d6d2681ac8a78.rpf/8b661fde7ad273a2.zmt`: its room, as a turned box (middle, turn, half sizes), its clerks by character name, the shop's name.
-- `S/adb7eb2135e25386.rpf/7770a5c1e0538492.zmt` and `levels.rpf/a45e03f9f92bed82.zmt`: the tree everything/shops/kind; an entry has name, place and clerks. Three kinds seen: 0x96DA0717, 0xBE77C0FD, 0x5869864A.
-- `S/2d62fc3c0ed1c8f0.rpf/24d8a811d6e1dab7.zmt`: the event of class `shop` with its place. `S/98b264c880a63667.rpf/f686df80aea1bb66.zmt`: two to four records each with place, not understood.
-- `S/595bff1ff5668f53.rpf/87b4d574e51be485.zmt`: one 32-bit name each, not understood. `S/e9512ea7a3eb8362.zmt`: lists of all shops.
-- Clerks are characters: `data.rpf/2ecbb68a25ad2b5a.zmt`. `levels.rpf/eb2d6d2681ac8a78.rpf/6fb244a155f2aa25.zmt`: which clerks belong to an area.
-Open: stock and prices, the counter's and the locker's places, whether the game takes a shop from a pack, and where the game decides that cash is "only for minor purchases": the owner wants everything paid in cash, as Vice City has no bank.
+- **Room**: `levels/americas/gameshapes/americascommon` 8b661fde7ad273a2, kind 0xD52B2D2F as our own zones: a turned box (middle, turn, half sizes), the clerks by character name, the shop's name.
+- **Event**: `levels/americas/worldevents/worldeventsstory000` 24d8a811d6e1dab7, kind 0xD74D16E6, 4,454 events: name, class `shop`, place. File type `WORLDEVENTS_FILE`.
+- **Map icon**: `levels/americas/worldblips/discovery` 7770a5c1e0538492 and `levels.rpf/a45e03f9f92bed82.zmt`: everything/shops/kind, with place and clerks. File type `DISCOVERY_FILE`.
+- `systems_gamemode_story000_data` 87b4d574e51be485: one name for each shop; `levels/americas/script_data` f686df80aea1bb66: two to four records each with place. Neither understood.
+- **Stock**: `catalog_shop_sp` 09ff881e99295558: menus for each kind of shop, chosen by the script (s30bf000 @2091f: kind "Ammu-Nation" 0x11A918CA has 0x782D43DB). A list of 453 shops says only what each adds and leaves out;
+  that of Phil's is 0x1B137A77: five more, three less. How a shop is tied to its list is not known.
+- **Prices**: `catalog_price_sp` a2c9cfc80e5f57ee: costs in CURRENCY_CASH, with modifiers (0x10058D87 for guns). `catalog_sp` 9db3b26141d4e80c has the things themselves.
+- Clerks are characters: `data/ai/persistentcharacters` 2ecbb68a25ad2b5a. `levels.rpf/eb2d6d2681ac8a78.rpf/6fb244a155f2aa25.zmt`: which clerks belong to an area. `stats_story000` e9512ea7a3eb8362 has lists of all shops.
+- **The game's file types** for changesets: a table of 683 {name hash, number} in the unpacked exe at 0x62E30E0, hashed by joaat without lower case. `work/file_types.py` tries names on it.
+Open: the counter's and the locker's places, whether the game takes a shop from a pack, and where the game decides that cash is "only for minor purchases": the owner wants everything paid in cash, as Vice City has no bank.

@@ -39,6 +39,7 @@ native int IS_SAVE_WAITING(var mode, var character) = 0x04461dc0;
 
 include "game/start.scr";
 include "game/respawn.scr";
+include "stdlib/money.scr";
 include "game/fees.scr";
 
 class Story : object {
@@ -49,6 +50,8 @@ class Story : object {
     Dresser dresser;
     Ride ride;
     Parking parking;
+    Shop ammunation;
+    HotelRoom hotel_room;
     Contact ken;
     int woke_at;               // the game's time, 0 before
     int new_game;              // set when the player picks New Game in the pause menu
@@ -104,12 +107,18 @@ const var FACTORY_RUINED = 0x4107099b43facb9a;
 const var CORTEZ_YACHT = 0x2daaa44fa61b6c3d;     // vicecity_scenes_ship, at its berth
 
 include "stdlib/clothes.scr";
+include "stdlib/buttons.scr";
+include "stdlib/shop.scr";
+include "stdlib/wardrobe.scr";
+include "stdlib/bed.scr";
+include "game/ammunation.scr";
 include "game/intro.scr";
 include "game/ride.scr";
 include "game/parking.scr";
 include "game/parked_spots.scr";
 include "game/story.scr";
 include "game/graph.scr";
+include "game/hotel_room.scr";
 include "game/launch.scr";
 include "game/contact.scr";
 
@@ -332,6 +341,7 @@ func void tick(Story self) {
     tick_dressing(self.dresser);
     tick_graph();
     tick_contact(self.ken, self.stage == FREE);
+    show_map_icon(self.hotel_room.icon, self.stage == FREE && self.ken.launch == 0);         // not during a mission, as in the original
     if (self.stage == STARTING_NEW_GAME) {
         tick_starting_new_game(self);
         return;
@@ -358,6 +368,10 @@ func void tick(Story self) {
     }
     if (is_out_in_city(self)) {
         tick_parking(self.parking);
+        tick_shop(self.ammunation, players_object, self.dresser);
+    }
+    if (self.stage == FREE) {
+        tick_hotel_room(self.hotel_room, self.dresser, autosaver);
     }
     if (self.stage == RIDING) {
         tick_riding(self);
@@ -379,6 +393,8 @@ func void main() {
     enter(story, JOINING);
     story.dresser = new Dresser();
     story.parking = begin_parking();
+    story.ammunation = make_ammunation();
+    story.hotel_room = make_hotel_room();
     story.ken = make_contact(KEN_X, KEN_Y, KEN_Z, THE_PARTY, PARTY_ENTRY, THE_PARTY_SCRIPT);
     story.services = start_services();
     story.menu_listener = engine_new(2, 0, story, &on_menu_message);
@@ -388,6 +404,8 @@ func void main() {
 
 include "game/services.scr";
 
+static var autosaver;                // the game's autosave service, likewise
+static var players_object;           // the game's own, with the money; make_services finds it
 static int from_save;                // whether a save was loaded; make_services finds out
 static float saved_x;                // where the loaded save was made; 0 without one
 static float saved_y;

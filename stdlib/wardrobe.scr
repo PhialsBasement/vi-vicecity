@@ -1,0 +1,159 @@
+// A wardrobe: the player walks up to it, sees himself, and puts on one of the outfits that he has. Left and right change it at once.
+
+const float WARDROBE_REACHED = 0.8;              // metres
+const float WARDROBE_LEFT = 1.5;                 // before it opens again
+const float WARDROBE_NEAR = 25.0;                // its light is on from here on
+
+class Outfit : object {
+    int text;                                    // label: its name and the buttons
+    int clothing;                                // as Dresser.clothing
+    int is_owned;
+    Outfit next;
+    Outfit before;
+}
+
+class Wardrobe : object {
+    float x;                                     // where the player stands; z a metre over the floor
+    float y;
+    float z;
+    float heading;                               // degrees: with the back to it
+    float ahead_x;                               // the same as a direction
+    float ahead_y;
+    Outfit first;
+    Outfit chosen;
+    int worn;                                    // as he came
+    int is_open;
+    int camera;
+    int help;
+    int waits_for_leaving;
+    Buttons buttons;
+}
+
+const float MIRROR_DISTANCE = 2.6;               // metres, of the camera
+const float MIRROR_HEIGHT = 0.1;                 // over the player's middle
+
+func Wardrobe make_wardrobe(float x, float y, float z, float heading, float ahead_x, float ahead_y) {
+    Wardrobe self = new Wardrobe();
+    self.x = x;
+    self.y = y;
+    self.z = z;
+    self.heading = heading;
+    self.ahead_x = ahead_x;
+    self.ahead_y = ahead_y;
+    self.buttons = new Buttons();
+    return self;
+}
+
+func Outfit add_outfit(Wardrobe self, int text, int clothing) {
+    Outfit outfit = new Outfit();
+    outfit.text = text;
+    outfit.clothing = clothing;
+    if (self.first == 0) {
+        self.first = outfit;
+        outfit.next = outfit;
+        outfit.before = outfit;
+        return outfit;
+    }
+    Outfit last = self.first.before;
+    last.next = outfit;
+    outfit.before = last;
+    outfit.next = self.first;
+    self.first.before = outfit;
+    return outfit;
+}
+
+func Outfit worn_outfit(Wardrobe self, int clothing) {
+    Outfit outfit = self.first;
+    while (outfit.clothing != clothing && outfit.next != self.first) {
+        outfit = outfit.next;
+    }
+    return outfit;
+}
+
+func void wear(Dresser dresser, int clothing) {
+    if (dresser.clothing == clothing) {
+        return;
+    }
+    dresser.clothing = clothing;
+    begin_dressing(dresser);
+}
+
+func void pick_outfit(Wardrobe self, Dresser dresser, Outfit outfit) {
+    self.chosen = outfit;
+    self.help = change_help(self.help, outfit.text);
+    wear(dresser, outfit.clothing);
+}
+
+func void open_wardrobe(Wardrobe self, Dresser dresser) {
+    self.is_open = 1;
+    self.worn = dresser.clothing;
+    begin_buttons(self.buttons);
+    put_player(self.x, self.y, self.z, self.heading);
+    hold_player(1);
+    self.camera = camera_at(position_of(self.x + self.ahead_x * MIRROR_DISTANCE, self.y + self.ahead_y * MIRROR_DISTANCE, self.z + MIRROR_HEIGHT), 0.0, self.heading - 180.0);
+    pick_outfit(self, dresser, worn_outfit(self, dresser.clothing));
+}
+
+func void close_wardrobe(Wardrobe self) {
+    drop_camera(self.camera);
+    self.camera = 0;
+    self.help = change_help(self.help, 0);
+    self.is_open = 0;
+    self.waits_for_leaving = 1;
+    hold_player(0);
+}
+
+// The next one that he has, to the right or left; the first is always his.
+func Outfit next_owned(Outfit from, int to_right) {
+    Outfit outfit = from;
+    while (true) {
+        if (to_right != 0) {
+            outfit = outfit.next;
+        } else {
+            outfit = outfit.before;
+        }
+        if (outfit.is_owned != 0 || outfit == from) {
+            return outfit;
+        }
+    }
+    return from;
+}
+
+func void tick_choosing(Wardrobe self, Dresser dresser) {
+    if (is_dressing(dresser)) {
+        return;                                  // one change at a time; a button that is still down counts then
+    }
+    int button = new_button(self.buttons);
+    if (button == RIGHT) {
+        pick_outfit(self, dresser, next_owned(self.chosen, 1));
+        return;
+    }
+    if (button == LEFT) {
+        pick_outfit(self, dresser, next_owned(self.chosen, 0));
+        return;
+    }
+    if (button == LEAVE) {
+        wear(dresser, self.worn);
+    }
+    if (button == LEAVE || button == CONFIRM) {
+        close_wardrobe(self);
+    }
+}
+
+func void tick_wardrobe(Wardrobe self, Dresser dresser) {
+    if (self.is_open != 0) {
+        tick_choosing(self, dresser);
+        return;
+    }
+    if (player_within(self.x, self.y, WARDROBE_NEAR)) {
+        light_marker(self.x, self.y, self.z - 1.0);
+    }
+    if (!player_within(self.x, self.y, WARDROBE_LEFT)) {
+        self.waits_for_leaving = 0;
+        return;
+    }
+    if (self.waits_for_leaving != 0 || is_dressing(dresser) || !player_within(self.x, self.y, WARDROBE_REACHED)) {
+        return;
+    }
+    open_wardrobe(self, dresser);
+}

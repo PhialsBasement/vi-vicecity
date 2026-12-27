@@ -1,0 +1,18 @@
+// Vice City's own Ammu-Nation at Ocean Beach, with the goods and prices of the first Vice City there: they hang on the wall behind the counter.
+// Phil Cassidy stands behind it.
+
+const var PHIL = 0xeb357e38621b8c2e;               // cs_phil_cassidy
+const int PHILS_LOOK = 0x3f4d392b;               // outfit_01
+const int WEAPONS_ICON = 0x3ae814fa;             // vc_radar_weapons
+const int TOO_POOR = 0x9c5bbd24;                 // VC_SHOP_POOR
+
+func Shop make_ammunation() {
+    Shop shop = make_shop(369.4, 14251.3, 3.62, 175.4, -0.0802, -0.9968, WEAPONS_ICON, TOO_POOR);
+    set_seller(shop, PHIL, PHILS_LOOK, 368.9, 14247.9, -4.6);
+    add_goods(shop, 0xf068a363, 100, 0x362c337e, 0x743d4f54, 34, 371.70, 14244.47, 6.80);        // VC_SHOP_COLT, PISTOL_MILITARY
+    add_goods(shop, 0x9b2932c5, 300, 0x241c85a2, 0x6c7d23b8, 60, 370.57, 14244.57, 6.80);        // VC_SHOP_MAC, SMG_MICRO
+    add_goods(shop, 0x3cd79040, 500, 0xf238661c, 0x90083d3b, 16, 368.95, 14244.72, 6.80);        // VC_SHOP_SHOTGUN, SHOTGUN_PUMPACTION
+    add_goods(shop, 0x5af655e5, 1000, 0x5694b416, 0x0fbfda6f, 60, 367.37, 14244.86, 6.80);        // VC_SHOP_RUGER, TACRIFLE_SPORTING
+    add_goods(shop, 0x257b789f, 200, 0, 0, 0, 365.98, 14245.00, 6.80);        // VC_SHOP_VEST
+    return shop;
+}

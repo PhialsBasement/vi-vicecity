@@ -1,0 +1,48 @@
+// Tommy's room in the Ocean View: the wardrobe on the wall past the bed, with the clothes that his missions brought, and the bed, which saves.
+
+const int CLASSIC_TOMMY = 0x3696bf4b;            // VC_FIT_CLASSIC
+const int PARTY_FIT = 0xcdb2852b;                // VC_FIT_PARTY
+const int SLEEP_AND_SAVE = 0x9d18c600;           // VC_BED
+
+const int SAFE_HOUSE = 0x6365e03e;               // vc_radar_safehouse
+
+class HotelRoom : object {
+    MapIcon icon;
+    Wardrobe wardrobe;
+    Outfit party_fit;
+    Bed bed;
+    int was_at_party;
+}
+
+func HotelRoom make_hotel_room() {
+    HotelRoom self = new HotelRoom();
+    self.icon = make_map_icon(661.2, 14469.61, 14.89, SAFE_HOUSE);
+    self.wardrobe = make_wardrobe(663.92, 14470.35, 14.4, 168.5, -0.199, -0.98);
+    Outfit classic = add_outfit(self.wardrobe, CLASSIC_TOMMY, TOMMYS_CLOTHES);
+    classic.is_owned = 1;
+    self.party_fit = add_outfit(self.wardrobe, PARTY_FIT, PARTY_SUIT);
+    self.bed = make_bed(661.254, 14468.192, 14.4, -175.0, SLEEP_AND_SAVE);
+    return self;
+}
+
+// The mission dresses him itself; from then on the main script has to know what he wears.
+func void follow_party(HotelRoom self, Dresser dresser) {
+    if (is_running(THE_PARTY)) {
+        self.was_at_party = 1;
+        return;
+    }
+    if (self.was_at_party != 0 && is_finished(THE_PARTY)) {
+        self.was_at_party = 0;
+        dresser.clothing = PARTY_SUIT;
+    }
+}
+
+func void tick_hotel_room(HotelRoom self, Dresser dresser, var saver) {
+    follow_party(self, dresser);
+    self.party_fit.is_owned = 0;
+    if (is_finished(THE_PARTY)) {
+        self.party_fit.is_owned = 1;
+    }
+    tick_wardrobe(self.wardrobe, dresser);
+    tick_bed(self.bed, saver);
+}

@@ -12,6 +12,12 @@ import scene_things
 MISSION_TEXTS = ("HELP42", "BRID_CL", "HELP44", "HELP16", "HELP19", "NEHELP1", "S_INT_B", "S_LAW_1", "LAW1_1", "LAW1_2", "LAW1_3", "LAW1_4", "NE_LAWYER", "NE_LEFT", "NECLOTH1", "NE_SHOP", "NE_POINT",
                  "S_LAW_2", "LAW2_6", "LAW2_7", "LAW2_10", "LAW2_11", "LAW2_12", "LAW2_15",
                  "NE_FIGHT", "NE_IN_CAR", "NE_LANCE", "NE_CAR", "MO_TARGET", "IN_VEH", "COK2_26")
+BUTTONS = "~n~~INPUT_MOVE_LEFT_ONLY~ ~INPUT_MOVE_RIGHT_ONLY~ Look around~n~~INPUT_FRONTEND_ACCEPT~ Buy~n~~INPUT_FRONTEND_CANCEL~ Leave"
+SHOP = {"VC_SHOP_COLT": "Colt .45  ~b~$100~b~" + BUTTONS, "VC_SHOP_MAC": "Mac-10  ~b~$300~b~" + BUTTONS, "VC_SHOP_SHOTGUN": "Shotgun  ~b~$500~b~" + BUTTONS,
+        "VC_SHOP_RUGER": "Ruger  ~b~$1,000~b~" + BUTTONS, "VC_SHOP_VEST": "Body Armor  ~b~$200~b~" + BUTTONS, "VC_SHOP_POOR": "You can't afford that."}      # ours
+WEAR = "~n~~INPUT_MOVE_LEFT_ONLY~ ~INPUT_MOVE_RIGHT_ONLY~ Change~n~~INPUT_FRONTEND_ACCEPT~ Wear~n~~INPUT_FRONTEND_CANCEL~ Leave"
+ICONS = {"vc_radar_safehouse": "Safe House", "vc_radar_weapons": "Ammu-Nation"}                 # by the icons' own names
+ROOM = {"VC_FIT_CLASSIC": "~b~Classic Tommy~b~" + WEAR, "VC_FIT_PARTY": "~b~Soiree outfit~b~" + WEAR, "VC_BED": "~INPUT_FRONTEND_ACCEPT~ Sleep and save"}
 FAILURES = {"VC_NO_MODELS": "Arrival left out: the car or Ken did not load.", "VC_NO_CAR": "Arrival left out: the car could not be made.",
             "VC_NO_OUTFIT": "Ken's clothes were not found.", "VC_NO_KEN": "Ken could not be made.",
             "VC_NO_ARRIVAL": "The scene of the arrival did not play."}       # ours; seen only if something is wrong
@@ -34,6 +40,9 @@ def main(texts, scenes, out):
     lines = {line["id"]: line["text"].removeprefix("~z~") for name in scene_things.SCENES for line in scene_things.read_scene(scenes, name)[0]["subtitles"]}
     lines.update({label: with_our_marks(text) for label, text in iv_text.read(texts, iv_text.MAIN, MISSION_TEXTS).items()})
     lines.update(FAILURES)
+    lines.update(SHOP)
+    lines.update(ROOM)
+    lines.update(ICONS)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(lines, f, ensure_ascii=False, indent=1)
     print("%d texts" % len(lines))

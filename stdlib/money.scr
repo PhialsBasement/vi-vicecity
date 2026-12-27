@@ -1,0 +1,79 @@
+// The player's money: how much there is, and paying. `player` is the game's own object of the player, as Mission.u64_d0 or players_object of the main script.
+
+const int FEE_BUSTED_DYNAMIC = 0xb302bb03;       // fees whose amount the script says
+const int FEE_WASTED_DYNAMIC = 0x927de13d;
+const int CURRENCY_CASH = 0x7c407083;
+const int FROM_WALLET = 0xe4df46d5;
+const int FROM_BANK = 0x59f0b5b9;
+const int BANK_LOSS = 2;                         // the game's statistics of what the player alone has lost
+const int WALLET_LOSS = 3;
+const int FEE_REASON = 0x039094f0;               // both as in Rockstar's calls
+const int FEE_SOURCE = 0x73988b76;
+
+// A part of the player, by its class number; 0 if there is none.
+func var player_part(var player, var part_class) {
+    if (player == 0) {
+        return 0;
+    }
+    var parts = vcall_open(1, player, shared[0x6e3b], 56);
+    if (parts == 0) {
+        return 0;
+    }
+    var found = 0;
+    if (!int(vcall_open(1, parts, shared[0x66f2], 4, engine_call(0x5, 1, part_class), &found))) {
+        return 0;
+    }
+    return found;
+}
+
+func void take_money(var money, int fee, int dollars, int account, int statistic) {        // statistic: 0 for none
+    if (dollars <= 0) {
+        return;
+    }
+    shared::func_96d489(money, fee, dollars, FEE_REASON, FEE_SOURCE, 0, 1, 0, 1, 0, account, 0, 0, 0);
+    if (statistic == 0) {
+        return;
+    }
+    var lost = box_engine(0, 1);
+    aset_ref(lost, 0, box_value(11, dollars));
+    shared::func_5640b(statistic, lost);
+}
+
+// The player's money, for the game's own functions; 0 without one.
+func var purse_of(var player) {
+    var part = player_part(player, class_id(shared[0x53a9]));
+    if (part == 0) {
+        return 0;
+    }
+    var purse = cast(shared[0x53a9], part);
+    if (!int(vcall_open(1, purse, shared[0x55df], 4))) {
+        return 0;
+    }
+    return purse;
+}
+
+func int money_of(var player) {
+    var purse = purse_of(player);
+    if (purse == 0) {
+        return 0;
+    }
+    return int(shared::func_43f0cd(purse, CURRENCY_CASH)) + int(shared::func_43e7c9(purse, CURRENCY_CASH));
+}
+
+// From the wallet, and what it lacks from the bank: Vice City has one purse. Nobody goes below nothing.
+func void charge(var player, int fee, int price, int is_loss) {
+    var purse = purse_of(player);
+    if (purse == 0) {
+        return;
+    }
+    int in_wallet = shared::func_43f0cd(purse, CURRENCY_CASH);
+    int in_bank = shared::func_43e7c9(purse, CURRENCY_CASH);
+    int from_wallet = min_int(price, in_wallet);
+    take_money(purse, fee, from_wallet, FROM_WALLET, is_loss * WALLET_LOSS);
+    take_money(purse, fee, min_int(price - from_wallet, in_bank), FROM_BANK, is_loss * BANK_LOSS);
+}
+
+func int min_int(int a, int b) {
+    if (a < b) { return a; }
+    return b;
+}

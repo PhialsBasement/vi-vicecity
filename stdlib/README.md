@@ -25,6 +25,11 @@ money, then the next mission is offered. `load_mission_end()` some seconds befor
 | `actors.scr` | people (`make_person_later`, always with a look by name), cars (`make_car_later`) and cameras |
 | `companion.scr` | somebody who comes along |
 | `clothes.scr` | what Tommy wears |
+| `money.scr` | how much the player has, and paying |
+| `shop.scr` | a shop: a seller, a marker, goods to look at and buy |
+| `buttons.scr` | choosing with four buttons |
+| `wardrobe.scr` | changing into an outfit that the player has |
+| `bed.scr` | sleeping and saving |
 
 `game/` is the main script's own. The main script includes `common`, `scenes`, `actors` and `clothes` one by one.
 Rockstar's class can tick a stage twice in a frame: draw by `GET_FRAME_COUNT`, count by the clock.

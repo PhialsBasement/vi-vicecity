@@ -1,0 +1,94 @@
+// A bed that saves: the player walks up to it and presses the button; the screen goes black, six hours pass, and the game saves.
+// The save is the game's own autosave, asked for at once.
+
+native int GET_CLOCK_HOURS() = 0x03cd0e10;
+native int GET_CLOCK_MINUTES() = 0x03cd0e60;
+
+const float BED_REACHED = 0.9;                   // metres
+const int SLEEPS = 6;                            // hours, as in the original
+const int FALLING_ASLEEP = 1000;                 // milliseconds
+const int ASLEEP = 1500;
+const int AWAKE = 0;                             // steps
+const int GOING_DARK = 1;
+const int DARK = 2;
+
+class Bed : object {
+    float x;                                     // where the player stands; z a metre over the floor
+    float y;
+    float z;
+    float heading;                               // degrees
+    int text;                                    // label: the button
+    int help;
+    int step;
+    int since;
+    Buttons buttons;
+}
+
+func Bed make_bed(float x, float y, float z, float heading, int text) {
+    Bed self = new Bed();
+    self.x = x;
+    self.y = y;
+    self.z = z;
+    self.heading = heading;
+    self.text = text;
+    self.buttons = new Buttons();
+    return self;
+}
+
+func void go_to_step(Bed self, int step) {
+    self.step = step;
+    self.since = GET_GAME_TIMER();
+}
+
+func void leave_bed(Bed self) { self.help = change_help(self.help, 0); }
+
+func void fall_asleep(Bed self) {
+    leave_bed(self);
+    hold_player(1);
+    BEGIN_BLACKOUT(BLACKOUT, FALLING_ASLEEP, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+    go_to_step(self, GOING_DARK);
+}
+
+func void sleep(Bed self) {
+    SET_CLOCK_TIME((GET_CLOCK_HOURS() + SLEEPS) % 24, GET_CLOCK_MINUTES(), 0, 0);
+    put_player(self.x, self.y, self.z, self.heading);
+    go_to_step(self, DARK);
+}
+
+// saver: the game's autosave service (shared 0x21d4); its method 4 saves as soon as it may, without the usual wait between two.
+func void wake_up(Bed self, var saver) {
+    hold_player(0);
+    END_BLACKOUT(BLACKOUT, FALLING_ASLEEP, BLACKOUT_KIND);
+    go_to_step(self, AWAKE);
+    if (saver != 0) {
+        shared::func_66f0c9(saver, 1, 0);
+    }
+}
+
+func void tick_bed(Bed self, var saver) {
+    if (self.step == GOING_DARK) {
+        if (GET_GAME_TIMER() - self.since > FALLING_ASLEEP) {
+            sleep(self);
+        }
+        return;
+    }
+    if (self.step == DARK) {
+        if (GET_GAME_TIMER() - self.since > ASLEEP) {
+            wake_up(self, saver);
+        }
+        return;
+    }
+    if (!player_within(self.x, self.y, BED_REACHED)) {
+        if (self.help != 0) {
+            leave_bed(self);
+        }
+        begin_buttons(self.buttons);
+        return;
+    }
+    if (self.help == 0) {
+        self.help = change_help(0, self.text);
+    }
+    if (new_button(self.buttons) == CONFIRM) {
+        fall_asleep(self);
+    }
+}

@@ -6,10 +6,11 @@ native void SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(var[2] entity, var[2] positi
 native int GET_GAME_TIMER() = 0x03e85810;                                                         // milliseconds
 native int REQUEST_TEXTS(int table) = 0x044cb470;                                                // and keeps them
 native var MAKE_MESSAGE(int table, int label, var values) = 0x037589b0;
-native int SHOW_BOX(var box) = 0x044c1970;
+native int SHOW_BOX(var box) = 0x044c1970;                                                       // its number
+native void REMOVE_OF_SCREEN(int kind, int number) = 0x044bd300;                                 // at once; kind 4 is a box (shared @4fda4e)
 native int BLIP_ADD_FOR_COORDS(int style, var[2] at) = 0x044bbfe0;
 native void REMOVE_BLIP(var blip) = 0x044c2080;
-native void SET_BLIP_SPRITE(int blip, int icon, int p2) = 0x044c29c0;
+native void SET_BLIP_SPRITE(int blip, int icon, int with_name) = 0x044c29c0;                       // with_name: the text whose label is the icon's name
 native int BLIP_ADD_MODIFIER(int blip, int modifier) = 0x044bc2f0;
 native void SET_GPS_ROUTE_TO_BLIP(int kind, int blip) = 0x045043d0;                               // kind 0 is the player's own waypoint, which Rockstar's missions set
 native void CLEAR_GPS_ROUTE(int kind) = 0x044fcf20;
@@ -17,6 +18,8 @@ native void DRAW_LIGHT_WITH_RANGE(var[2] at, int red, int green, int blue, float
 native void REQUEST_STREAMED_TEXTURE_DICT(var name, int p1) = 0x044c2420;                        // and keeps it while the script runs
 native int HAS_STREAMED_TEXTURE_DICT_LOADED(var name) = 0x044bfb00;
 
+const int A_BOX = 4;
+const float UNTIL_REMOVED = -1.0;                // as a box's time
 const int HELP_BOX = 0xede11bcf;                 // the part of the screen
 const int STORY_TITLE = 0x5c512fb8;              // the look that all of the story's titles have
 const int OUR_TEXTS = 0xe1335bf7;                // joaat vcint, the table that all of these are in
@@ -48,15 +51,28 @@ func float radians(float degrees) { return degrees * RADIANS; }
 
 // A box with help, built as shared func_34289f does, but with the table that its text is in: the game's own service names none, and then only the tables
 // that are always loaded are searched.
-func void show_help_of(int table, int label, int milliseconds) {
+func int make_help(int table, int label, float seconds) {
     var box = new s2049000[0x508]();
     box.u32_8 = HELP_BOX;
-    box.u32_c = float(milliseconds) / 1000.0;
+    box.u32_c = seconds;
     box.ref_20 = MAKE_MESSAGE(table, label, box_engine(0, 0));
-    SHOW_BOX(box);
+    return SHOW_BOX(box);
 }
 
+func void show_help_of(int table, int label, int milliseconds) { make_help(table, label, float(milliseconds) / 1000.0); }
+
 func void show_help(int label, int milliseconds) { show_help_of(OUR_TEXTS, label, milliseconds); }
+
+// Help that stays, and gives way at once to the next. box: the number of the one before, or 0. Returns the new one's; label 0 shows none.
+func int change_help(int box, int label) {
+    if (box != 0) {
+        REMOVE_OF_SCREEN(A_BOX, box);
+    }
+    if (label == 0) {
+        return 0;
+    }
+    return make_help(OUR_TEXTS, label, UNTIL_REMOVED);
+}
 
 // A mission's name in the lower right corner, as s35b000 func_0b6e2 shows those of Rockstar's story as they begin.
 func void show_mission_name(int label) {
@@ -119,4 +135,42 @@ func void blink_objective(Objective self, int time, float x, float y, float z) {
     if (time >= BLINKING) {
         lead_to_objective(self);
     }
+}
+
+// A place that is on the map for good, with an icon of Vice City's (vc_blips) and the text of the same name.
+const var ICON_PICTURES = 0x8d9b4af1d7a13bc2;    // vc_blips; the map shows no picture of one that is not loaded, and does not look again
+
+class MapIcon : object {
+    float x;
+    float y;
+    float z;
+    int icon;
+    int blip;
+}
+
+func MapIcon make_map_icon(float x, float y, float z, int icon) {
+    MapIcon self = new MapIcon();
+    self.x = x;
+    self.y = y;
+    self.z = z;
+    self.icon = icon;
+    REQUEST_STREAMED_TEXTURE_DICT(ICON_PICTURES, 0);
+    return self;
+}
+
+// Each frame: whether it is to be seen now.
+func void show_map_icon(MapIcon self, bool is_wanted) {
+    if (!is_wanted) {
+        if (self.blip != 0) {
+            int blip = self.blip;
+            REMOVE_BLIP(&blip);
+            self.blip = 0;
+        }
+        return;
+    }
+    if (self.blip != 0 || HAS_STREAMED_TEXTURE_DICT_LOADED(ICON_PICTURES) == 0) {
+        return;
+    }
+    self.blip = BLIP_ADD_FOR_COORDS(BLIP_STYLE_OBJECTIVE, position_of(self.x, self.y, self.z));
+    SET_BLIP_SPRITE(self.blip, self.icon, 1);
 }

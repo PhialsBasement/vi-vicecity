@@ -1,0 +1,52 @@
+// Choosing among things with four buttons: each press counts once, and one that was down already counts for nothing.
+
+const int WALKING = 0;                           // groups of controls
+const int MENU = 2;
+const int LEFT = 0x7065027d;                     // joaat input_move_left_only and so on
+const int RIGHT = 0xb4e465b4;
+const int LEAVE = 0xcefd9220;                    // input_enter: into a car
+const int CONFIRM = 0xc7b5340a;                  // input_frontend_accept: Enter
+const int MENU_LEFT = 0xa65ebab4;                // input_frontend_left: the arrow
+const int MENU_RIGHT = 0xdeb34313;
+const int MENU_BACK = 0x156f7119;                // input_frontend_cancel
+const int ANY_BUTTON = -1;
+
+class Buttons : object {
+    int held;                                    // the one that is down
+}
+
+func void begin_buttons(Buttons self) { self.held = ANY_BUTTON; }
+
+func bool is_down(int walking, int menu) {
+    return (walking != 0 && IS_CONTROL_PRESSED(WALKING, walking) != 0) || IS_CONTROL_PRESSED(MENU, menu) != 0;
+}
+
+func int button_now() {
+    if (is_down(LEFT, MENU_LEFT)) {
+        return LEFT;
+    }
+    if (is_down(RIGHT, MENU_RIGHT)) {
+        return RIGHT;
+    }
+    if (is_down(CONFIRM, CONFIRM)) {
+        return CONFIRM;
+    }
+    if (is_down(LEAVE, MENU_BACK)) {
+        return LEAVE;
+    }
+    return 0;
+}
+
+// The button that went down in this frame, or 0.
+func int new_button(Buttons self) {
+    int down = button_now();
+    if (down == 0) {
+        self.held = 0;
+        return 0;
+    }
+    if (self.held != 0) {
+        return 0;
+    }
+    self.held = down;
+    return down;
+}

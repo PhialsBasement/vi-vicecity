@@ -35,7 +35,7 @@ m.code, m.a, m.l, m.depth, m.next, m.stack = c,0,0,0,0,[]
 def call(f,*a): m.frame=STACK; return m.run(c,P[f],list(a))
 def scope():
     s=m.allocate(16,0); p=m.allocate(16,0); t=m.allocate(96,number('scriptbase',0x187)); m.memory[t+8]=m.make('array',ROOT,0); m.memory[s+8]=p; m.memory[p+8]=t; return s
-OURS=[n for f in 'game/start.scr game/respawn.scr game/fees.scr vicecity.scr stdlib/clothes.scr game/intro.scr game/ride.scr game/parking.scr game/parked_spots.scr game/story.scr game/graph.scr game/launch.scr game/services.scr'.split() for n in re.findall(r'^class (\w+) :', open('../' + f).read(), re.M)]
+OURS=[n for f in 'game/start.scr game/respawn.scr stdlib/money.scr game/fees.scr vicecity.scr stdlib/clothes.scr stdlib/buttons.scr stdlib/shop.scr stdlib/wardrobe.scr stdlib/bed.scr game/ammunation.scr game/intro.scr game/ride.scr game/parking.scr game/parked_spots.scr game/story.scr game/graph.scr game/hotel_room.scr game/launch.scr game/services.scr'.split() for n in re.findall(r'^class (\w+) :', open('../' + f).read(), re.M)]
 def libcall(l,at,*a): m.frame=STACK; m.code, m.a, m.l, m.depth, m.next, m.stack = c,0,0,0,0,[]; return m.run(lib(l),at,list(a))
 def tick_all(s):
     done=0; things=m.slot(m.slot(s+8)+8); a=m.slot(things+8)
