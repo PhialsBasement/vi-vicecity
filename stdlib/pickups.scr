@@ -1,0 +1,87 @@
+// A thing to pick up, as Vice City shows them: it floats and turns, with a pink border, and is the player's as he walks into it. Each is a scene of the pack that has the thing
+// (converter/mission_scenes.py). make_floating_item, then tick_floating_item each frame until it says that he has it.
+
+const float ITEM_SEEN_FROM = 60.0;               // metres
+const float ITEM_TAKEN_FROM = 1.3;
+const float ITEM_HEIGHT = 0.5;                   // over the place that it is given
+
+class FloatingItem : object {
+    var plays;                                   // the scene, 0 while he is far away
+    var plays_next;                              // the same again, asked for ahead so that it does not go out
+    int scene;
+    float x;                                     // in the world
+    float y;
+    float z;
+    int is_taken;
+}
+
+func FloatingItem make_floating_item(int scene, float x, float y, float z) {
+    FloatingItem self = new FloatingItem();
+    self.scene = scene;
+    self.x = x;
+    self.y = y;
+    self.z = z;
+    return self;
+}
+
+func var ask_for_item(FloatingItem self) {
+    var scene = CREATE_ANIM_SCENE(self.scene, SCENE_FLAGS, 0, 0, 1);
+    if (scene != 0) {
+        move_scene(scene, position_of(self.x, self.y, self.z + ITEM_HEIGHT), 0.0);
+        request_scene(scene);
+    }
+    return scene;
+}
+
+func void hide_item(FloatingItem self) {
+    if (self.plays != 0) {
+        stop_scene(self.plays);
+        self.plays = 0;
+    }
+    if (self.plays_next != 0) {
+        stop_scene(self.plays_next);
+        self.plays_next = 0;
+    }
+}
+
+func void show_item(FloatingItem self) {
+    if (self.scene == 0) {
+        return;
+    }
+    if (self.plays_next == 0) {
+        self.plays_next = ask_for_item(self);
+        return;
+    }
+    if ((self.plays != 0 && !is_scene_over(self.plays)) || !is_scene_ready(self.plays_next)) {
+        return;
+    }
+    if (self.plays != 0) {
+        stop_scene(self.plays);
+    }
+    start_scene(self.plays_next);
+    self.plays = self.plays_next;
+    self.plays_next = 0;
+}
+
+func void take_item(FloatingItem self) {
+    self.is_taken = 1;
+    hide_item(self);
+}
+
+// may_take: he is on foot and free. Whether he has it.
+func bool tick_floating_item(FloatingItem self, bool may_take) {
+    if (self.is_taken != 0) {
+        return true;
+    }
+    if (!player_within(self.x, self.y, ITEM_SEEN_FROM)) {
+        hide_item(self);
+        return false;
+    }
+    show_item(self);
+    light_marker(self.x, self.y, self.z);
+    if (may_take && player_within(self.x, self.y, ITEM_TAKEN_FROM)) {
+        take_item(self);
+        return true;
+    }
+    return false;
+}

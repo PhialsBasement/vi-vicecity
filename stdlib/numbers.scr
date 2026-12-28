@@ -1,0 +1,91 @@
+// Distances and angles
+
+native float GET_HEADING_FROM_VECTOR_2D(float x, float y) = 0x03e85ab0;             // radians, 0 to 2 pi (headerdata func_cce88 compares it with a heading)
+
+native int GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(var[2] at, var to_z, var to_slope) = 0x03e85910;            // to_slope: 16 bytes at a multiple of 16, or 0 for not asked; with less the game crashes
+
+const float FEELS_FROM = 1.5;                    // metres over a place, from where the ground is looked for
+const float SAME_GROUND = 1.6;
+const float HALF_TURN = 3.14159265;              // radians
+const float SAME_HEIGHT = 1.5;                   // metres: who sits or stands is not as high in both games
+const int ROOT_STEPS = 24;                       // enough for any distance in the city
+
+// The height of the ground at a place in the world; the place's own where none is found
+func float ground_at(float x, float y, float z) {
+    var found = 0;
+    if (GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(position_of(x, y, z + FEELS_FROM), &found, 0) == 0) {
+        return z;
+    }
+    float ground = found;                        // the native writes a real number
+    if (ground < z - SAME_GROUND || ground > z + SAME_GROUND) {
+        return z;                                // of something else: the water under a dock, a roof
+    }
+    return ground;
+}
+
+// Newton's method: the compiler has no square root.
+func float root_of(float square) {
+    if (square <= 0.0) {
+        return 0.0;
+    }
+    float root = 1.0;
+    if (square > 1.0) {
+        root = square;
+    }
+    int i = 0;
+    while (i < ROOT_STEPS) {
+        root = (root + square / root) * 0.5;
+        i += 1;
+    }
+    return root;
+}
+
+func float absolute(float value) {
+    if (value < 0.0) {
+        return -value;
+    }
+    return value;
+}
+
+func float distance_of(float dx, float dy, float dz) {
+    float height = dz;
+    if (absolute(height) < SAME_HEIGHT) {
+        height = 0.0;
+    }
+    return root_of(dx * dx + dy * dy + height * height);
+}
+
+func bool is_between(float value, float one, float other) { return (value - one) * (value - other) <= 0.0; }
+
+// How far a look goes up, in radians
+func float pitch_of(float dx, float dy, float dz) {
+    float pitch = GET_HEADING_FROM_VECTOR_2D(-dz, root_of(dx * dx + dy * dy));
+    if (pitch > HALF_TURN) {
+        return pitch - 2.0 * HALF_TURN;
+    }
+    return pitch;
+}
+
+// Sine and cosine of degrees, by their series: the compiler has none.
+const float FULL_TURN = 360.0;
+
+func float cosine(float degrees) { return sine(degrees + 90.0); }
+
+func float sine(float degrees) {
+    float left = degrees - float(int(degrees / FULL_TURN)) * FULL_TURN;
+    if (left > 180.0) {
+        left = left - FULL_TURN;
+    }
+    if (left < -180.0) {
+        left = left + FULL_TURN;
+    }
+    if (left > 90.0) {
+        left = 180.0 - left;
+    }
+    if (left < -90.0) {
+        left = -180.0 - left;
+    }
+    float x = left * RADIANS;
+    float square = x * x;
+    return x * (1.0 - square / 6.0 * (1.0 - square / 20.0 * (1.0 - square / 42.0 * (1.0 - square / 72.0))));
+}

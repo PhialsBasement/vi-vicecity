@@ -5,3 +5,7 @@ research/
 game/services.scr
 # written by converter/parked_cars.py from the places of the original game
 game/parked_spots.scr
+# translated by converter/translate_mission.py from the original game's scripts
+missions/*.scr
+# written by converter/build_story.py from the original's scripts
+game/missions.scr

@@ -1,0 +1,253 @@
+// The player: his number, his control, and keys
+
+const int MOVE_LR = 0x4d8fb4c1;                  // joaat input_move_lr and so on
+const int MOVE_UD = 0xfda83190;
+const int ENTER = 0xcefd9220;
+const int VEHICLE_EXIT = 0xfefab9b4;
+const int ATTACK = 0x07ce1e61;
+const int KEY_ENTER = 28;                        // of a keyboard, as GTA IV numbers them
+const int KEY_LEFT_SHIFT = 42;
+const int KEY_RIGHT_SHIFT = 54;
+
+class IvPlayer : object {
+    int is_held;
+    int is_car_held;
+    int has_let_go;                              // of the keys, since he was held: one that was down before counts for nothing
+    int is_named;                                // the mission's name was shown
+    int wanted;                                  // ALTER_WANTED_LEVEL: a level that is to come, and whether there is one
+    int has_wanted;
+    Dresser dresser;                             // while he puts something on
+}
+
+static IvPlayer iv_player;
+
+func int iv_GET_PLAYER_ID() { return 0; }
+func int iv_CONVERT_INT_TO_PLAYERINDEX(int player) { return player; }
+func int iv_PLAYER_HAS_CHAR(int player) { return 1; }
+func void iv_GET_PLAYER_CHAR(int player, int into) { iv_put(into, THE_PLAYER); }
+
+// Held: he does only what the script says, and his car stands. A mission's name shows as he is free for the first time.
+func void iv_SET_PLAYER_CONTROL_ADVANCED(int player, int is_free, int p2, int p3) {
+    if (is_free == 0) {
+        iv_player.is_held = 1;
+        iv_player.has_let_go = 0;
+        iv_hold_car();
+        return;
+    }
+    iv_player.is_held = 0;
+    IvThing player = iv_look(THE_PLAYER);
+    if (player.draws_at == 0) {
+        player.drawn = 0;                        // from now on he has in his hand what he likes
+    }
+    iv_free_car();
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
+    if (iv_player.is_named == 0) {
+        iv_player.is_named = 1;
+        show_mission_name(mission_title());
+    }
+}
+
+func void iv_hold_car() {
+    if (player_drives()) {
+        iv_player.is_car_held = 1;
+        hold_player(1);
+    }
+}
+
+func void iv_free_car() {
+    if (iv_player.is_car_held != 0) {
+        iv_player.is_car_held = 0;
+        hold_player(0);
+    }
+}
+
+func bool iv_is_key_down() { return IS_CONTROL_PRESSED(0, ACCEPT) != 0 || IS_CONTROL_PRESSED(0, SPRINT) != 0; }
+
+// The radio-controlled toys: who flies one has no door to get out by, so he sits in it until the script says something else; and what its engine has when he gets in is a whole one.
+const var IV_TOY_HELICOPTER = 0x0cd0aa88575d2a73;       // vcrcheli
+const var IV_TOY_PLANE = 0x5f806b82061cf0f2;            // vcrcplane
+
+static int iv_toy;                               // the one that the player sits in, by its number
+static float iv_toy_engine;                      // its engine's health as he got in
+
+func bool iv_is_toy(int car) {
+    var model = iv_look(car).stand_in;
+    return same(model, IV_TOY_HELICOPTER) != 0 || same(model, IV_TOY_PLANE) != 0;
+}
+
+func bool iv_flies_toy(IvThing player) { return player.car != 0 && player.rider.is_at_once != 0 && iv_is_toy(player.car); }
+
+func void iv_note_toy(int car) {
+    if (iv_toy == car || !iv_is_toy(car)) {
+        return;
+    }
+    iv_toy = car;
+    iv_toy_engine = GET_VEHICLE_ENGINE_HEALTH(iv_entity(car));
+}
+
+// While he may do nothing, nothing happens to the toy either.
+func void iv_guard_toy(IvThing player) {
+    if (iv_flies_toy(player) && iv_is_real(player.car)) {
+        SET_ENTITY_INVINCIBLE(iv_entity(player.car), iv_player.is_held);
+    }
+}
+
+// Told to be in a car at once, he is put there the moment that it is here, out of whatever he sits in now; again after a while, until the game says that he sits there.
+func void iv_put_player_into_car(IvThing player) {
+    if (player.car != 0 && player.rider.is_at_once != 0 && iv_is_gunship(player.car) && iv_is_real(player.car)) {
+        iv_board_gunship(player);
+        return;
+    }
+    bool is_done = player.rider.has_sat != 0 && !iv_is_toy(player.car);
+    if (player.car == 0 || player.rider.is_at_once == 0 || is_done || !iv_is_real(player.car) || iv_IS_CAR_DEAD(player.car) != 0) {
+        return;
+    }
+    if (IS_PED_SITTING_IN_VEHICLE(PLAYER_PED_ID(), iv_entity(player.car)) != 0) {
+        if (player.rider.has_sat == 0 && iv_player.is_held != 0) {
+            iv_hold_car();
+        }
+        player.rider.has_sat = 1;
+        player.rider.told_at = 0;
+        iv_note_toy(player.car);
+        return;
+    }
+    if (player.rider.told_at != 0 && GET_GAME_TIMER() - player.rider.told_at < SITS_AGAIN) {
+        return;                                  // told every frame he would never get to it
+    }
+    player.rider.told_at = GET_GAME_TIMER();
+    iv_free_car();                               // the one that he was held in is not to stay so
+    if (IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID()) != 0) {
+        CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);      // out of the other one first
+    }
+    SET_PED_INTO_VEHICLE(PLAYER_PED_ID(), iv_entity(player.car), player.rider.seat);
+}
+
+// Told to get out of a car, he is out of it: by himself, or after a while he is put beside it.
+const int GETS_OUT_WITHIN = 2000;                // milliseconds for him to begin: Phnom Penh '86's helicopter is down for some 5 seconds
+const float BESIDE_CAR = -2.5;                   // metres across it, to its left
+
+static int iv_told_out_at;                       // 0: he is not getting out
+
+func void iv_let_player_out() {
+    iv_told_out_at = GET_GAME_TIMER();
+    TASK_LEAVE_ANY_VEHICLE(PLAYER_PED_ID(), 0, 0);
+}
+
+func void iv_tick_way_out(IvThing player) {
+    if (iv_told_out_at == 0) {
+        return;
+    }
+    if (player.car != 0 || IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID()) == 0) {
+        iv_told_out_at = 0;                      // he is to sit somewhere again, or he is getting out
+        return;
+    }
+    if (GET_GAME_TIMER() - iv_told_out_at < GETS_OUT_WITHIN) {
+        return;
+    }
+    iv_told_out_at = 0;
+    var car[2] = GET_VEHICLE_PED_IS_USING(PLAYER_PED_ID(), 0);
+    var beside[2] = GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car, position_of(BESIDE_CAR, 0.0, 0.0));
+    CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
+    _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), beside, GET_ENTITY_HEADING(car), 0, 1, -1.0);
+}
+
+func void iv_tick_player() {
+    IvThing player = iv_look(THE_PLAYER);
+    iv_put_player_into_car(player);
+    iv_tick_way_out(player);
+    iv_guard_toy(player);
+    iv_tick_gunner(player);
+    if (iv_things.are_hidden == 0 && player.is_busy != 0) {
+        iv_draw(THE_PLAYER, player);
+        iv_tick_animation(THE_PLAYER, player);
+        if (player.draws_at == 0 && player.animation == 0) {
+            player.is_busy = 0;
+        }
+    }
+    if (iv_player.dresser != 0) {
+        tick_dressing(iv_player.dresser);
+    }
+    if (iv_player.is_held == 0) {
+        return;
+    }
+    if (!iv_is_key_down()) {
+        iv_player.has_let_go = 1;
+    }
+    DISABLE_CONTROL_ACTION(0, MOVE_LR, 1);
+    DISABLE_CONTROL_ACTION(0, MOVE_UD, 1);
+    DISABLE_CONTROL_ACTION(0, ENTER, 1);
+    DISABLE_CONTROL_ACTION(0, VEHICLE_EXIT, 1);
+    DISABLE_CONTROL_ACTION(0, ATTACK, 1);
+}
+
+// Enter is GTA VI's button to accept, shift its sprint; no others of the original's keys to skip something have one.
+func int iv_IS_GAME_KEYBOARD_KEY_PRESSED(int key) {
+    if (iv_player.has_let_go == 0) {
+        return 0;
+    }
+    if (key == KEY_ENTER) {
+        return IS_CONTROL_PRESSED(0, ACCEPT);
+    }
+    if (key == KEY_LEFT_SHIFT || key == KEY_RIGHT_SHIFT) {
+        return IS_CONTROL_PRESSED(0, SPRINT);
+    }
+    return 0;
+}
+
+native int _IS_PED_PRESSING_HORN(var[2] ped) = 0x04bd1390;
+
+func int iv_IS_PLAYER_PRESSING_HORN(int player) { return _IS_PED_PRESSING_HORN(PLAYER_PED_ID()); }
+
+// Something to wear: the mission's own file gives outfit_of(number), a set of clothes.scr, or NO_OUTFIT.
+const int NO_OUTFIT = -1;
+const int WHOLE_OUTFIT = 1;                      // a part of the body, in GTA IV's scripts
+
+func void iv_SET_CHAR_COMPONENT_VARIATION(int ped, int part, int number, int texture) {
+    if (ped != THE_PLAYER || part != WHOLE_OUTFIT || outfit_of(number) == NO_OUTFIT) {
+        return;
+    }
+    iv_player.dresser = new Dresser();
+    iv_player.dresser.clothing = outfit_of(number);
+    begin_dressing(iv_player.dresser);
+}
+
+// The police, by ../police.scr
+func void iv_ALTER_WANTED_LEVEL(int player, int level) {
+    iv_player.wanted = level;
+    iv_player.has_wanted = 1;
+}
+
+func void iv_APPLY_WANTED_LEVEL_CHANGE_NOW(int player) {
+    if (iv_player.has_wanted != 0) {
+        iv_player.has_wanted = 0;
+        set_wanted(iv_player.wanted);
+    }
+}
+
+func void iv_CLEAR_WANTED_LEVEL(int player) { set_wanted(0); }
+func int iv_IS_WANTED_LEVEL_GREATER(int player, int level) { return stars() > level; }
+func void iv_SET_MAX_WANTED_LEVEL(int level) { set_most_wanted(level); }
+func void iv_SET_POLICE_IGNORE_PLAYER(int player, int is_on) { make_police_blind(is_on); }
+
+// Money. The script's own payments while a mission goes on; its reward is the library's.
+func void iv_ADD_SCORE(int player, int dollars) { pay(iv_stages.mission, float(dollars)); }
+
+func void iv_STORE_SCORE(int player, int into) {
+    Mission mission = iv_stages.mission;
+    iv_put(into, money_of(mission.u64_d0));
+}
+
+func void iv_clear_player() {
+    iv_told_out_at = 0;
+    iv_set_gunner(0);
+    iv_drop_carrier();
+    iv_free_car();
+    iv_player.is_held = 0;
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
+    police_as_usual();
+    iv_undress_player();
+    if (iv_look(THE_PLAYER).is_invincible != 0) {
+        iv_SET_PLAYER_INVINCIBLE(0, 0);
+    }
+    iv_end_animation(iv_look(THE_PLAYER));
+}

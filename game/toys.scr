@@ -1,0 +1,42 @@
+// The radio-controlled helicopter and plane, 1.5 m long: who flies one sits in it, as in the original, and is not seen. They have no door, so the exit button puts him beside it.
+// The helicopter is steered by the loader mod (toy_controls.rs), which can read the number pad.
+
+const var TOY_HELICOPTER = 0x0cd0aa88575d2a73;   // vcrcheli
+const var TOY_PLANE = 0x5f806b82061cf0f2;        // vcrcplane
+
+const int LOOK_LR = 0xa987235f;                  // joaat input_look_lr and so on
+const int LOOK_UD = 0xd2047988;
+
+class Toys : object {
+    int is_flying;
+}
+
+func bool is_player_in_toy() {
+    var ped[2] = PLAYER_PED_ID();
+    if (IS_PED_SITTING_IN_ANY_VEHICLE(ped) == 0) {
+        return false;
+    }
+    var vehicle[2] = GET_VEHICLE_PED_IS_USING(ped, 0);
+    var model = GET_ENTITY_MODEL(load64(&vehicle, 0), load64(&vehicle, 8));
+    return same(model, TOY_HELICOPTER) != 0 || same(model, TOY_PLANE) != 0;
+}
+
+func void tick_toys(Toys self, bool may_get_out) {
+    if (!is_player_in_toy()) {
+        if (self.is_flying != 0) {
+            self.is_flying = 0;
+            SET_ENTITY_VISIBLE(PLAYER_PED_ID(), 1);
+        }
+        return;
+    }
+    if (self.is_flying == 0) {
+        _RESET_GAMEPLAY_CAM_HEADING_AND_PITCH();
+    }
+    self.is_flying = 1;
+    DISABLE_CONTROL_ACTION(0, LOOK_LR, 1);       // the camera follows by itself: put back behind the toy each frame, it shook
+    DISABLE_CONTROL_ACTION(0, LOOK_UD, 1);
+    SET_ENTITY_VISIBLE(PLAYER_PED_ID(), 0);
+    if (may_get_out && IS_CONTROL_PRESSED(WALKING, VEHICLE_EXIT) != 0) {
+        CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
+    }
+}

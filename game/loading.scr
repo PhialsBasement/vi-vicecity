@@ -1,0 +1,137 @@
+// Where a loaded save goes on: at the bed or door where it was made, else at the safe house that he bought last, else in the hotel. The game's own spawn puts him there: the spots are in the
+// map (`homes.zmt`, from build_zones.py), and nothing here moves him.
+
+const int SAVE_SPOTS = 0xbf09aff1;               // joaat vicecity_map/homes
+const float SAVED_AT = 10.0;                     // metres: as far as this from a bed or door the save was made there
+const float SAME_FLOOR = 3.0;
+const int LONGEST_WAIT = 900;                    // frames for the save's progress; then he goes where the place alone says
+const float NOWHERE = 1000000.0;
+
+static Bed waking_bed;                           // chosen once
+
+// The numbers of the finished nodes in the save, in the order in which they were finished
+func int finished_count() { return story_graph.gate.u64_30.u64_10.u32_10; }
+func int finished_node(int index) { return load32(aref(story_graph.gate.u64_30.u64_10.u64_8, index), 0); }
+
+func bool is_progress_read() { return story_graph != 0 && int(story_graph.gate.u8_54) != 0; }
+
+func int home_of(int node) {
+    int i = 0;
+    while (i < home_count()) {
+        Home home = home_at(i);
+        if (home.node == node) {
+            return i;
+        }
+        i += 1;
+    }
+    return -1;
+}
+
+func bool is_in_progress(int node) {
+    int i = 0;
+    while (i < finished_count()) {
+        if (finished_node(i) == node) {
+            return true;
+        }
+        i += 1;
+    }
+    return false;
+}
+
+// Metres, squared; far away if it is on another floor
+func float saved_from(Bed bed) {
+    if (absolute(saved_z - bed.z) > SAME_FLOOR) {
+        return NOWHERE;
+    }
+    float dx = saved_x - bed.x;
+    float dy = saved_y - bed.y;
+    return dx * dx + dy * dy;
+}
+
+func Bed bed_of_save() {
+    Bed nearest = make_hotel_bed();
+    float distance = saved_from(nearest);
+    int i = 0;
+    while (i < home_count()) {
+        Home home = home_at(i);
+        if (saved_from(home.bed) < distance && is_in_progress(home.node)) {
+            nearest = home.bed;
+            distance = saved_from(nearest);
+        }
+        i += 1;
+    }
+    if (distance > SAVED_AT * SAVED_AT) {
+        Bed none;
+        return none;
+    }
+    return nearest;
+}
+
+func Bed last_safe_house() {
+    int i = finished_count() - 1;
+    while (i >= 0) {
+        int number = home_of(finished_node(i));
+        if (number >= 0) {
+            Home home = home_at(number);
+            if (home.icon != 0) {
+                return home.bed;
+            }
+        }
+        i -= 1;
+    }
+    return make_hotel_bed();
+}
+
+func Bed choose_waking_bed() {
+    Bed bed = bed_of_save();
+    if (bed == 0) {
+        return last_safe_house();
+    }
+    return bed;
+}
+
+// The game's spawn at the start of a session, which waits until it is known where to
+class LoadSpawn : s151c000[0x1723] {
+    int waited;
+    method 4 = spawn_when_known;                 // whether he may spawn, asked each frame
+}
+
+func int spawn_when_known(LoadSpawn self) {
+    if (from_save == 0) {
+        return s151c000::func_3407fd(self);
+    }
+    if (!is_progress_read() && self.waited < LONGEST_WAIT) {
+        self.waited = self.waited + 1;
+        return 0;
+    }
+    if (waking_bed == 0) {
+        waking_bed = choose_waking_bed();
+        var place[4];
+        memset(&place, 0, 32);
+        place.blk16_0 = position_of(waking_bed.x, waking_bed.y, waking_bed.z);
+        var wanted[6];
+        memset(&wanted, 0, 48);
+        shared::func_3f399a(&wanted, place);
+        self.blk48_48 = wanted;
+    }
+    return s151c000::func_3407fd(self);
+}
+
+func int area_of_spawn(RespawnArea self) {
+    if (from_save == 0 || waking_bed == 0) {
+        return respawn_area(self);
+    }
+    self.provider.blk16_168 = position_of(waking_bed.x, waking_bed.y, waking_bed.z);
+    return _GET_SCRIPT_AREA_FROM_NAME_HASH(SAVE_SPOTS);
+}
+
+// manager: what s151c000 func_2b8d8e has made; ours is made of the same parts
+func var with_vice_city_respawns(var manager) {
+    LoadSpawn ours = new LoadSpawn();
+    s151c000::func_1a09d2(ours, manager.ref_78, manager.u32_a0, manager.ref_10, manager.ref_30, manager.ref_88, manager.ref_80, manager.ref_b8, manager.ref_98, manager.ref_90, manager.ref_b0, manager.ref_c0, manager.ref_c8, manager.ref_d0, manager.ref_d8, manager.ref_e0, manager.ref_e8, manager.ref_f0, manager.ref_f8);
+    RespawnArea area = new RespawnArea();
+    area.provider = manager.ref_10;
+    area.provider.ref_2d0 = engine_new(2, 0, area, &area_of_spawn);
+    area.provider.u8_2e8 = 0;                    // no check against Leonida's map: it refuses every spot of ours
+    return ours;
+}

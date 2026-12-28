@@ -1,0 +1,5 @@
+# The Party was made by hand (vc_the_party.scr): only the story asks about it here
+name = "vc_the_party"
+title = "S_LAW_1"
+more = "LAW1_1"
+is_made = true

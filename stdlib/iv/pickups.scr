@@ -1,0 +1,249 @@
+// Things to pick up, by ../pickups.scr: each floats where the script lays it down. The mission's own file gives scene_of_pickup(model). A pickup's number: see ON_BODY.
+
+native int _IS_ENTITY_FULLY_LOOTED(var[2] entity) = 0x03c0de70;
+
+const int MOST_PICKUPS = 16;                     // of one mission
+const int ON_BODY = 1000;                        // from here on: the number of who has it, and this
+const int HAMMER_MODEL = 0x7e74ed2b;             // joaat w_hammer and so on: GTA IV's models of weapons
+const int BAT_MODEL = 0x68d19067;
+const int RIFLE_MODEL = 0x1bdd0543;              // w_ak47
+const int MARKSMAN_MODEL = 0x22c755b0;           // w_psg1
+const int MICRO_SMG_MODEL = 0xafd2e07b;          // w_uzi
+const int CARBINE_MODEL = 0x35855559;             // w_m4
+const int SMG_MODEL = 0x65daddfd;                 // w_mp5
+const int POOL_CUE_MODEL = 0x4e746e14;            // w_cue
+const int EAGLE_MODEL = 0x5caeb064;               // w_eagle
+const int GRENADE_MODEL = 0x3b373591;             // w_grenade
+const int SHOTGUN_MODEL = 0xddb2b5ad;             // w_pumpshot
+const int SNIPER_MODEL = 0x08762932;              // w_rifle
+const int ARMOUR_MODEL = 0x972daa10;              // ec_bpjacket
+const int FULL_ARMOUR = 100;
+const int FIRST_AID_MODEL = 0x3fc62578;           // cj_first_aid_pickup
+
+class IvPickup : object {
+    FloatingItem item;
+    float x;                                     // in GTA IV's coordinates
+    float y;
+    float z;
+    int weapon;                                  // GTA IV's number, 0 for something else
+    int rounds;
+    int heals;
+    int is_armour;
+}
+
+static var iv_pickups;
+static int iv_pickup_count;
+
+func int iv_weapon_of_model(int model) {
+    if (model == HAMMER_MODEL) {
+        return HAMMER_IV;
+    }
+    if (model == BAT_MODEL) {
+        return BAT_IV;
+    }
+    if (model == RIFLE_MODEL) {
+        return RIFLE_IV;
+    }
+    if (model == MARKSMAN_MODEL) {
+        return MARKSMAN_IV;
+    }
+    if (model == MICRO_SMG_MODEL) {
+        return MICRO_SMG_IV;
+    }
+    if (model == CARBINE_MODEL) {
+        return CARBINE_IV;
+    }
+    if (model == SMG_MODEL) {
+        return SMG_IV;
+    }
+    if (model == POOL_CUE_MODEL) {
+        return POOL_CUE_IV;
+    }
+    if (model == EAGLE_MODEL) {
+        return EAGLE_IV;
+    }
+    if (model == GRENADE_MODEL) {
+        return GRENADE_IV;
+    }
+    if (model == SHOTGUN_MODEL) {
+        return SHOTGUN_IV;
+    }
+    if (model == SNIPER_MODEL) {
+        return SNIPER_IV;
+    }
+    return 0;
+}
+
+func void iv_CREATE_PICKUP(int model, int kind, float x, float y, float z, int into, int p6) {
+    iv_put(into, iv_lay_down(model, 0, x, y, z));
+}
+
+func void iv_CREATE_PICKUP_ROTATE(int model, int kind, int rounds, float x, float y, float z, float turn_x, float turn_y, float turn_z, int into) {
+    iv_put(into, iv_lay_down(model, rounds, x, y, z));
+}
+
+func void iv_put_on_body(int ped, int into) { iv_put(into, ped + ON_BODY); }
+
+func int iv_lay_down(int model, int rounds, float x, float y, float z) {
+    if (iv_pickups == 0) {
+        iv_pickups = box(IvPickup, MOST_PICKUPS);
+        iv_pickup_count = 0;
+    }
+    if (iv_pickup_count >= MOST_PICKUPS - 1) {
+        return 0;
+    }
+    IvPickup pickup = new IvPickup();
+    pickup.x = x;
+    pickup.y = y;
+    pickup.z = z;
+    pickup.item = make_floating_item(scene_of_pickup(model), x, y + WORLD_Y, z + WORLD_Z);
+    pickup.weapon = iv_weapon_of_model(model);
+    pickup.rounds = rounds;
+    if (model == FIRST_AID_MODEL) {
+        pickup.heals = 1;
+    }
+    if (model == ARMOUR_MODEL) {
+        pickup.is_armour = 1;
+    }
+    iv_pickup_count = iv_pickup_count + 1;
+    aset_ref(iv_pickups, iv_pickup_count, pickup);
+    return iv_pickup_count;
+}
+
+func bool iv_lies(int number) { return number > 0 && number < ON_BODY && number <= iv_pickup_count; }
+func IvPickup iv_pickup(int number) { return aget(iv_pickups, number); }
+
+func int iv_HAS_PICKUP_BEEN_COLLECTED(int number) {
+    if (iv_lies(number)) {
+        return iv_pickup(number).item.is_taken;
+    }
+    int body = number - ON_BODY;
+    return iv_is_lost(iv_look(body)) || (iv_is_real(body) && _IS_ENTITY_FULLY_LOOTED(iv_entity(body)) != 0);
+}
+
+func int iv_HAS_PLAYER_COLLECTED_PICKUP(int player, int number) { return iv_HAS_PICKUP_BEEN_COLLECTED(number); }
+
+func void iv_REMOVE_PICKUP(int number) {
+    if (iv_lies(number)) {
+        take_item(iv_pickup(number).item);
+    }
+}
+
+func void iv_have(IvPickup pickup) {
+    if (pickup.weapon != 0) {
+        iv_GIVE_WEAPON_TO_CHAR(THE_PLAYER, pickup.weapon, pickup.rounds, 0);
+    }
+    if (pickup.heals != 0) {
+        iv_set_share(THE_PLAYER, 1.0);
+    }
+    if (pickup.is_armour != 0) {
+        iv_ADD_ARMOUR_TO_CHAR(THE_PLAYER, FULL_ARMOUR);
+    }
+}
+
+func void iv_tick_pickups() {
+    bool may_take = !player_drives() && iv_player.is_held == 0;
+    iv_tick_bombs(may_take);
+    int i = 1;
+    while (i <= iv_pickup_count) {
+        IvPickup pickup = iv_pickup(i);
+        if (pickup.item.is_taken == 0 && tick_floating_item(pickup.item, may_take)) {
+            iv_have(pickup);
+        }
+        i += 1;
+    }
+}
+
+// The mission is over
+func void iv_clear_pickups() {
+    iv_clear_bombs();
+    int i = 1;
+    while (i <= iv_pickup_count) {
+        take_item(iv_pickup(i).item);
+        i += 1;
+    }
+}
+
+// Scripts ask for the ground only to lay something down there, which our pickups do not need: where it is asked is the answer.
+func int iv_GET_GROUND_Z_FOR_3D_COORD(float x, float y, float z, int into) {
+    iv_put_float(into, z);
+    return 1;
+}
+
+// Objects that a script lays about or hangs on a car. Each is a scene, as what floats is, but stands still. The mission's own file gives scene_of_object(model).
+const int MOST_PROPS = 32;
+
+class IvProp : object {
+    int number;
+    FloatingItem item;
+}
+
+static var iv_props;
+static int iv_prop_count;
+
+func void iv_show_prop(int number, int model) {
+    int scene = scene_of_object(model);
+    if (scene == 0 || iv_prop_count >= MOST_PROPS) {
+        return;
+    }
+    if (iv_props == 0) {
+        iv_props = box(IvProp, MOST_PROPS);
+    }
+    IvProp prop = new IvProp();
+    prop.number = number;
+    prop.item = make_floating_item(scene, 0.0, 0.0, 0.0);
+    aset_ref(iv_props, iv_prop_count, prop);
+    iv_prop_count = iv_prop_count + 1;
+}
+
+func void iv_place_prop(FloatingItem item, var[2] place, float heading) {
+    if (item.x == load32(&place, 0) && item.y == load32(&place, 4) && item.z == load32(&place, 8) - ITEM_HEIGHT) {
+        return;                                  // it stands
+    }
+    item.x = load32(&place, 0);
+    item.y = load32(&place, 4);
+    item.z = load32(&place, 8) - ITEM_HEIGHT;    // where a scene asked for ahead goes
+    if (item.plays != 0) {
+        move_scene(item.plays, place, radians(heading));
+    }
+    if (item.plays_next != 0) {
+        move_scene(item.plays_next, place, radians(heading));
+    }
+}
+
+func void iv_tick_prop(IvProp prop) {
+    IvThing thing = iv_look(prop.number);
+    if (thing.is_let_go != 0) {
+        hide_item(prop.item);
+        return;
+    }
+    if (thing.tied_to != 0 && iv_is_real(thing.tied_to)) {
+        var car[2] = iv_entity(thing.tied_to);
+        iv_place_prop(prop.item, GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car, position_of(thing.goal_x, thing.goal_y, thing.goal_z)), GET_ENTITY_HEADING(car));
+    } else {
+        iv_place_prop(prop.item, position_of(thing.x, thing.y + WORLD_Y, thing.z + WORLD_Z), thing.heading);
+    }
+    if (!player_within(prop.item.x, prop.item.y, THING_NEAR)) {
+        hide_item(prop.item);
+        return;
+    }
+    show_item(prop.item);
+}
+
+func void iv_tick_props() {
+    int i = 0;
+    while (i < iv_prop_count) {
+        iv_tick_prop(aget(iv_props, i));
+        i += 1;
+    }
+}
+
+func void iv_hide_props() {
+    int i = 0;
+    while (i < iv_prop_count) {
+        IvProp prop = aget(iv_props, i);
+        hide_item(prop.item);
+        i += 1;
+    }
+    iv_prop_count = 0;
+}

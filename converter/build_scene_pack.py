@@ -7,6 +7,7 @@ usage: build_scene_pack.py SCENES THINGS MODELS TEMPLATES OUT      MODELS: the o
   THINGS/out; TEMPLATES: skeleton.json, scene_template.zas, stock_clips.rpf, stock_scenes.rpf and sound_template.rpf; writes OUT/pack/vicecity_scenes
 """
 import glob
+import json
 import os
 import shutil
 import sys
@@ -73,6 +74,9 @@ def make_scene(name, description, arrays, skeleton, models, movers, originals, t
     has_camera = "camera/position" in arrays
     clips = camera_clips(arrays, origin) if has_camera else []
     people = [actor for actor in description["actors"] if scene_things.is_person(actor)]
+    missing = [actor["name"] for actor in people if actor["in_cast"] and cast.is_missing(actor)]
+    if missing:
+        raise SystemExit("%s: nobody plays %s; see cast.py" % (name, ", ".join(missing)))
     fittings = [fit_person(actor, arrays, skeleton, originals) for actor in people]
     for actor, fitting in zip(people, fittings):
         clips.append(actor_clip(role_of(actor["name"]), *vi_actor.tracks(fitting, origin), FRAMES_PER_SECOND))
@@ -91,7 +95,8 @@ def make_scene(name, description, arrays, skeleton, models, movers, originals, t
     for line in description["subtitles"]:
         start = line["start_ms"] / MILLISECONDS
         scene.add_subtitle(start, min(start + line["length_ms"] / MILLISECONDS, length), TEXT_TABLE.upper(), line["id"], "")
-    scene.add_sound(scene_sounds.sound_name(name), 0.0, length)
+    if description.get("is_heard", True):         # each sound takes channels of the game's, a silent one too: twenty people's animations left none for anything else
+        scene.add_sound(scene_sounds.sound_name(name), 0.0, length)
     for i, (start, end) in enumerate(shots(arrays["camera/first_of_shot"]) if has_camera else []):
         scene.add_shot("shot_%d" % i, title, start / FRAMES_PER_SECOND, end / FRAMES_PER_SECOND)
     return clip_dictionary(title, clips) if clips else None, scene.finish(length)
@@ -159,6 +164,7 @@ def main(scenes, things, originals, templates, out):
     with open(os.path.join(templates, "scene_template.zas"), "rb") as f:
         template = f.read()
     clips, scene_files, sets, lengths = {}, {}, {}, {}
+    os.makedirs(out, exist_ok=True)
     movers = {part.name for name in scene_things.SCENES for part in scene_things.things(*scene_things.read_scene(scenes, name)) if not part.stands}
     for name in scene_things.SCENES:
         description, arrays = scene_things.read_scene(scenes, name)
@@ -168,6 +174,8 @@ def main(scenes, things, originals, templates, out):
             clips[title + ".zcd"] = made
         sets[name] = standing(scene_things.things(description, arrays), models, movers)
         print("%s: %d kB of clips, %d kB of scene, %d things stand in it" % (name, len(made or b"") >> 10, len(scene_files[title + ".zas"]) >> 10, len(sets[name])))
+    with open(os.path.join(out, "sets.json"), "w") as f:
+        json.dump([name for name, things in sets.items() if things], f)      # for mission_tables.py: which scenes have a set to show
     sets[scene_things.SHIP] = standing([scene_things.ship()], models, movers, is_inside=False)
     lights = map_lights.read_lights([(os.path.join(things, "lights.tsv"), False)])
     stock = os.path.join(things, "template")

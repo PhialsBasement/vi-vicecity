@@ -1,0 +1,161 @@
+// What the player has on him, for scripts that look at it, take it away and give it back. Nothing is taken away here, as his guns are his own: he only has empty hands, and what a script gives
+// back sets the rounds again.
+
+native int GET_SELECTED_PED_WEAPON(var[2] ped) = 0x04a85c40;
+native int HAS_PED_GOT_WEAPON(var[2] ped, int weapon, int p2, int p3) = 0x04a881d0;
+
+const int LAST_GUN = 45;                         // GTA IV's numbers of the weapons that iv_weapon knows go from the bat's to this
+const int SLOT_BLOWS = 1;                        // GTA IV's slots of weapons; 0 is empty hands
+const int SLOT_PISTOLS = 2;
+const int SLOT_SHOTGUNS = 3;
+const int SLOT_SMGS = 4;
+const int SLOT_RIFLES = 5;
+const int SLOT_SNIPERS = 6;
+const int SLOT_THROWN = 8;
+const int NONE_HERE = -1;                        // no weapon of GTA IV's
+
+static int iv_are_put_away;                      // a script has taken his weapons away
+
+func int iv_slot_of(int weapon) {
+    if (weapon == BAT_IV || weapon == POOL_CUE_IV || weapon == KNIFE_IV) {
+        return SLOT_BLOWS;
+    }
+    if (weapon == GRENADE_IV) {
+        return SLOT_THROWN;
+    }
+    if (weapon == COLT_IV || (weapon == EAGLE_IV && iv_weapon(weapon) != 0)) {
+        return SLOT_PISTOLS;
+    }
+    if ((weapon == SECOND_SNIPER_IV || weapon == CAMERA_IV) && iv_weapon(weapon) != 0) {
+        return SLOT_SNIPERS;
+    }
+    if (weapon == SHOTGUN_IV) {
+        return SLOT_SHOTGUNS;
+    }
+    if (weapon == MICRO_SMG_IV || weapon == SMG_IV) {
+        return SLOT_SMGS;
+    }
+    if (weapon == RIFLE_IV || weapon == CARBINE_IV) {
+        return SLOT_RIFLES;
+    }
+    if (weapon == SNIPER_IV) {
+        return SLOT_SNIPERS;
+    }
+    return NONE_HERE;
+}
+
+func bool iv_player_has(int weapon) { return HAS_PED_GOT_WEAPON(PLAYER_PED_ID(), iv_weapon(weapon), 0, 0) != 0; }
+
+func int iv_rounds_for(int weapon) {
+    if (iv_rounds_of(weapon) == 0) {
+        return 0;
+    }
+    return GET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), iv_rounds_of(weapon));
+}
+
+// slot, and where the weapon's number, its rounds and its model go; only the first two are looked at
+func void iv_GET_CHAR_WEAPON_IN_SLOT(int ped, int slot, int to_weapon, int to_rounds, int to_model) {
+    iv_put(to_weapon, UNARMED_IV);
+    iv_put(to_rounds, 0);
+    int weapon = BAT_IV;
+    while (ped == THE_PLAYER && weapon <= LAST_GUN) {
+        if (iv_slot_of(weapon) == slot && iv_player_has(weapon)) {
+            iv_put(to_weapon, weapon);
+            iv_put(to_rounds, iv_rounds_for(weapon));
+            return;
+        }
+        weapon += 1;
+    }
+}
+
+// GTA IV's number of what somebody has in his hand
+func int iv_weapon_in_hand(int ped) {
+    if (ped != THE_PLAYER) {
+        return iv_look(ped).drawn;
+    }
+    int in_hand = GET_SELECTED_PED_WEAPON(PLAYER_PED_ID());
+    int weapon = BAT_IV;
+    while (weapon <= LAST_GUN) {
+        if (iv_slot_of(weapon) != NONE_HERE && iv_weapon(weapon) == in_hand) {
+            return weapon;
+        }
+        weapon += 1;
+    }
+    return UNARMED_IV;
+}
+
+func int iv_GET_CURRENT_CHAR_WEAPON(int ped, int into) {
+    iv_put(into, iv_weapon_in_hand(ped));
+    return iv_get(into) != UNARMED_IV;
+}
+
+const int PLENTY = 500;                          // rounds of everybody else
+
+func void iv_GET_AMMO_IN_CHAR_WEAPON(int ped, int weapon, int into) {
+    if (ped != THE_PLAYER) {
+        iv_put(into, PLENTY);
+        return;
+    }
+    iv_put(into, iv_rounds_for(weapon));
+}
+
+func void iv_REMOVE_ALL_CHAR_WEAPONS(int ped) {
+    IvThing thing = iv_thing(ped);
+    if (ped == THE_PLAYER) {
+        iv_are_put_away = 1;
+    }
+    thing.weapon_count = 0;
+    thing.drawn = UNARMED_IV;
+    if (iv_is_real(ped)) {
+        draw_weapon(iv_entity(ped), UNARMED);
+    }
+}
+
+// Whether what a script gives him is what it took away before: then he has it still, and only its rounds are set.
+func bool iv_gives_back(int weapon, int rounds) {
+    if (iv_are_put_away == 0 || !iv_player_has(weapon)) {
+        return false;
+    }
+    iv_SET_CHAR_AMMO(THE_PLAYER, weapon, rounds);
+    return true;
+}
+
+// Aiming at a place: as at somebody, with a place in the task
+func void iv_TASK_AIM_GUN_AT_COORD(int ped, float x, float y, float z, int milliseconds) {
+    if (ped == THE_PLAYER) {
+        iv_aim_at(PLAYER_PED_ID(), iv_place(x, y, z), milliseconds);
+        return;
+    }
+    IvThing thing = iv_thing(ped);
+    iv_stop(thing);
+    iv_order(thing, AIMS_THERE);
+    thing.goal_x = x;
+    thing.goal_y = y;
+    thing.goal_z = z;
+    thing.lasts = milliseconds;
+    thing.due_at = 0;                            // set as he begins
+}
+
+func void iv_aim_there(IvThing thing) {
+    if (thing.due_at != 0) {
+        if (GET_GAME_TIMER() > thing.due_at) {
+            thing.does = NOTHING_TO_DO;
+        }
+        return;
+    }
+    if (iv_gets_out(thing)) {
+        thing.looks_next = 0;
+        return;
+    }
+    iv_draw_for_fight(thing);
+    thing.due_at = GET_GAME_TIMER() + thing.lasts;
+    iv_aim_at(entity_of(thing.made), iv_place(thing.goal_x, thing.goal_y, thing.goal_z), thing.lasts);
+}
+
+func void iv_aim_at(var[2] ped, var[2] at, int milliseconds) {
+    var what[13];
+    var or_this[13];
+    var order = iv_readable(&what, &or_this);
+    s2049000::func_19a0d(order, 0, at, milliseconds);
+    TASK_SHOOT_WITH_WEAPON(ped, order);
+}

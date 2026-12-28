@@ -79,7 +79,12 @@ def expect(title, got, wanted):
     print(('ok    ' if ok else 'WRONG ') + title + ('' if ok else ': expected %s, got %s' % (wanted, got)))
 def finish(p): m.write(m.read(STATICS['story_graph'], 8) + STORY_OVER, 4, 1)
 STORY_OVER = 0x20                          # StoryGraph.is_friend_over: see fields below
-def state(p): q = p.progress(); return [n for n, _, _ in q['active']], q['finished']
+NODES = {row.split('\t')[0]: int(row.split('\t')[1], 16) for row in open('../missions/nodes.tsv') if row.strip() and row[0] != '#'}
+SAFE_HOUSES = [hex(NODES['P_' + name]) for name in ('NBMN', 'LNKV', 'HYCO', 'OCHE', 'WASH', 'VCPT', 'SKUM')]      # for sale from the beginning on: left out of what is looked at below
+def active(p): return [n for n, _, _ in p.progress()['active']]
+def state(p): return [n for n in active(p) if n not in SAFE_HOUSES], p.progress()['finished']
+def offered(node): return call('is_offered', node)[0]
+BACK_ALLEY_BRAWL, JURY_FURY, RIOT, SWINE, ROAD_KILL, FOUR_IRON = (NODES[t] for t in ('S_LAW_2', 'S_LAW_3', 'S_LAW_4', 'S_COL_1', 'S_JOB_1', 'S_TEX_1'))
 OLD, PARTY, BRAWL = hex(AN_OLD_FRIEND), hex(THE_PARTY), hex(BACK_ALLEY_BRAWL)
 
 new = Player(from_save=0); start(new); ticks(new)
@@ -87,6 +92,7 @@ expect('new game: An Old Friend runs', (running(new), state(new)), (1, ([OLD], [
 in_the_middle = new.saved()
 finish(new); ticks(new)
 expect('after its end: it is kept as finished, and The Party is offered', (running(new), state(new)), (0, ([PARTY], [OLD])))
+expect('and the seven safe houses are for sale', sorted(set(active(new)) & set(SAFE_HOUSES)), sorted(SAFE_HOUSES))
 at_the_end = new.saved()
 later = Player(from_save=1, saved=at_the_end); start(later); ticks(later)
 expect('that save loaded: still finished, The Party still offered', (running(later), state(later)), (0, ([PARTY], [OLD])))
@@ -104,9 +110,33 @@ expect('that save loaded: The Party is not offered again', (runs(THE_PARTY), sta
 before_brawl = Player(from_save=1, saved=(at_the_end[0], [], [AN_OLD_FRIEND, THE_PARTY])); start(before_brawl); ticks(before_brawl)
 expect('a save from before it existed, with The Party passed: it is offered', (runs(BACK_ALLEY_BRAWL), state(before_brawl)), (1, ([BRAWL], [OLD, PARTY])))
 call('pass_node', BACK_ALLEY_BRAWL); ticks(before_brawl)
-expect('Back Alley Brawl passed: all three are kept', state(before_brawl), ([], [OLD, PARTY, BRAWL]))
-for what, active, done in (('offered', [(SHORT_PARTY, 1, 0)], [AN_OLD_FRIEND]), ('passed', [], [AN_OLD_FRIEND, SHORT_PARTY])):
-    short = Player(from_save=1, saved=(at_the_end[0], active, done)); start(short); ticks(short)
+expect('Back Alley Brawl passed: all three are kept, and Jury Fury is offered', state(before_brawl), ([hex(JURY_FURY)], [OLD, PARTY, BRAWL]))
+after_brawl = Player(from_save=1, saved=(at_the_end[0], [], [AN_OLD_FRIEND, THE_PARTY, BACK_ALLEY_BRAWL])); start(after_brawl); ticks(after_brawl)
+expect('a save from when Back Alley Brawl was the last: Jury Fury is offered', state(after_brawl), ([hex(JURY_FURY)], [OLD, PARTY, BRAWL]))
+call('pass_node', JURY_FURY); ticks(after_brawl)
+expect('Jury Fury passed: Riot and the first job by phone are offered, both', sorted(state(after_brawl)[0]), sorted([hex(RIOT), hex(ROAD_KILL)]))
+call('pass_node', RIOT); ticks(after_brawl)
+expect("Riot passed: Cortez' and Avery's first, and the job is still offered", sorted(state(after_brawl)[0]), sorted([hex(SWINE), hex(ROAD_KILL), hex(FOUR_IRON)]))
+def pass_all(*titles):
+    for title in titles: call('pass_node', NODES[title]); ticks(after_brawl)
+CHASE, FASTEST_BOAT, PRINT_WORKS, BEANS = (NODES[t] for t in ('S_COK_1', 'S_COK_3', 'P_PRNT', 'S_CNT_1'))
+pass_all('S_COL_1', 'S_COL_2', 'S_COL_3')
+expect('Guardian Angels passed: The Chase is next, and The Fastest Boat waits for it', (runs(CHASE), runs(FASTEST_BOAT)), (1, 0))
+early = Player(from_save=1, saved=(at_the_end[0], [(FASTEST_BOAT, 1, 0)], [AN_OLD_FRIEND] + [NODES[t] for t in ('S_LAW_1', 'S_LAW_2', 'S_LAW_3', 'S_LAW_4', 'S_COL_1', 'S_COL_2', 'S_COL_3')])); start(early); ticks(early)
+expect('a save from when the graph linked past it: The Fastest Boat is not offered', (offered(FASTEST_BOAT), offered(CHASE)), (0, 1))
+sale = Player(from_save=1, saved=(at_the_end[0], [], [AN_OLD_FRIEND, NODES['S_LAW_1'], NODES['S_ASS_1'], NODES['S_BUD_1']])); start(sale); ticks(sale)
+expect('Shakedown passed: the print works are for sale, and Spilling the Beans waits for them', (offered(PRINT_WORKS), offered(BEANS)), (1, 0))
+call('pass_node', PRINT_WORKS); ticks(sale)
+expect('bought: they are no longer for sale, and Spilling the Beans is offered', (offered(PRINT_WORKS), call('is_finished', PRINT_WORKS)[0], offered(BEANS)), (0, 1, 1))
+owner = Player(from_save=1, saved=sale.saved()); start(owner); ticks(owner)
+expect('that save loaded: they are still his', (offered(PRINT_WORKS), call('is_finished', PRINT_WORKS)[0], offered(BEANS)), (0, 1, 1))
+after_brawl = Player(from_save=1, saved=(at_the_end[0], [], [AN_OLD_FRIEND, THE_PARTY])); start(after_brawl); ticks(after_brawl)
+passed = [THE_PARTY]
+while active(after_brawl) and len(passed) <= len(NODES):
+    passed.append(int(active(after_brawl)[0], 16)); call('pass_node', passed[-1]); ticks(after_brawl)
+expect('whatever is offered is passed, one after the other: every node of the story comes, and each once', (len(set(passed)), sorted(set(state(after_brawl)[1]) & {hex(n) for n in NODES.values()}) == sorted(hex(n) for n in NODES.values())), (len(passed), True))
+for what, begun, done in (('offered', [(SHORT_PARTY, 1, 0)], [AN_OLD_FRIEND]), ('passed', [], [AN_OLD_FRIEND, SHORT_PARTY])):
+    short = Player(from_save=1, saved=(at_the_end[0], begun, done)); start(short); ticks(short)
     expect('a save with the short Party %s: the whole one is offered' % what, (runs(THE_PARTY), PARTY in state(short)[0]), (1, True))
 print('ALL AS EXPECTED' if not FAILED else 'FAILED: %d' % len(FAILED))
 sys.exit(bool(FAILED))

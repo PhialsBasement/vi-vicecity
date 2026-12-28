@@ -12,14 +12,14 @@ native void TASK_SHUFFLE_TO_NEXT_VEHICLE_SEAT(var[2] ped, var[2] vehicle, int p2
 native void SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(float density) = 0x04a92990;
 native void SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(float density) = 0x04a90fd0;
 native void CLEAR_AREA(var[2] at, float radius, var flags) = 0x03e82f40;
-native int IS_ENTITY_FULLY_LOOTED(var[2] entity) = 0x03c0de70;
-native int IS_PED_INJURED(var[2] ped) = 0x04bd0580;
-native int IS_PED_DYING(var[2] ped) = 0x04bd0200;
-native int IS_PED_KNOCKED_OUT(var[2] ped) = 0x04bdce60;
-native int GET_MOD_SLOT(int mod) = 0x04a86c40;
-native int GET_VEHICLE_MOD(var[2] vehicle, int slot) = 0x04a82780;
-native void REMOVE_VEHICLE_MOD(var[2] vehicle, int mod) = 0x04a8cf40;
-native void ADD_VEHICLE_MOD(var[2] vehicle, int mod) = 0x04a7e390;
+native int _IS_ENTITY_FULLY_LOOTED(var[2] entity) = 0x03c0de70;
+native int IS_PED_FATALLY_INJURED(var[2] ped) = 0x04bd0580;
+native int _IS_PED_DYING(var[2] ped) = 0x04bd0200;
+native int WAS_PED_KNOCKED_OUT(var[2] ped) = 0x04bdce60;
+native int _GET_VEHICLE_MOD_ITEM_SLOT(int mod) = 0x04a86c40;
+native int _GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE(var[2] vehicle, int slot) = 0x04a82780;
+native void _REMOVE_MOD_ITEM_FROM_VEHICLE(var[2] vehicle, int mod) = 0x04a8cf40;
+native void _ADD_MOD_ITEM_TO_VEHICLE(var[2] vehicle, int mod) = 0x04a7e390;
 
 const int THIS_MISSION = 0x70a084d5;
 const int BACK_ALLEY_BRAWL = 0xaa1f705d;
@@ -101,7 +101,6 @@ const int FIGHTS_AGAIN = 2000;
 const int LINE_WAITS = 200;
 const int ARMED_AFTER = 500;                     // the game takes a moment to give weapons
 const float NO_TRAFFIC = 0.0;
-const var CARS_TOO = 0x100002;                   // as Rockstar's scripts clear a place of cars
 
 const float OFFICE_X = 552.036;
 const float OFFICE_Y = 14906.286;
@@ -202,17 +201,11 @@ func bool need_brawl() {
 // Retry began the script again with this very stage; for the ones after it, that is over.
 func bool is_begun_by_retry(Mission mission) { return need_brawl() && is_retry(mission); }
 
-func void paint_car() {
-    if (brawl.is_painted != 0 || !is_there(brawl.car)) {
-        return;
+func void paint_his_car() {
+    if (brawl.is_painted == 0 && is_there(brawl.car)) {
+        brawl.is_painted = 1;
+        paint_car(entity_of(brawl.car), WHITE);
     }
-    brawl.is_painted = 1;
-    var car[2] = entity_of(brawl.car);
-    int before = GET_VEHICLE_MOD(car, GET_MOD_SLOT(WHITE));
-    if (before != 0) {
-        REMOVE_VEHICLE_MOD(car, before);
-    }
-    ADD_VEHICLE_MOD(car, WHITE);
 }
 
 func void tick_brawl() {
@@ -222,7 +215,7 @@ func void tick_brawl() {
     tick_making(brawl.cook_3);
     tick_making(brawl.lance);
     tick_making(brawl.car);
-    paint_car();
+    paint_his_car();
     tick_talk(brawl.talk);
 }
 
@@ -234,7 +227,7 @@ func bool is_beaten(Made made) {
         return false;
     }
     var ped[2] = entity_of(made);
-    return IS_PED_INJURED(ped) != 0 || IS_PED_DYING(ped) != 0 || IS_PED_KNOCKED_OUT(ped) != 0;
+    return IS_PED_FATALLY_INJURED(ped) != 0 || _IS_PED_DYING(ped) != 0 || WAS_PED_KNOCKED_OUT(ped) != 0;
 }
 
 // Asked anew each frame, of this player and this car; nothing remembers the answer.
@@ -417,7 +410,7 @@ func void to_chef_begin(MissionStage self) {
 }
 
 func var ask_for_chefs_scene(int name) {
-    var scene = CREATE_SCENE(name, SCENE_FLAGS, 0, 0, 1);
+    var scene = CREATE_ANIM_SCENE(name, SCENE_FLAGS, 0, 0, 1);
     if (scene != 0) {
         bind_to_role(scene, CHEF, entity_of(brawl.chef));
         request_scene(scene);
@@ -491,7 +484,7 @@ func void meet_chef_begin(MissionStage self) {
     need_chef(CHEF_X, CHEF_Y, CHEF_Z, -15.994);
     look(self, camera_at(position_of(871.836, 15162.592, 5.537), -4.67, 103.47));
     if (player_drives()) {
-        var car[2] = GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0);
+        var car[2] = GET_VEHICLE_PED_IS_USING(PLAYER_PED_ID(), 0);
         CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
         place_entity(car, 879.131, 15173.371, 4.69, 156.233);
     }
@@ -631,7 +624,7 @@ func void chefs_phone_tick(MissionStage self) {
     if (self.part == NO_BODY) {
         go_to_stage(self.mission, FIST_FIGHT);
     } else if (self.part == 0) {
-        if (is_there(brawl.chef) && !IS_ENTITY_FULLY_LOOTED(entity_of(brawl.chef))) {
+        if (is_there(brawl.chef) && !_IS_ENTITY_FULLY_LOOTED(entity_of(brawl.chef))) {
             return;
         }
         hide_objective(self.objective);
@@ -1024,7 +1017,7 @@ func void gun_shop_begin(MissionStage self) {
         need_lance(SHOP_X, SHOP_Y, SHOP_Z, 85.0);
         brawl.is_unseated = 1;
     }
-    BEGIN_BLACKOUT(BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+    _INITIATE_SCREEN_FADE_OUT(BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
     go_to_part(self, 0);
 }
 
@@ -1088,7 +1081,7 @@ func void gun_shop_tick(MissionStage self) {
         return;
     }
     if (is_tour_skipped(self) || (time > PICTURE_TIME && self.part == PICTURES)) {
-        BEGIN_BLACKOUT(BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+        _INITIATE_SCREEN_FADE_OUT(BLACKOUT, SCENE_FADE, 0, 0, 0, 0, 0, BLACKOUT_KIND);
         go_to_part(self, PICTURES + 1);
         return;
     }
@@ -1151,7 +1144,7 @@ func void at_hotel_begin(MissionStage self) {
 }
 
 func void ask_for_drive(int name) {
-    brawl.car_plays = CREATE_SCENE(name, SCENE_FLAGS, 0, 0, 1);
+    brawl.car_plays = CREATE_ANIM_SCENE(name, SCENE_FLAGS, 0, 0, 1);
     if (brawl.car_plays != 0) {
         bind_to_role(brawl.car_plays, INFERNUS, entity_of(brawl.car));
         request_scene(brawl.car_plays);

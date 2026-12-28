@@ -1,0 +1,118 @@
+// Animations of play: each is a scene of ours that has somebody in his role, with what he holds (converter/scene_alley.py). The mission's own file gives
+// give_animation(thing, number, name, dictionary), which sets its scene and role. A car's recorded drive is played in the same way (cars.scr).
+
+const int SLIDES_OVER = 0x88f46844;              // joaat shuffle_seat_ps: GTA VI's people know how
+
+const float IN_REACH = 2.2;                      // nobody can be hit while a scene has him: so near the player he is left to himself
+
+func void iv_TASK_PLAY_ANIM_NON_INTERRUPTABLE(int ped, int name, int dictionary, float blend, int is_loop, int p5, int p6, int p7, int milliseconds) {
+    if (iv_skips()) {
+        return;
+    }
+    IvThing thing = iv_thing(ped);
+    if (name == SLIDES_OVER) {
+        iv_slide_over(thing);
+        return;
+    }
+    iv_end_animation(thing);
+    thing.does = NOTHING_TO_DO;
+    thing.is_loop = is_loop;
+    thing.asked_at = GET_GAME_TIMER();
+    if (milliseconds > 0) {
+        thing.ends_at = GET_GAME_TIMER() + milliseconds;
+    }
+    give_animation(thing, ped, name, dictionary);
+}
+
+// Only of the arms and head in GTA IV; ours have the whole body.
+func void iv_TASK_PLAY_ANIM_SECONDARY_UPPER_BODY(int ped, int name, int dictionary, float blend, int is_loop, int p5, int p6, int p7, int milliseconds) {
+    iv_TASK_PLAY_ANIM_NON_INTERRUPTABLE(ped, name, dictionary, blend, is_loop, p5, p6, p7, milliseconds);
+}
+
+func bool iv_TASK_PLAY_ANIM_SECONDARY_UPPER_BODY_goes_on() { return iv_TASK_PLAY_ANIM_NON_INTERRUPTABLE_goes_on(); }
+
+func bool iv_waits_for_scene(int number, IvThing thing) {
+    return thing.animation != 0 && thing.plays == 0 && iv_is_real(number) && GET_GAME_TIMER() - thing.asked_at < LONGEST_WAIT;
+}
+
+// Until those who are here have begun
+func bool iv_TASK_PLAY_ANIM_NON_INTERRUPTABLE_goes_on() {
+    int i = THE_PLAYER;
+    while (i < iv_things.count) {
+        if (iv_waits_for_scene(i, iv_look(i))) {
+            return true;
+        }
+        i += 1;
+    }
+    return false;
+}
+
+func var iv_ask_for_scene(int number, IvThing thing) {
+    var scene = CREATE_ANIM_SCENE(thing.animation, SCENE_FLAGS, 0, 0, 1);
+    if (scene != 0) {
+        if (thing.kind == A_PERSON) {
+            iv_note_place(number, thing);
+            float ground = ground_at(thing.x, thing.y + WORLD_Y, thing.z + WORLD_Z);
+            move_scene(scene, position_of(thing.x, thing.y + WORLD_Y, ground + BODY_OVER_GROUND), radians(thing.heading));
+        }
+        bind_to_role(scene, thing.role, iv_entity(number));
+        request_scene(scene);
+    }
+    return scene;
+}
+
+// One that goes on and on is asked for ahead, so that there is no pause.
+func void iv_tick_animation(int number, IvThing thing) {
+    if (thing.animation == 0) {
+        return;
+    }
+    if (thing.ends_at != 0 && GET_GAME_TIMER() >= thing.ends_at) {
+        iv_end_animation(thing);
+        return;
+    }
+    if (thing.is_loop != 0 && thing.plays != 0 && number != THE_PLAYER && iv_player.is_held == 0) {
+        iv_note_place(number, thing);
+        if (player_within(thing.x, thing.y + WORLD_Y, IN_REACH)) {
+            iv_end_animation(thing);
+            return;
+        }
+    }
+    if (thing.kind == A_PERSON && number != THE_PLAYER && thing.plays == 0 && iv_gets_out(thing)) {
+        return;
+    }
+    if (thing.plays_next == 0 && (thing.is_loop != 0 || thing.plays == 0)) {
+        thing.plays_next = iv_ask_for_scene(number, thing);
+        return;
+    }
+    if (thing.plays != 0 && !is_scene_over(thing.plays)) {
+        return;
+    }
+    if (thing.plays_next == 0) {
+        iv_end_animation(thing);
+        return;
+    }
+    if (!is_scene_ready(thing.plays_next) || !iv_are_all_aboard(number, thing)) {
+        return;
+    }
+    if (thing.plays != 0) {
+        stop_scene(thing.plays);
+    }
+    start_scene(thing.plays_next);
+    thing.plays = thing.plays_next;
+    thing.plays_next = 0;
+}
+
+func void iv_end_animation(IvThing thing) {
+    thing.animation = 0;
+    thing.ends_at = 0;
+    if (thing.plays != 0) {
+        stop_scene(thing.plays);
+        thing.plays = 0;
+    }
+    if (thing.plays_next != 0) {
+        stop_scene(thing.plays_next);
+        thing.plays_next = 0;
+    }
+}
+
+func int iv_HAVE_ANIMS_LOADED(int dictionary) { return 1; }                          // waited for as each begins

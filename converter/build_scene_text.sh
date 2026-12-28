@@ -6,7 +6,7 @@
 set -euo pipefail
 [ $# = 3 ] || { sed -n 2,4p "$0"; exit 2; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-list=0caf224e3c78b850.zmt table=f950259a96ae24d6.zldbmt         # the template's list of tables, and a table with room for all of our lines
+list=0caf224e3c78b850.zmt table=c471367291c773f3.zldbmt         # the template's list of tables, and a table with room for 3202 texts besides its own
 languages=(american brazilian chinesesimp chinesetrad french german italian japanese korean mexican polish russian spanish)
 mkdir -p "$work/plain" "$work/game/pack/text" "$work/new/pack/text/x.rpf" "$3"
 "$VICERPF" cat --exe "$RPF9_EXE" "$2/$list" > "$work/plain/textdatabases_scenes.zmt"

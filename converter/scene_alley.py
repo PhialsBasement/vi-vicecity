@@ -44,22 +44,31 @@ def ankle_height(models):
     return at("L_Foot") @ up - (np.array(Resource(path, DRAWABLE).read("3f", 0x20)) * up).sum()
 
 
-def chef(skeleton, animation, heading, ankle):
+def lowest_point(skeleton, ankle):
+    """Under the soles of somebody of the street, as he is built"""
+    built, _ = iv_skeleton.place(skeleton.parents, skeleton.positions[None], skeleton.rotations[None])
+    at = lambda name: built[0, skeleton.names.index(name)]
+    up = vi_actor.nearest_axis(at("Char_Head") - at("Char_Spine"))
+    return (up * (at("Char_L_Foot") @ up - ankle)).tolist()
+
+
+def person(skeleton, animation, heading, ankle, name, model, at, ground):
     """(his actor, his arrays), with the soles on the ground"""
     positions, rotations = iv_skeleton.pose(skeleton, animation)
-    positions[:, 0], rotations[:, 0] = animation.values(iv_animation.BODY_PLACE), vi_actor.unit(animation.values(iv_animation.BODY_TURN))
+    place, turn = animation.values(iv_animation.BODY_PLACE), animation.values(iv_animation.BODY_TURN)
+    if place is not None:                        # else the root's own tracks have all of it
+        positions[:, 0] = place
+    if turn is not None:
+        rotations[:, 0] = vi_actor.unit(turn)
     facing = turned(2, np.radians(heading))
     positions[:, 0] = iv_skeleton.rotate(facing[None], positions[:, 0])
     rotations[:, 0] = iv_skeleton.multiply(facing[None], rotations[:, 0])
     places, _ = iv_skeleton.place(skeleton.parents, positions, rotations)
     feet = [skeleton.names.index("Char_%s_Foot" % side) for side in "LR"]
-    positions[:, 0] += [*CHEF_AT, GROUND + ankle - np.median(places[:, feet, 2].min(axis=1))]
-    built, _ = iv_skeleton.place(skeleton.parents, skeleton.positions[None], skeleton.rotations[None])
-    up = vi_actor.nearest_axis(built[0, skeleton.names.index("Char_Head")] - built[0, skeleton.names.index("Char_Spine")])
-    lowest = up * (built[0, feet[0]] @ up - ankle)
-    actor = {"name": "chef-0", "model": CHEF, "in_cast": True, "lowest_point": lowest.tolist(),
+    positions[:, 0] += [*at, ground + ankle - np.median(places[:, feet, 2].min(axis=1))]
+    actor = {"name": name, "model": model, "in_cast": True, "lowest_point": lowest_point(skeleton, ankle),
              "bones": [{"name": NAMES.get(n, n), "id": i, "parent": p} for n, i, p in zip(skeleton.names, skeleton.ids, skeleton.parents)]}
-    return actor, {"chef-0/positions": positions, "chef-0/rotations": rotations, "chef-0/built_positions": skeleton.positions, "chef-0/built_rotations": skeleton.rotations}
+    return actor, {name + "/positions": positions, name + "/rotations": rotations, name + "/built_positions": skeleton.positions, name + "/built_rotations": skeleton.rotations}
 
 
 def phone(actor, arrays, until):
@@ -75,23 +84,23 @@ def phone(actor, arrays, until):
 
 
 def write_chef(scenes, name, skeleton, animation, heading, ankle, phone_until):
-    actor, arrays = chef(skeleton, animation, heading, ankle)
+    actor, arrays = person(skeleton, animation, heading, ankle, "chef-0", CHEF, CHEF_AT, GROUND)
     held, its = phone(actor, arrays, phone_until)
     seconds = (animation.frames - 1) / FRAMES_PER_SECOND
     write_scene(scenes, name, seconds, [], {"offset": (*CHEF_AT, GROUND), "subtitles": [], "actors": [actor, held]}, {**arrays, **its})
     print("%s: %.2f s" % (name, seconds))
 
 
-def write_drive(scenes, name, recording):
+def write_drive(scenes, name, recording, car=CAR, actor=CAR + "-0", moved=CAR_MOVED, speed=1.0):
     """The car's own bone and its wheels, which are in this order in scene_vehicles.py too"""
-    recorded = recording["time"] / MILLISECONDS
+    recorded = recording["time"] / MILLISECONDS / speed
     frames = int(recorded[-1] * FRAMES_PER_SECOND) + 1
-    places, turns = drive(recording, frames, 1.0)
-    places[:, 0] += CAR_MOVED
-    bones = [CAR, *FRONT, *REAR]
+    places, turns = drive(recording, frames, speed)
+    places[:, 0] += moved
+    bones = [car, *FRONT, *REAR]
     write_scene(scenes, name, (frames - 1) / FRAMES_PER_SECOND, [], {"offset": tuple(np.round(places[0, 0])), "subtitles": [], "actors": [
-        {"name": CAR + "-0", "model": CAR, "in_cast": True, "bones": [{"name": n, "id": i, "parent": -1 if i == 0 else 0} for i, n in enumerate(bones)]}]},
-        {CAR + "-0/positions": places, CAR + "-0/rotations": turns})
+        {"name": actor, "model": car, "in_cast": True, "bones": [{"name": n, "id": i, "parent": -1 if i == 0 else 0} for i, n in enumerate(bones)]}]},
+        {actor + "/positions": places, actor + "/rotations": turns})
     print("%s: %.2f s" % (name, recorded[-1]))
 
 

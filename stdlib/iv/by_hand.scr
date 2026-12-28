@@ -1,0 +1,66 @@
+// What the hand-made parts of a mission's description use besides GTA IV's natives
+
+const int NO_BLIP = 0;
+
+static int iv_way_back;                          // the blip of the car that the player has left
+
+// Whether he is out of the car: then he is told to get back in, and it is on the map.
+func bool iv_is_out_of_car(int car, int text) {
+    if (iv_IS_CHAR_IN_CAR(THE_PLAYER, car) != 0) {
+        iv_REMOVE_BLIP(iv_way_back);
+        iv_way_back = NO_BLIP;
+        return false;
+    }
+    if (iv_way_back == NO_BLIP) {
+        iv_PRINT_STRING_IN_STRING(0, text, HELP_TIME, 1);
+        iv_way_back = iv_add_blip_on(car);
+    }
+    return true;
+}
+
+// For Retry: somebody or a car, or the player, is to be somewhere.
+func void iv_put_person(int ped, float x, float y, float z, float heading) {
+    iv_SET_CHAR_COORDINATES(ped, x, y, z);
+    iv_SET_CHAR_HEADING(ped, heading);
+}
+
+func void iv_put_car(int car, float x, float y, float z, float heading) {
+    iv_SET_CAR_COORDINATES(car, x, y, z);
+    iv_SET_CAR_HEADING(car, heading);
+}
+
+// The player at the wheel, and somebody beside him. Whether they sit; the game says so only from the next frame on.
+func bool iv_are_seated(int car, int passenger) {
+    if (iv_IS_CHAR_IN_CAR(THE_PLAYER, car) != 0 && iv_IS_CHAR_IN_CAR(passenger, car) != 0) {
+        return true;
+    }
+    if (iv_is_real(car) && iv_is_real(passenger)) {
+        SET_PED_INTO_VEHICLE(PLAYER_PED_ID(), iv_entity(car), DRIVER);
+        iv_WARP_CHAR_INTO_CAR_AS_PASSENGER(passenger, car, PASSENGER);
+    }
+    return false;
+}
+
+// Sticky bombs in a floating briefcase, which the original does not have: GTA VI's cars are hard to blow up without.
+const int BRIEFCASE = 0x11fa913b;                // joaat vicecity@p_mission_keis
+
+static FloatingItem iv_bombs;
+static int iv_bomb_count;
+
+func void iv_lay_bombs(int count, float x, float y, float z) {
+    iv_bomb_count = count;
+    iv_bombs = make_floating_item(BRIEFCASE, x, y + WORLD_Y, z + WORLD_Z);
+}
+
+func void iv_tick_bombs(bool may_take) {
+    tick_bombs();
+    if (iv_bombs != 0 && iv_bombs.is_taken == 0 && tick_floating_item(iv_bombs, may_take)) {
+        give_bombs(iv_bomb_count);
+    }
+}
+
+func void iv_clear_bombs() {
+    if (iv_bombs != 0) {
+        take_item(iv_bombs);
+    }
+}

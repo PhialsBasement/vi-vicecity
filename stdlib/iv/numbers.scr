@@ -1,0 +1,26 @@
+// Places and angles
+
+const float WORLD_Y = 15200.0;                   // Vice City's place in GTA VI's world
+const float WORLD_Z = -0.7;
+
+func var[2] iv_place(float x, float y, float z) { return position_of(x, y + WORLD_Y, z + WORLD_Z); }
+
+func void iv_GET_DISTANCE_BETWEEN_COORDS_3D(float x, float y, float z, float to_x, float to_y, float to_z, int into) {
+    iv_put_float(into, distance_of(to_x - x, to_y - y, to_z - z));
+}
+
+func float iv_SIN(float degrees) { return sine(degrees); }
+func float iv_COS(float degrees) { return cosine(degrees); }
+
+// By the clock, which nobody hits twice at the same place: at least from, less than to
+static int iv_draws;
+
+func void iv_GENERATE_RANDOM_INT_IN_RANGE(int from, int below, int into) {
+    int span = below - from;
+    if (span <= 0) {
+        iv_put(into, from);
+        return;
+    }
+    iv_draws = iv_draws + 7;
+    iv_put(into, from + (GET_GAME_TIMER() / 16 + iv_draws) % span);
+}

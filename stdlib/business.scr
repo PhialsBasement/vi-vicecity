@@ -1,0 +1,306 @@
+// A property for sale, as Vice City sells its businesses and safe houses: a sign that floats and turns before it, where the player buys it for cash. Then come its cutscene, if it has
+// one, its name and price over a first shot of it with the tune, and more shots that say what it is good for.
+// A script makes one with make_business and what follows it here, and calls tick_business each frame; that says once that he has bought it. Whether it is on sale, and that it is his
+// from then on, is the caller's to know: game/sales.scr has both from the story's graph, and so from the save.
+
+const float BUY_REACHED = 1.5;                   // metres: half of the original's square
+const int REFUSAL_TIME = 2000;                   // milliseconds
+const int AFTER_TIME = 5000;                     // for the text that comes when he is free again
+const float HEADLINE_WIDTH = 1.0;                // of the screen: its picture has room for the longest name
+const int BLACK_MARGIN = 100;                    // milliseconds: black a little after the fade
+const int NO_CASH = 0xdea8d177;                  // joaat ne_no_buy
+const int ON_MISSION = 0x9ecc8b1f;               // joaat ne_mission_no
+
+// Steps
+const int BUSINESS_WAITS = 0;                    // for a buyer
+const int BUSINESS_FADES = 1;                    // bought: the screen goes black
+const int BUSINESS_PLAYS = 2;                    // the cutscene
+const int BUSINESS_SHOWS = 3;                    // shot after shot
+const int BUSINESS_LEAVES = 4;                   // black again
+const int BUSINESS_IS_HIS = 5;
+
+class BusinessShot : object {
+    Shot shot;
+    int text;                                    // help, 0 for none
+    int milliseconds;
+    BusinessShot next;
+}
+
+class Business : object {
+    FloatingItem for_sale;
+    FloatingItem not_yet;                        // the sign before it is on sale; none for one that always is
+    Buttons buttons;
+    Cutscene cutscene;                           // 0 without one
+    BusinessShot first;
+    BusinessShot last;
+    BusinessShot shown;
+    Director director;
+    var tune;                                    // a scene
+    float x;                                     // where he buys it
+    float y;
+    float stand_x;                               // where he stands afterwards
+    float stand_y;
+    float stand_z;
+    float stand_heading;
+    int price;                                   // dollars
+    int offer;                                   // texts: what it costs and the button, and that it is not on sale yet
+    int too_soon;
+    int headline;                                // a picture: its name and price
+    int after;                                   // a text for when he is free again, 0 for none
+    int box;                                     // of the text that is shown, and which one it is
+    int says;
+    int refused_at;                              // 0, or when it said why he cannot have it
+    int step;
+    int since;
+    int hour;                                    // before the cutscene, which has its own time of day
+    int minute;
+}
+
+func Business make_business(float x, float y, float z, float buy_x, float buy_y, int sign, int price) {
+    Business self = new Business();
+    self.for_sale = make_floating_item(sign, x, y, z);
+    self.buttons = new Buttons();
+    self.director = new Director();
+    self.x = buy_x;
+    self.y = buy_y;
+    self.price = price;
+    return self;
+}
+
+func void show_before_sale(Business self, int sign) { self.not_yet = make_floating_item(sign, self.for_sale.x, self.for_sale.y, self.for_sale.z); }
+
+func void set_business_texts(Business self, int offer, int too_soon, int headline, int after) {
+    self.offer = offer;
+    self.too_soon = too_soon;
+    self.headline = headline;
+    self.after = after;
+}
+
+func void set_buyers_place(Business self, float x, float y, float z, float heading) {
+    self.stand_x = x;
+    self.stand_y = y;
+    self.stand_z = z;
+    self.stand_heading = heading;
+}
+
+func void set_business_cutscene(Business self, Cutscene cutscene, int weather) {
+    cutscene.weather = weather;
+    self.cutscene = cutscene;
+}
+
+func void add_business_shot(Business self, float x, float y, float z, float at_x, float at_y, float at_z, int text, int milliseconds) {
+    Shot shot = new Shot();
+    shot.x = x;
+    shot.y = y;
+    shot.z = z;
+    shot.at_x = at_x;
+    shot.at_y = at_y;
+    shot.at_z = at_z;
+    shot.field_of_view = FIELD_OF_VIEW;
+    BusinessShot added = new BusinessShot();
+    added.shot = shot;
+    added.text = text;
+    added.milliseconds = milliseconds;
+    if (self.first == 0) {
+        self.first = added;
+    } else {
+        self.last.next = added;
+    }
+    self.last = added;
+}
+
+func bool is_buying(Business self) { return self.step > BUSINESS_WAITS && self.step < BUSINESS_IS_HIS; }
+
+func void business_says(Business self, int text) {
+    if (self.says == text) {
+        return;
+    }
+    self.says = text;
+    self.box = change_help(self.box, text);
+}
+
+// Nobody is near, or it is his
+func void hide_business(Business self) {
+    business_says(self, 0);
+    hide_item(self.for_sale);
+    if (self.not_yet != 0) {
+        hide_item(self.not_yet);
+    }
+}
+
+func void show_sign(Business self, bool is_on_sale) {
+    if (self.not_yet == 0) {
+        tick_floating_item(self.for_sale, false);
+        return;
+    }
+    if (is_on_sale) {
+        hide_item(self.not_yet);
+        tick_floating_item(self.for_sale, false);
+        return;
+    }
+    hide_item(self.for_sale);
+    tick_floating_item(self.not_yet, false);
+}
+
+func void refuse_buyer(Business self, int why) {
+    business_says(self, why);
+    self.refused_at = GET_GAME_TIMER();
+}
+
+func void enter_business_step(Business self, int step) {
+    self.step = step;
+    self.since = GET_GAME_TIMER();
+}
+
+func void sell_business(Business self, var player) {
+    charge(player, FEE_WASTED_DYNAMIC, self.price, 0);
+    hide_business(self);
+    hold_player(1);
+    go_black_in(SCENE_FADE);
+    REQUEST_STREAMED_TXD(WORDS, 0);
+    self.tune = CREATE_ANIM_SCENE(TUNE, SCENE_FLAGS, 0, 0, 1);
+    if (self.tune != 0) {
+        request_scene(self.tune);
+    }
+    enter_business_step(self, BUSINESS_FADES);
+}
+
+func bool is_black_by_now(Business self) { return GET_GAME_TIMER() - self.since > SCENE_FADE + BLACK_MARGIN; }
+
+func void place_buyer(Business self) {
+    stand_person(PLAYER_PED_ID(), self.stand_x, self.stand_y, self.stand_z, self.stand_heading);
+    hold_player(1);
+}
+
+func void show_business_shot(Business self, BusinessShot shot) {
+    self.shown = shot;
+    show_shot(self.director, shot.shot);
+    if (shot.text != 0) {
+        show_help(shot.text, shot.milliseconds);
+    }
+    self.since = GET_GAME_TIMER();
+}
+
+func void begin_business_shots(Business self) {
+    enter_business_step(self, BUSINESS_SHOWS);
+    show_business_shot(self, self.first);
+    if (self.tune != 0 && is_scene_ready(self.tune)) {
+        start_scene(self.tune);
+    }
+    go_bright(SCENE_FADE);
+}
+
+func void begin_business_scene(Business self) {
+    if (!is_black_by_now(self)) {
+        return;
+    }
+    place_buyer(self);
+    if (self.cutscene == 0) {
+        begin_business_shots(self);
+        return;
+    }
+    self.hour = GET_CLOCK_HOURS();
+    self.minute = GET_CLOCK_MINUTES();
+    place_cutscene(self.cutscene, self.stand_x, self.stand_y, self.stand_z);
+    enter_business_step(self, BUSINESS_PLAYS);
+}
+
+func void play_business_scene(Business self) {
+    if (tick_cutscene(self.cutscene)) {
+        return;
+    }
+    if (self.cutscene.hour != KEEP_CLOCK) {
+        set_clock(self.hour, self.minute);
+    }
+    place_buyer(self);
+    begin_business_shots(self);
+}
+
+func void show_headline(Business self) {
+    if (HAS_STREAMED_TXD_LOADED(WORDS) == 0) {
+        return;
+    }
+    SET_TEXT_RENDER_ID(GET_DEFAULT_SCRIPT_RENDERTARGET_RENDER_ID());
+    draw_picture(self.headline, 0.5, PASSED_Y, HEADLINE_WIDTH);
+}
+
+func void show_business(Business self) {
+    if (self.shown == self.first) {
+        show_headline(self);
+    }
+    if (GET_GAME_TIMER() - self.since < self.shown.milliseconds) {
+        return;
+    }
+    if (self.shown.next != 0) {
+        show_business_shot(self, self.shown.next);
+        return;
+    }
+    go_black_in(SCENE_FADE);
+    enter_business_step(self, BUSINESS_LEAVES);
+}
+
+func void leave_business(Business self) {
+    if (!is_black_by_now(self)) {
+        return;
+    }
+    stop_directing(self.director);
+    hold_player(0);
+    go_bright(SCENE_FADE);
+    if (self.after != 0) {
+        show_help(self.after, AFTER_TIME);
+    }
+    enter_business_step(self, BUSINESS_IS_HIS);
+}
+
+func void tick_buying(Business self) {
+    if (self.step == BUSINESS_FADES) {
+        begin_business_scene(self);
+        return;
+    }
+    if (self.step == BUSINESS_PLAYS) {
+        play_business_scene(self);
+        return;
+    }
+    if (self.step == BUSINESS_SHOWS) {
+        show_business(self);
+        return;
+    }
+    if (self.step == BUSINESS_LEAVES) {
+        leave_business(self);
+    }
+}
+
+// player: the game's object of the player, for the money. is_on_sale: else its other sign says that it is too soon. may_buy: he is on no mission. Whether he has bought it just now.
+func bool tick_business(Business self, var player, bool is_on_sale, bool may_buy) {
+    if (self.step != BUSINESS_WAITS) {
+        tick_buying(self);
+        return false;
+    }
+    show_sign(self, is_on_sale);
+    if (!player_within(self.x, self.y, BUY_REACHED) || IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
+        business_says(self, 0);
+        begin_buttons(self.buttons);
+        return false;
+    }
+    if (!is_on_sale) {
+        business_says(self, self.too_soon);
+        return false;
+    }
+    if (self.refused_at == 0 || GET_GAME_TIMER() - self.refused_at > REFUSAL_TIME) {
+        self.refused_at = 0;
+        business_says(self, self.offer);
+    }
+    if (new_button(self.buttons) != CONFIRM) {
+        return false;
+    }
+    if (!may_buy) {
+        refuse_buyer(self, ON_MISSION);
+        return false;
+    }
+    if (money_of(player) < self.price) {
+        refuse_buyer(self, NO_CASH);
+        return false;
+    }
+    sell_business(self, player);
+    return true;
+}

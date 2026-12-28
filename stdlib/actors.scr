@@ -3,31 +3,23 @@
 native void REQUEST_MODEL(var model, int p1) = 0x04461060;
 native int HAS_MODEL_LOADED(var model) = 0x044695e0;
 native void SET_MODEL_AS_NO_LONGER_NEEDED(var model) = 0x04460770;
-native var MAKE_VEHICLE(var[12] what, var canceller, int promise) = 0x04a80260;
-native var REQUEST_OUTFIT_OF_MODEL(var model, int outfit, var canceller, int promise) = 0x03e8f5e0;
-native var MAKE_PED(var model, var[2] at, float heading, int hidden, int p5, int p6, int p7, var[2] outfit, int p10, var p11, var canceller, int promise) = 0x04bc8cf0;
-native int IS_OUTFIT_THERE(var[2] outfit) = 0x03e8bfd0;
-native void APPLY_VEHICLE_PRESET(var[2] vehicle, int preset) = 0x04a7e950;
+native var _CREATE_VEHICLE_FROM_SETUP_ASYNC(var[12] what, var canceller, int promise) = 0x04a80260;
+native var _REQUEST_OUTFIT_FROM_MODEL(var model, int outfit, var canceller, int promise) = 0x03e8f5e0;
+native var _CREATE_PED_OUTFIT_VARIANT(var model, var[2] at, float heading, int hidden, int p5, int p6, int p7, var[2] outfit, int p10, var p11, var canceller, int promise) = 0x04bc8cf0;
+native int _IS_META_PED_VARIATION_REQUEST_VALID(var[2] outfit) = 0x03e8bfd0;
+native void _APPLY_VEHICLE_PRESET_BY_HASH(var[2] vehicle, int preset) = 0x04a7e950;
 native void SET_PED_INTO_VEHICLE(var[2] ped, var[2] vehicle, int seat) = 0x04bf8ea0;
 native int IS_PED_SITTING_IN_ANY_VEHICLE(var[2] ped) = 0x04bf6260;
-native var[2] GET_VEHICLE_PED_IS_IN(var[2] ped, int entering) = 0x04bf5050;
+native var[2] GET_VEHICLE_PED_IS_USING(var[2] ped, int entering) = 0x04bf5050;
 native void SET_VEHICLE_AS_NO_LONGER_NEEDED(var vehicle) = 0x03c13060;
 native void DELETE_PED(var ped) = 0x04bc9280;
 native void TASK_LEAVE_ANY_VEHICLE(var[2] ped, int delay, int flags) = 0x044c7440;
 native void CLEAR_PED_TASKS_IMMEDIATELY(var[2] ped, int p1, int p2) = 0x044bd5c0;               // out of a car too
 native void TASK_GO_STRAIGHT_TO_COORD(var[2] ped, var[10] way) = 0x044c5be0;
-native void CLEAR_PED_WANTED_LEVEL(var[2] ped) = 0x03e83400;
 native void DISABLE_CONTROL_ACTION(int kind, int control, int off) = 0x04bc94f0;
-native int CREATE_CAM_WITH_PARAMS(int kind, var[2] at, var[2] turn, float field_of_view, int active, int order) = 0x03ccfee0;
-native void SET_CAM_ACTIVE(int camera, int active) = 0x03cd64a0;
-native void DESTROY_CAM(int camera, int p1) = 0x03cd00e0;
-native void RENDER_SCRIPT_CAMS(int render, int ease, int ease_time, int p3, int p4, int p5) = 0x03cd5ee0;
-native void RESET_GAMEPLAY_CAM_ORIENTATION() = 0x03cd6210;
 
 const int USUAL_OUTFIT = 0xff0f0403;             // with no name, as the game's own calls have it
 const int DRIVER = -1;
-const int DEFAULT_SCRIPTED_CAMERA = 0x019286a9;
-const float FIELD_OF_VIEW = 45.0;                // degrees
 const float WALK = 1.0;
 const float SPRINT_SPEED = 3.0;
 
@@ -58,20 +50,6 @@ func void go_straight_to(var[2] ped, var[2] place, float speed) {
     TASK_GO_STRAIGHT_TO_COORD(ped, way);
 }
 
-// From one place, turned up by the pitch and to the heading, in degrees.
-func int camera_at(var[2] from, float pitch, float heading) {
-    int camera = CREATE_CAM_WITH_PARAMS(DEFAULT_SCRIPTED_CAMERA, from, position_of(radians(pitch), 0.0, radians(heading)), FIELD_OF_VIEW, 1, 2);
-    SET_CAM_ACTIVE(camera, 1);
-    RENDER_SCRIPT_CAMS(1, 0, 0, 1, 0, 0);
-    return camera;
-}
-
-func void drop_camera(int camera) {
-    RESET_GAMEPLAY_CAM_ORIENTATION();
-    RENDER_SCRIPT_CAMS(0, 0, 0, 1, 0, 0);
-    DESTROY_CAM(camera, 0);
-}
-
 native void TASK_ENTER_VEHICLE(var[2] ped, var[2] vehicle, int milliseconds, int seat, float speed, int flags) = 0x04bfa020;
 native void TASK_WARP_PED_INTO_VEHICLE(var[2] ped, var[2] vehicle, int seat) = 0x04bfa240;
 native void TASK_COMBAT_PED(var[2] ped, var[2] target, int p2, int p3, int p4, int p5) = 0x044c4990;
@@ -81,10 +59,9 @@ native int IS_PED_DEAD_OR_DYING(var[2] ped, int p1) = 0x04bd0030;
 native void SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(var[2] ped, int is_on) = 0x04bd5cb0;       // it does only what a script says
 native void SET_PED_AS_NO_LONGER_NEEDED(var ped) = 0x03c12f70;
 native void SET_VEHICLE_FIXED(var[2] vehicle) = 0x04a93300;
-native void SET_CAM_ACTIVE_WITH_INTERP(int next, int now, int milliseconds, int ease_place, int ease_turn) = 0x03cd6440;
 
-native void TASK_NAVIGATE_WITH_PARAMS(var[2] ped, var way) = 0x044c56c0;
-native void SET_PED_RELATIONSHIP_GROUP(var[2] ped, int group) = 0x04bda5d0;
+native void TASK_FOLLOW_NAV_MESH_TO_COORD(var[2] ped, var way) = 0x044c56c0;
+native void SET_PED_RELATIONSHIP_GROUP_HASH(var[2] ped, int group) = 0x04bda5d0;
 native void SET_PED_COMBAT_ATTRIBUTES(var[2] ped, int attribute, int is_on) = 0x03cd7a40;
 native void SET_PED_FLEE_ATTRIBUTES(var[2] ped, int attributes, int is_on) = 0x04bd8d60;
 native int GET_SCRIPT_TASK_STATUS(var[2] ped, int task, int p2) = 0x044bf470;
@@ -104,7 +81,22 @@ func void walk_to(var[2] ped, var[2] place, float speed) {
     way.blk16_8 = place;
     way.u32_20 = WALK_TIME;
     way.u32_18 = speed;                          // u32_24 is how near is near enough
-    TASK_NAVIGATE_WITH_PARAMS(ped, way);
+    TASK_FOLLOW_NAV_MESH_TO_COORD(ped, way);
+}
+
+native void REGISTER_TARGET(var[2] ped, var[2] target, int for_group) = 0x03cd5b20;
+
+const int ALWAYS_FIGHTS = 5;                     // combat attributes by GTA V's numbers; Rockstar's missions here set 28 more than any other
+const int PRESSES_ON = 28;
+const int LEAVES_VEHICLES = 3;
+
+// What Rockstar's missions give their enemies before they attack: he knows his target from the start, and does not wait to be shot at.
+func void ready_for_fight(var[2] ped, var[2] target) {
+    SET_PED_COMBAT_ATTRIBUTES(ped, ALWAYS_FIGHTS, 1);
+    SET_PED_COMBAT_ATTRIBUTES(ped, HOLDS_ON, 1);
+    SET_PED_COMBAT_ATTRIBUTES(ped, PRESSES_ON, 1);
+    SET_PED_FLEE_ATTRIBUTES(ped, NEVER_FLEES, 1);
+    REGISTER_TARGET(ped, target, 1);
 }
 
 // As Rockstar's hammerladybalconyconfront sends its woman at an armed player. Whenever he may have stopped: gives the order only when he does not have it.
@@ -113,10 +105,40 @@ func void fight_player(var[2] ped) {
         return;
     }
     SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, 0);
-    SET_PED_RELATIONSHIP_GROUP(ped, ENEMIES);
-    SET_PED_COMBAT_ATTRIBUTES(ped, HOLDS_ON, 1);
-    SET_PED_FLEE_ATTRIBUTES(ped, NEVER_FLEES, 1);
+    SET_PED_RELATIONSHIP_GROUP_HASH(ped, ENEMIES);
+    ready_for_fight(ped, PLAYER_PED_ID());
     TASK_COMBAT_PED(ped, PLAYER_PED_ID(), 0, 0, -1, 0);
+}
+
+// Two others. Whoever had only to do what the script says may defend himself from now on.
+func void fight_person(var[2] ped, var[2] target) {
+    if (GET_SCRIPT_TASK_STATUS(ped, COMBAT_TASK, 0) == TASK_RUNS) {
+        return;
+    }
+    SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, 0);
+    ready_for_fight(ped, target);
+    TASK_COMBAT_PED(ped, target, 0, 0, -1, 0);
+}
+
+native void SET_PED_COMBAT_MOVEMENT(var[2] ped, int movement) = 0x03cd7cc0;
+native void SET_PED_COMBAT_RANGE(var[2] ped, int range) = 0x03cd7d40;
+
+const int STAYS = 0;                             // how somebody moves in a fight; 0 to 3 as in GTA V
+const int ADVANCES = 2;
+const int FAR_RANGE = 2;
+
+// One of the player's: he fights whom he is told to and reacts to nothing else, so he never turns on the player. holds_place: he shoots from where he stands.
+func void fight_beside_player(var[2] ped, var[2] target, bool holds_place) {
+    if (GET_SCRIPT_TASK_STATUS(ped, COMBAT_TASK, 0) == TASK_RUNS) {
+        return;
+    }
+    SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, 1);
+    ready_for_fight(ped, target);
+    if (holds_place) {
+        SET_PED_COMBAT_MOVEMENT(ped, STAYS);
+        SET_PED_COMBAT_RANGE(ped, FAR_RANGE);
+    }
+    TASK_COMBAT_PED(ped, target, 0, 0, -1, 0);
 }
 
 // What is made
@@ -169,22 +191,22 @@ func var ask_for_car(Made self) {
     s2049000::func_0d151(&what, self.model, position_of(self.x, self.y, self.z));
     store32(&what, 0x30, radians(self.heading));
     store8(&what, 0x38, 0);                      // 0x46 stays 0: 1 says that the model's name is of 32 bits
-    return MAKE_VEHICLE(what, 0, class_id(s2049000[0xafa]));
+    return _CREATE_VEHICLE_FROM_SETUP_ASYNC(what, 0, class_id(s2049000[0xafa]));
 }
 
 // 0 until the look is found
 func var ask_for_person(Made self) {
     if (self.look_task == 0) {
-        self.look_task = REQUEST_OUTFIT_OF_MODEL(self.model, self.look, 0, class_id(s2049000[0xf80]));
+        self.look_task = _REQUEST_OUTFIT_FROM_MODEL(self.model, self.look, 0, class_id(s2049000[0xf80]));
     }
     if (!is_made(self.look_task)) {
         return 0;
     }
     var outfit[2] = s2049000::func_2afdb(self.look_task);
-    if (!IS_OUTFIT_THERE(outfit)) {
+    if (!_IS_META_PED_VARIATION_REQUEST_VALID(outfit)) {
         outfit = pair(0, USUAL_OUTFIT);
     }
-    return MAKE_PED(self.model, position_of(self.x, self.y, self.z), radians(self.heading), 0, 0, 1, 0, outfit, 1, 0, 0, class_id(s2049000[0x517]));
+    return _CREATE_PED_OUTFIT_VARIANT(self.model, position_of(self.x, self.y, self.z), radians(self.heading), 0, 0, 1, 0, outfit, 1, 0, 0, class_id(s2049000[0x517]));
 }
 
 func var ask_for(Made self) {
@@ -233,8 +255,15 @@ func void let_go(Made self) {
 }
 
 func void place_entity(var[2] entity, float x, float y, float z, float heading) {
-    SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(entity, position_of(x, y, z), radians(heading), 0, 1, -1.0);
+    _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(entity, position_of(x, y, z), radians(heading), 0, 1, -1.0);
 }
+
+const float BODY_OVER_GROUND = 1.0;              // metres: GTA VI has somebody's own place in the middle of his body, GTA IV's scripts give the ground's
+
+// On his feet. Put at the ground's height he would stand half in it, and fall through a dock.
+func void stand_person(var[2] ped, float x, float y, float z, float heading) { place_entity(ped, x, y, ground_at(x, y, z) + BODY_OVER_GROUND, heading); }
+
+native float GET_ENTITY_HEADING(var[2] entity) = 0x03c09ed0;
 
 // Metres between somebody and a place, squared, without the height.
 func float square_distance(var[2] entity, float x, float y) {
@@ -248,7 +277,7 @@ func float square_distance(var[2] entity, float x, float y) {
 
 // Him, or the car that he is in.
 func void hold_player(int held) {
-    var vehicle[2] = GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0);
+    var vehicle[2] = GET_VEHICLE_PED_IS_USING(PLAYER_PED_ID(), 0);
     if (DOES_ENTITY_EXIST(vehicle)) {
         FREEZE_ENTITY_POSITION(vehicle, held);
         return;

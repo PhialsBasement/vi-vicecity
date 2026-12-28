@@ -1,0 +1,166 @@
+// The player at the gun on a helicopter's side, as Rockstar's billionairepenthouse has Jason in "Attack the penthouse": seat 2 of a seasparrow.
+
+native void SET_PED_CONFIG_FLAG(var[2] ped, int flag, int is_on) = 0x04bd8670;
+native void _RESET_GAMEPLAY_CAM_ORIENTATION() = 0x03cd6210;
+native void _SET_PED_FLAGS_AT_GUN(var[2] ped, int flags, int is_on, int p3) = 0x04bd8e60;      // these five have no known name
+native void _SET_PED_AT_GUN(var[2] ped, int is_on) = 0x04bdd250;
+native void _SET_PED_GUN_MODE(var[2] ped, int mode) = 0x04bdd3e0;
+native void _LIMIT_GAMEPLAY_CAM(int is_on, float across, float up) = 0x03cd0940;
+native void _SET_GAMEPLAY_CAM_RETURNS(int p0, int p1) = 0x03cd0890;
+
+native int GET_CURRENT_PED_VEHICLE_WEAPON(var[2] ped, var weapon) = 0x04a827e0;
+native int SET_CURRENT_PED_VEHICLE_WEAPON(var[2] ped, int weapon) = 0x04a8eb60;
+
+native void _AIM_VEHICLE_WEAPON(var[2] vehicle, int seat, int weapon, var[2] at, int p4, int p5, int p6) = 0x04a94e00;      // these three have no known name
+native void _SET_GAMEPLAY_CAM_HEADING(float heading, int p1, int p2, int p3) = 0x03ccdb70;
+native void _SET_HELICOPTER_WAITS(var[2] vehicle, int is_on) = 0x04a8fba0;                 // that script: 1 as it makes its helicopter, 0 as it flies
+
+native void _HELICOPTER_CALL_1(var[2] vehicle) = 0x04a8fc00;                                // nor have these six: what they do is not known, that script makes them
+native void _HELICOPTER_CALL_2(var[2] vehicle, int p1) = 0x04a92b00;
+native void _HELICOPTER_CALL_3(var[2] vehicle, int p1, int p2) = 0x04a7e1c0;
+native void _HELICOPTER_CALL_4(var[2] vehicle, int p1) = 0x04a80870;
+native void _HELICOPTER_CALL_5(var[2] vehicle, int p1) = 0x04a930a0;
+native void _HELICOPTER_CALL_6(var[2] vehicle, int p1) = 0x04a95010;
+native void _SET_PED_BEHAVIOUR_FLOAT_0(var[2] ped, float value) = 0x04bdd4f0;
+native int _PUSH_INPUT_CONTEXT(int context, int bytes) = 0x04bc60c0;
+
+const int GUNNERS_INPUT = 0xdee12e06;            // on in each frame of that script's flight
+const float GUNNERS_BEHAVIOUR = 0.33;
+const float USUAL_BEHAVIOUR = 1.0;
+
+const int GUN_TURRET = 0x5aae9333;               // VEHICLE_WEAPONSPEC_GUN_TURRET_DEFAULT: of the gun at that seat too, which turns 45 degrees each way
+const int GUN_AGAIN = 500;                       // milliseconds until he is given it again
+
+static int iv_gun_told_at;
+
+const var IV_GUNSHIP = 0xa71a14de62abc578;       // seasparrow
+const int GUNNER_SEAT = 2;
+const int AT_GUN_FLAG = 197;                     // these as that script has them
+const int AT_GUN_FLAGS = 3;
+const int AT_GUN_MODE = 0x432559ec;
+const float ALL_ROUND = 6.2831853;               // radians
+const float HALF_ROUND = 3.1415927;
+
+static int iv_is_gunner;                         // the player is set up for it
+
+// The only look of it with the gun. The gun's part also brings the seat: without it the game refuses that seat, and says nothing.
+const int LOOK_WITH_GUN = 0xef78c8c6;
+
+static int iv_has_gun;                           // that look was given to the one that he is to board
+
+func bool iv_is_gunship(int car) {
+    var model = iv_look(car).stand_in;
+    return same(model, IV_GUNSHIP) != 0;
+}
+
+// To the gun, wherever he is, until he sits there. Never on another seat: from the one in front he slides over to the pilot's.
+func void iv_board_gunship(IvThing player) {
+    if (IS_PED_SITTING_IN_VEHICLE(PLAYER_PED_ID(), iv_entity(player.car)) != 0) {
+        player.rider.has_sat = 1;
+        return;
+    }
+    if (iv_has_gun != 0 && GET_GAME_TIMER() - player.rider.told_at < SITS_AGAIN) {
+        return;
+    }
+    player.rider.told_at = GET_GAME_TIMER();
+    if (iv_has_gun == 0) {
+        iv_has_gun = 1;
+        _APPLY_VEHICLE_PRESET_BY_HASH(iv_entity(player.car), LOOK_WITH_GUN);
+        return;
+    }
+    iv_free_car();
+    FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
+    CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
+    SET_PED_INTO_VEHICLE(PLAYER_PED_ID(), iv_entity(player.car), GUNNER_SEAT);
+}
+
+// The seat that he gets for the one that a mission asks for
+func int iv_seat_for(int ped, int car, int seat) {
+    if (ped == THE_PLAYER && seat != DRIVER && iv_is_gunship(car)) {
+        iv_has_gun = 0;
+        return GUNNER_SEAT;
+    }
+    return seat;
+}
+
+func bool iv_sits_at_gun(IvThing player) {
+    return player.car != 0 && player.rider.seat == GUNNER_SEAT && iv_is_gunship(player.car) && iv_is_real(player.car)
+        && IS_PED_SITTING_IN_VEHICLE(PLAYER_PED_ID(), iv_entity(player.car)) != 0;
+}
+
+// All that the script does to its seasparrow before it flies (func_1db24, func_27625, func_3500b)
+func void iv_ready_gunship(var[2] helicopter) {
+    SET_VEHICLE_ENGINE_ON(helicopter, 1, 1, 0);
+    _HELICOPTER_CALL_1(helicopter);
+    _HELICOPTER_CALL_2(helicopter, 1);
+    _HELICOPTER_CALL_3(helicopter, 0, 0);
+    _HELICOPTER_CALL_3(helicopter, 10, 0);
+    _HELICOPTER_CALL_4(helicopter, 1);
+    _HELICOPTER_CALL_5(helicopter, 0);
+    _HELICOPTER_CALL_6(helicopter, 1);
+    _SET_HELICOPTER_WAITS(helicopter, 0);
+    FREEZE_ENTITY_POSITION(helicopter, 0);
+}
+
+func void iv_set_gunner(int is_on) {
+    if (iv_is_gunner == is_on) {
+        return;
+    }
+    iv_is_gunner = is_on;
+    if (is_on != 0) {
+        iv_ready_gunship(iv_entity(iv_look(THE_PLAYER).car));
+    }
+    int mode = 0;
+    float behaviour = USUAL_BEHAVIOUR;
+    if (is_on != 0) {
+        mode = AT_GUN_MODE;
+        behaviour = GUNNERS_BEHAVIOUR;
+    }
+    _SET_PED_BEHAVIOUR_FLOAT_0(PLAYER_PED_ID(), behaviour);
+    _SET_PED_FLAGS_AT_GUN(PLAYER_PED_ID(), AT_GUN_FLAGS, is_on, 0);
+    _SET_PED_AT_GUN(PLAYER_PED_ID(), is_on);
+    _SET_PED_GUN_MODE(PLAYER_PED_ID(), mode);
+    SET_PED_CONFIG_FLAG(PLAYER_PED_ID(), AT_GUN_FLAG, is_on);
+    _LIMIT_GAMEPLAY_CAM(is_on, ALL_ROUND, HALF_ROUND);
+    if (is_on != 0) {
+        _RESET_GAMEPLAY_CAM_ORIENTATION();
+        _SET_GAMEPLAY_CAM_RETURNS(0, 0);
+    }
+}
+
+func void iv_tick_gunner(IvThing player) {
+    int sits = 0;
+    if (iv_sits_at_gun(player)) {
+        sits = 1;
+    }
+    iv_set_gunner(sits);
+    if (sits != 0) {
+        _PUSH_INPUT_CONTEXT(GUNNERS_INPUT, 0);
+        iv_hold_gun();
+    }
+}
+
+// Until the player is free the gun and the camera point ahead, in each frame, as that script has it (func_1c5d3).
+func void iv_aim_gun_ahead() {
+    if (iv_player.is_held == 0) {
+        return;
+    }
+    var helicopter[2] = iv_entity(iv_look(THE_PLAYER).car);
+    _AIM_VEHICLE_WEAPON(helicopter, GUNNER_SEAT, GUN_TURRET, GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(helicopter, position_of(0.0, 2.0, 0.0)), 0, 0, 1);
+    _SET_GAMEPLAY_CAM_HEADING(GET_ENTITY_HEADING(helicopter), 0, 0, 0);
+}
+
+// The mission gives him a rifle once he sits there: with that in hand the gun only points forward.
+func void iv_hold_gun() {
+    if (GET_GAME_TIMER() - iv_gun_told_at < GUN_AGAIN) {
+        return;
+    }
+    var in_hand = 0;
+    GET_CURRENT_PED_VEHICLE_WEAPON(PLAYER_PED_ID(), &in_hand);
+    if (load32(&in_hand, 0) == GUN_TURRET) {
+        iv_aim_gun_ahead();
+        return;
+    }
+    iv_gun_told_at = GET_GAME_TIMER();
+    SET_CURRENT_PED_VEHICLE_WEAPON(PLAYER_PED_ID(), GUN_TURRET);
+}

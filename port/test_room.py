@@ -3,9 +3,9 @@
 usage: STORY_BIN=vicecity.bin STORY_ASM=vicecity.sasm STORY_LISTING=story.sasm python3 test_room.py      (README.md says how to make them)"""
 from pretend import *
 
-THE_PARTY = 0x5ec70003
+THE_PARTY, FOUR_IRON = 0x5ec70003, 0x5ec7000d
 AT_WARDROBE, AT_BED, IN_ROOM = (663.92, 14470.35), (661.254, 14468.192), (660.0, 14463.0)
-CLASSIC, PARTY_SUIT = 0, 1                                             # as Dresser.clothing
+CLASSIC, PARTY_SUIT, GOLF_CLOTHES = 0, 1, 3                                             # as Dresser.clothing
 SAVER = m.allocate(16, ROOT)
 STATICS = statics(c, '../vicecity.scr')
 GRAPH = m.allocate(96, CLASS + CLASSES.index('StoryGraph')); m.write(STATICS['story_graph'], 8, GRAPH)
@@ -30,10 +30,13 @@ m.place = IN_ROOM; frames(2); m.place = AT_WARDROBE; frames(2); press(LEFT); pre
 expect('chosen: he keeps the suit on', (dresser('clothing'), m.boxes), (PARTY_SUIT, []))
 m.place = IN_ROOM; frames(2); m.place = AT_WARDROBE; frames(2); expect('next time it begins with what he wears', told(), label('FIT_PARTY')); press(LEAVE)
 
+m.finished.add(FOUR_IRON); m.place = IN_ROOM; frames(2); m.place = AT_WARDROBE; frames(2)
+press(RIGHT); expect('after Four Iron: the golfer\'s clothes come next', (told(), dresser('clothing')), (label('FIT_GOLF'), GOLF_CLOTHES)); press(LEAVE)
+
 m.place, m.hour, m.done = AT_BED, 20, []; frames(2); expect('at the bed: its text', (told(), len(m.boxes)), (label('BED'), 1))
 expect('nothing is saved yet', m.saves, 0)
-press(CONFIRM); expect('the text goes and the screen turns black', (m.boxes, [n for n, _ in m.done if 'BLACKOUT' in n]), ([], ['BEGIN_BLACKOUT']))
-frames(90); expect('six hours later, 20 to 2, bright again and saved once', (m.hour, [n for n, _ in m.done if 'BLACKOUT' in n], m.saves), (2, ['BEGIN_BLACKOUT', 'END_BLACKOUT'], 1))
+press(CONFIRM); expect('the text goes and the screen turns black', (m.boxes, [n for n, _ in m.done if 'SCREEN_FADE' in n]), ([], [GOES_BLACK]))
+frames(90); expect('six hours later, 20 to 2, bright again and saved once', (m.hour, [n for n, _ in m.done if 'SCREEN_FADE' in n], m.saves), (2, [GOES_BLACK, GOES_BRIGHT], 1))
 frames(60); expect('and only once', m.saves, 1)
 
 ICON = m.slot(ROOM + 8)                                                # HotelRoom.icon is its first field

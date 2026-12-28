@@ -19,10 +19,12 @@ int iv_resource_open(IvResource *resource, const uint8_t *file, size_t size) {
 	resource->system_size = part_size(flags);
 	resource->size = resource->system_size + part_size(flags >> 15);
 	if (!resource->size || resource->size > LARGEST) return 0;
-	resource->data = calloc(1, resource->size);
-	uLongf unpacked = resource->size;
+	// Some of the mod's vehicles have more than their header says, all of it at the end: room for twice as much.
+	size_t room = 2 * resource->size;
+	resource->data = calloc(1, room);
+	uLongf unpacked = room;
 	int result = resource->data ? uncompress(resource->data, &unpacked, file + HEADER, size - HEADER) : Z_MEM_ERROR;
-	if (result == Z_OK && unpacked == resource->size) return 1;
+	if (result == Z_OK && unpacked >= resource->size) return resource->size = unpacked, 1;
 	iv_resource_close(resource);
 	return 0;
 }

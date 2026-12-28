@@ -21,8 +21,9 @@ typedef struct {
 	const uint32_t *indices;             // three a triangle
 	uint32_t vertex_count, index_count;
 	uint32_t material;
-	uint8_t bone;                        // the bone that all of it hangs on; 0 for a model without bones
+	uint16_t bone;                       // the bone that all of it hangs on; 0 for a model without bones
 	uint8_t has_tint;                    // whether its vertices' tints are used: of what gives light
+	uint8_t of_vehicle;                  // whether it is a car's: then even bone 0 is written, as the one number that the game's cars have
 } ViMesh;
 
 typedef struct { uint8_t *data; size_t size, system_size; } ViFile;

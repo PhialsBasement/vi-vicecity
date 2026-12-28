@@ -1,0 +1,152 @@
+// How people are and what happens to them: seen or not, on fire, drunk, limp, proof against something; and more questions about where they are.
+
+native int IS_ENTITY_ON_FIRE(var[2] entity) = 0x03c0e2c0;
+native int IS_PED_IN_ANY_BOAT(var[2] ped) = 0x04a893f0;
+native int IS_PED_IN_COMBAT(var[2] ped, var[2] target) = 0x03cd46a0;
+native void SET_PED_MONEY(var[2] ped, int dollars) = 0x04bda140;
+native void _SET_PED_DRUNKNESS(var[2] ped, int is_drunk, float how) = 0x04bd8c40;
+native int _REQUEST_RAGDOLL_FOR_PED(var[2] ped, var how) = 0x04bd49e0;
+native void _SET_BLEEDING_WOUND_EFFECT_ON_PED(var[2] ped, int is_on, int bone, var[2] at, var[2] turn, float strength) = 0x04bd5a60;
+native int GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(var[2] at, var into, var heading, int kind, float p4, int p5) = 0x0445dbe0;
+native var[2] GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(var[2] entity, var[2] offset) = 0x03c0bd10;
+
+const int LIMP = 0x1d381118;                     // the kind of fall that lasts for so long (library `native`, func_22425)
+const int SPINE = 7966;                          // a bone, as Rockstar's own call for a wound has it
+const float WOUND = 0.5;
+const float BIGGEST_DRAW = 32768.0;              // steps between the two ends of a random number
+
+func void iv_SET_CHAR_VISIBLE(int ped, int is_seen) {
+    iv_thing(ped).is_hidden = 1 - is_seen;
+    if (iv_is_real(ped) && iv_things.are_hidden == 0) {
+        SET_ENTITY_VISIBLE(iv_entity(ped), is_seen);
+    }
+}
+
+func void iv_SET_CHAR_PROOFS(int ped, int bullets, int flames, int explosions, int collisions, int blows) { iv_SET_CAR_PROOFS(ped, bullets, flames, explosions, collisions, blows); }
+
+func void iv_dress_body(int ped, IvThing thing) {
+    if (thing.is_hidden != 0) {
+        SET_ENTITY_VISIBLE(iv_entity(ped), 0);
+    }
+    if (thing.proofs != 0) {
+        SET_ENTITY_PROOFS(iv_entity(ped), thing.proofs, 0);
+    }
+    if (thing.dollars != 0) {
+        SET_PED_MONEY(iv_entity(ped), thing.dollars);
+    }
+}
+
+func void iv_SET_CHAR_MONEY(int ped, int dollars) {
+    IvThing thing = iv_thing(ped);
+    thing.dollars = dollars;
+    if (iv_is_real(ped)) {
+        iv_dress_body(ped, thing);
+    }
+}
+
+func void iv_SET_CHAR_BLEEDING(int ped, int is_on) {
+    if (iv_is_real(ped)) {
+        _SET_BLEEDING_WOUND_EFFECT_ON_PED(iv_entity(ped), is_on, SPINE, position_of(0.0, 0.0, 0.0), position_of(0.0, 0.0, 0.0), WOUND);
+    }
+}
+
+// Drunk: GTA IV's scripts sway the camera and give him another walk; GTA VI does both by itself.
+static int iv_is_drunk;
+
+func void iv_GET_ROOT_CAM(int into) { iv_put(into, 0); }
+
+func void iv_SET_DRUNK_CAM(int camera, float how, int milliseconds) {
+    iv_is_drunk = 0;
+    if (how > 0.0) {
+        iv_is_drunk = 1;
+    }
+    _SET_PED_DRUNKNESS(PLAYER_PED_ID(), iv_is_drunk, how);
+}
+
+func int iv_SWITCH_PED_TO_RAGDOLL(int ped, int p1, int milliseconds, int p3, int p4, int p5, int p6) {
+    if (!iv_is_real(ped)) {
+        return 0;
+    }
+    var one[17];                                 // the game needs 16; an odd number, for iv_readable
+    var other[17];
+    var how = iv_readable(&one, &other);
+    store32(how, 0, LIMP);
+    store32(how, 4, milliseconds);               // at least, and at most
+    store32(how, 8, milliseconds);
+    return _REQUEST_RAGDOLL_FOR_PED(iv_entity(ped), how);
+}
+
+// The player as he was before the mission
+func void iv_clear_bodies() {
+    IvThing player = iv_look(THE_PLAYER);
+    if (iv_is_drunk != 0) {
+        iv_SET_DRUNK_CAM(0, 0.0, 0);
+    }
+    if (player.proofs != 0) {
+        iv_SET_CHAR_PROOFS(THE_PLAYER, 0, 0, 0, 0, 0);
+    }
+    if (player.is_hidden != 0) {
+        iv_SET_CHAR_VISIBLE(THE_PLAYER, 1);
+    }
+}
+
+// What he wears is kept by the main script: a mission that notes it and gives it back leaves it as it is.
+func int iv_GET_CHAR_DRAWABLE_VARIATION(int ped, int part) { return 0; }
+
+// Effects of GTA IV's that are not converted: smoke in a room, a burst of paper
+func int iv_START_PTFX(int name, float x, float y, float z, float turn_x, float turn_y, float turn_z, int size) { return 0; }
+func int iv_TRIGGER_PTFX_ON_VEH(int name, int car, float x, float y, float z, float turn_x, float turn_y, float turn_z, float size) { return 0; }
+
+// Questions
+func int iv_IS_CHAR_ON_FIRE(int ped) { return iv_is_real(ped) && IS_ENTITY_ON_FIRE(iv_entity(ped)) != 0; }
+func int iv_IS_CHAR_IN_ANY_BOAT(int ped) { return iv_is_real(ped) && IS_PED_IN_ANY_BOAT(iv_entity(ped)) != 0; }
+func int iv_IS_CHAR_SITTING_IN_CAR(int ped, int car) { return iv_IS_CHAR_IN_CAR(ped, car); }
+
+func int iv_IS_CHAR_TOUCHING_CHAR(int ped, int other) {
+    return iv_is_real(ped) && iv_is_real(other) && IS_ENTITY_TOUCHING_ENTITY(iv_body_of(ped), iv_body_of(other)) != 0;
+}
+
+func int iv_IS_PED_IN_COMBAT(int ped) {
+    var nobody[2];
+    return iv_look(ped).does == FIGHTS || (iv_is_real(ped) && IS_PED_IN_COMBAT(iv_entity(ped), nobody) != 0);
+}
+
+func int iv_IS_CHAR_IN_AREA_2D(int ped, float x, float y, float to_x, float to_y, int is_shown) {
+    IvThing thing = iv_find(ped);
+    return is_between(thing.x, x, to_x) && is_between(thing.y, y, to_y);
+}
+
+func void iv_TASK_LEAVE_ANY_CAR(int ped) { iv_TASK_LEAVE_CAR(ped, 0); }
+
+func void iv_GET_OFFSET_FROM_CHAR_IN_WORLD_COORDS(int ped, float x, float y, float z, int to_x, int to_y, int to_z) {
+    if (!iv_is_real(ped)) {
+        iv_tell_place(ped, to_x, to_y, to_z);
+        return;
+    }
+    iv_put_place(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(iv_entity(ped), position_of(x, y, z)), to_x, to_y, to_z);
+}
+
+func void iv_put_place(var[2] at, int to_x, int to_y, int to_z) {
+    float x = load32(&at, 0);
+    float y = load32(&at, 4);
+    float z = load32(&at, 8);
+    iv_put_float(to_x, x);
+    iv_put_float(to_y, y - WORLD_Y);
+    iv_put_float(to_z, z - WORLD_Z);
+}
+
+// The nearest place on a road. 0: there is none, and the place that was asked about is the answer.
+func int iv_GET_CLOSEST_CAR_NODE_WITH_HEADING(float x, float y, float z, int to_x, int to_y, int to_z, int to_heading) {
+    var found[2] = iv_place(x, y, z);
+    var way = 0;
+    int is_there = GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(iv_place(x, y, z), &found, &way, 1, 3.0, 0);
+    float heading = way;                         // radians; the native writes a real number
+    iv_put_place(found, to_x, to_y, to_z);
+    iv_put_float(to_heading, heading / RADIANS);
+    return is_there;
+}
+
+func void iv_GENERATE_RANDOM_FLOAT_IN_RANGE(float from, float below, int into) {
+    iv_GENERATE_RANDOM_INT_IN_RANGE(0, int(BIGGEST_DRAW), into);
+    iv_put_float(into, from + (below - from) * float(iv_get(into)) / BIGGEST_DRAW);
+}

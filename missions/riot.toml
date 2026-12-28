@@ -1,0 +1,8 @@
+# Riot, Ken Rosenberg's fourth mission: only what the owner wants on top of the original
+title = "S_LAW_4"
+adds = true
+
+[[overrides]]
+from = 0x10075
+why = "three sticky bombs for the three vans, before Ken's office: GTA VI's cars are hard to blow up"
+code = "iv_lay_bombs(3, 549.24, -291.6, 4.4);"

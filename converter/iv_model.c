@@ -100,6 +100,7 @@ static int read_vertices(const IvResource *r, const uint8_t *buffer, IvMesh *mes
 		memcpy(to->position, from, 12);
 		if (mesh->has_normals) read_normal(from + offset[NORMAL], type[NORMAL], to->normal);
 		if (mesh->has_uvs) memcpy(to->uv, from + offset[UV0], 8);
+		if (offset[UV0 + 1] >= 0 && type[UV0 + 1] == FLOAT2) memcpy(to->livery_uv, from + offset[UV0 + 1], 8);
 		if (mesh->has_colours) memcpy(to->colour, from + offset[COLOUR], 4);
 		if (offset[WEIGHTS] >= 0 && offset[BLEND_INDICES] >= 0) to->bone = heaviest(from + offset[WEIGHTS], from + offset[BLEND_INDICES]);
 		for (int axis = 0; axis < 3; axis++)
@@ -228,13 +229,26 @@ static const char *read_fragment(const IvResource *r, IvModel *model) {
 	if (!read_shaders(r, u32(d + SHADER_GROUP), model)) return "shaders";
 	const char *problem = NULL;
 	for (uint32_t i = 0; !problem && i < count; i++) problem = read_piece(r, u32(pieces + 4 * i), &skeleton, model);
-	if (!problem && !model->mesh_count && !read_levels(r, d, model)) problem = "geometry";       // a vehicle's is in the whole, not in its pieces
+	if (problem || model->is_vehicle) return problem;
+	if (!model->mesh_count && !read_levels(r, d, model)) return "geometry";
 	measure(model);
-	return problem ? problem : model->mesh_count ? NULL : "empty";
+	return model->mesh_count ? NULL : "empty";
+}
+
+// A vehicle's body is in the whole, and each piece has only what comes off with more than one look, such as a wheel.
+static const char *read_vehicle(const IvResource *r, IvModel *model) {
+	const uint8_t *f = iv_at(r, 0x50000000, FRAGMENT_SIZE), *d = f ? iv_at(r, u32(f + F_DRAWABLE), DRAWABLE_SIZE) : NULL;
+	const char *problem = d ? read_fragment(r, model) : "no drawable";
+	if (problem) return problem;
+	uint32_t in_pieces = model->mesh_count;
+	if (!read_levels(r, d, model)) return "geometry";
+	model->first_of_whole = in_pieces;
+	measure(model);
+	return NULL;
 }
 
 static const char *read_drawable(const IvResource *r, IvModel *model) {
-	if (r->version == FRAGMENT_VERSION) return read_fragment(r, model);
+	if (r->version == FRAGMENT_VERSION) return model->is_vehicle ? read_vehicle(r, model) : read_fragment(r, model);
 	if (r->version != MODEL_VERSION) return "not a model";
 	const uint8_t *d = iv_at(r, 0x50000000, DRAWABLE_SIZE);
 	if (!d) return "no drawable";
@@ -246,17 +260,21 @@ static const char *read_drawable(const IvResource *r, IvModel *model) {
 	return model->mesh_count ? NULL : "empty";
 }
 
-IvModel *iv_model_read(const uint8_t *file, size_t size, const char **problem) {
+static IvModel *read_model(const uint8_t *file, size_t size, int is_vehicle, const char **problem) {
 	IvResource resource;
 	*problem = "not a resource";
 	if (!iv_resource_open(&resource, file, size)) return NULL;
 	IvModel *model = calloc(1, sizeof *model);
+	model->is_vehicle = is_vehicle;
 	*problem = read_drawable(&resource, model);
 	iv_resource_close(&resource);
 	if (!*problem) return model;
 	iv_model_free(model);
 	return NULL;
 }
+
+IvModel *iv_model_read(const uint8_t *file, size_t size, const char **problem) { return read_model(file, size, 0, problem); }
+IvModel *iv_vehicle_read(const uint8_t *file, size_t size, const char **problem) { return read_model(file, size, 1, problem); }
 
 void iv_model_free(IvModel *model) {
 	for (uint32_t i = 0; i < model->mesh_count; i++) {

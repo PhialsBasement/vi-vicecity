@@ -123,7 +123,7 @@ def check_drive(name, scene, clips, description, arrays):
 
 
 def check_scene(pack, name, description, arrays, game_models, originals, skeleton_file):
-    scene, clips = scene_file(pack, name, bool(description["actors"]))
+    scene, clips = scene_file(pack, name, bool(description["actors"]) or "camera/position" in arrays)
     title = joaat("vicecity@" + name)
     played = played_clips(scene)
     ok = check("%s: all %d clips that it plays are in its file" % (name, len(played)), [c for c in played if c[0] != title or c[1] not in clips])
@@ -132,8 +132,10 @@ def check_scene(pack, name, description, arrays, game_models, originals, skeleto
     ok &= check("%s: all %d models that it makes exist" % (name, len(made)), [m for m in made.values() if "%016x" % int(m, 16) not in known])
     objects = {m for role, m in made.items() if scene.entities[role]["_type"] == "fwAnimSceneObjectData"}
     ok &= check("%s: all %d objects are things that can move" % (name, len(objects)), [m for m in objects if "%016x" % int(m, 16) not in pack.movable])
-    sound = next(number(e["SoundSetName"]) for e in scene.entities.values() if "SoundSetName" in e)
-    ok &= check("%s: its sound is in the table" % name, [] if sound in pack.sounds.index else [hex(sound)])
+    sounds = [number(e["SoundSetName"]) for e in scene.entities.values() if "SoundSetName" in e]
+    is_heard = description.get("is_heard", True)
+    ok &= check("%s: it has %s" % (name, "one sound" if is_heard else "no sound, as nothing is heard in it"), [] if len(sounds) == is_heard else [len(sounds)])
+    ok &= check("%s: its sound is in the table" % name, [hex(sound) for sound in sounds if sound not in pack.sounds.index])
     ok &= check("%s: its waves are in the archive" % name, [] if stored(name + ".awc") in pack.waves else [name])
     lines = [e.data["textLabel"] for e in scene.events() if "textLabel" in e.data]
     ok &= check("%s: it shows all %d subtitles" % (name, len(lines)), sorted(set(l["id"] for l in description["subtitles"]) ^ set(lines)))
@@ -167,6 +169,12 @@ def places_in(clips, part, origin):
     return animation.evaluate()[track][:, :3] + origin
 
 
+def held_in(parts, fitting, side):
+    """0 to 1 in each frame: whether a hand holds a thing of these parts"""
+    palm, turns = fitting.original_palm(side), fitting.original.turn(side + "_Hand")
+    return scene_holds.held_part(np.any([scene_holds.steady_in(part.places, palm, turns, scene_holds.REACH) for part in parts], axis=0))
+
+
 def check_props(name, clips, description, arrays, originals, skeleton_file):
     """What a hand holds is as far from the stand-in's palm as the original's was from its own; what nobody holds is where the original's is"""
     skeleton, origin = vi_actor.read_skeleton(skeleton_file), np.array(description["offset"])
@@ -181,19 +189,25 @@ def check_props(name, clips, description, arrays, originals, skeleton_file):
             if np.abs(ours - part.places - fitting.palm_moves("R")).max() > PLACE_ROUNDING:
                 wrong.append((part.name, "is not in the hand"))
             continue
-        for fitting, side in [(f, s) for f in fittings for s in vi_actor.SIDES]:
+        together = [other for other in parts if scene_holds.thing_of(other) == scene_holds.thing_of(part)]
+        hands = [(f, s) for f in fittings for s in vi_actor.SIDES]
+        held = [held_in(together, fitting, side) for fitting, side in hands]
+        for (fitting, side), hold in zip(hands, held):
             palm = fitting.original_palm(side)
             near = np.linalg.norm(part.places - palm, axis=1) < NEAR_A_HAND
             free &= ~near
-            holds = scene_holds.held_part(scene_holds.steady_in(part.places, palm, fitting.original.turn(side + "_Hand"), scene_holds.REACH)) > FULLY
-            alone = holds & ~np.any([np.linalg.norm(part.places - f.original_palm(s), axis=1) < NEAR_A_HAND for f in fittings for s in vi_actor.SIDES
-                                     if (f, s) != (fitting, side)], axis=0)
+            others_near = np.any([np.linalg.norm(part.places - f.original_palm(s), axis=1) < NEAR_A_HAND for f, s in hands if (f, s) != (fitting, side)], axis=0)
+            only_near = (held_in([part], fitting, side) > FULLY) & ~others_near
+            only_held = near & (hold > FULLY) & (np.sum(held, axis=0) - hold <= 0)
+            alone = only_near | only_held                        # in this hand and in no other
             held_frames += alone.sum()
             off = np.linalg.norm((ours - palm - fitting.palm_moves(side)) - (part.places - palm), axis=1)
             if part.model in scene_holds.HELD and alone.any() and np.percentile(off[alone], 95) > TWO_HANDS.get(part.model, HOLD_ROUNDING):
                 wrong.append((part.name, side, float(off[alone].max())))
         lying = free & (np.linalg.norm(np.diff(part.places, axis=0, append=part.places[-1:]), axis=1) == 0)
-        if part.model not in scene_holds.HELD:
+        if free.all():                                           # it never comes near a hand: nobody could hold it, so it is compared in every frame
+            held_frames += len(ours)
+        if part.model not in scene_holds.HELD or free.all():
             lying = np.ones(len(ours), bool)
         if lying.any() and np.median(np.linalg.norm(ours - part.places, axis=1)[lying]) > PLACE_ROUNDING:
             wrong.append((part.name, "lies elsewhere"))
@@ -212,9 +226,10 @@ def check_looks(pack, game_looks):
             model, look = int(str(entity["modelHash64"]), 16), "%08x" % number(entity["outfit"])
             people.setdefault(file, []).append((model, look))
     looks = {int(name_hash(name)[::-1].hex(), 16): game_looks["%08x" % joaat(name)] for name, _ in cast.CAST.values()}
+    changed = {(int(name_hash(name)[::-1].hex(), 16), "%08x" % joaat(look)) for name, look in (cast.CAST[role] for role in cast.CHANGED)}
     for file, seen in people.items():
         wrong += [(file, hex(model), look) for model, look in seen if look not in looks.get(model, {})]
-        wrong += [(file, "twice the same person", person) for person in set(seen) if seen.count(person) > 1]
+        wrong += [(file, "twice the same person", person) for person in set(seen) - changed if seen.count(person) > 1]
     if not people:
         wrong.append("no people were found, so nothing was checked")
     return check("all %d people that scenes make have a look of their own" % sum(map(len, people.values())), wrong)

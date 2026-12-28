@@ -1,0 +1,462 @@
+// What people do. An order is kept, and given again whenever somebody stops too early; it also waits for who is not here yet.
+
+native void TASK_VEHICLE_DRIVE_WANDER(var[2] ped, var[2] vehicle, float speed, int style, int p4) = 0x044c9430;
+
+const int LOOKS_AGAIN = 2000;                    // milliseconds, at whether he still does it
+const float STANDS = 1.0;                        // metres in that time
+const float ARRIVED = 1.0;
+const int LATE = 10000;                          // on top of the way at the speed below; then he is there, whatever held him up
+const float SLOW = 1.0;                          // metres a second
+const float QUICK = 3.0;
+const int SPEED_WALK = 2;                        // GTA IV's
+const int SPEED_RUN = 3;
+const float RUN = 2.0;
+const int DRIVE_TASK = 207;                      // what the native above starts
+const int DRIVES_BY_LAW = 0x00104087;            // as most of Rockstar's calls of it have
+const int DRIVES_PAST_LIGHTS = 0x00104017;       // as Rockstar has it for some slow drivers
+const int DRIVES_WILDLY = 0x00100014;            // as Rockstar's getaways, hit squads and racers have it
+const int AVOIDS_CARS = 2;                       // GTA IV's styles; 0 and 1 stop at lights
+const int PLOUGHS_THROUGH = 3;
+const int IGNORES_LIGHTS = 4;
+
+func int iv_driving_style(int style) {
+    if (style == AVOIDS_CARS || style == PLOUGHS_THROUGH) {
+        return DRIVES_WILDLY;
+    }
+    if (style == IGNORES_LIGHTS) {
+        return DRIVES_PAST_LIGHTS;
+    }
+    return DRIVES_BY_LAW;
+}
+const int HATES = 5;                             // a relationship of GTA IV's
+const int PLAYERS_FRIENDS = 0x6f0783f5;          // joaat player: the group that the player is in
+
+func void iv_stop(IvThing thing) {
+    thing.does = NOTHING_TO_DO;
+    thing.tied_to = 0;
+    iv_leave_seat(thing);
+    iv_end_animation(thing);
+}
+
+func bool iv_has_work(IvThing thing) {
+    return thing.does != NOTHING_TO_DO || thing.animation != 0 || thing.draws_at != 0 || thing.reserve > 0.0 || iv_has_enemies(thing) || thing.tied_to != 0 || (iv_is_brawl != 0 && iv_has_side(thing))
+        || (thing.car != 0 && (thing.rider.has_sat == 0 || thing.is_companion != 0 || thing.slides != 0));
+}
+
+func void iv_tick_person(int number, IvThing thing) {
+    if (iv_things.are_hidden != 0) {
+        return;
+    }
+    if (iv_is_beaten(thing)) {
+        iv_end_animation(thing);
+        thing.is_busy = 0;
+        return;
+    }
+    if (thing.reserve > 0.0) {
+        iv_tick_health(number, thing);
+    }
+    iv_draw(number, thing);
+    iv_tick_animation(number, thing);
+    if (thing.car != 0) {
+        iv_tick_seat(thing);
+    }
+    if (thing.tied_to != 0) {
+        iv_tick_tie(thing);
+    }
+    iv_do(number, thing);
+    if (!iv_has_work(thing)) {
+        thing.is_busy = 0;
+    }
+}
+
+func void iv_do(int number, IvThing thing) {
+    if (GET_GAME_TIMER() < thing.looks_next) {
+        return;
+    }
+    bool may_join = iv_is_brawl != 0 && iv_has_side(thing);
+    if (thing.does == NOTHING_TO_DO && !iv_has_enemies(thing) && !may_join) {
+        return;
+    }
+    thing.looks_next = GET_GAME_TIMER() + LOOKS_AGAIN;
+    if (iv_may_look_for_enemies(thing) && iv_attack_enemy(number, thing)) {
+        return;
+    }
+    if (thing.does == NOTHING_TO_DO) {
+        if (may_join) {
+            iv_join_fight(number, thing);
+        }
+        return;
+    }
+    iv_do_order(number, thing);
+}
+
+// Who has nothing to do, or nothing that a fight would not interrupt in GTA IV
+func bool iv_may_look_for_enemies(IvThing thing) { return iv_has_enemies(thing) && (thing.does == NOTHING_TO_DO || thing.does == GOES_TO || thing.does == WANDERS); }
+
+func void iv_do_order(int number, IvThing thing) {
+    int does = thing.does;
+    if (does == FIGHTS) {
+        iv_fight(thing);
+    }
+    if (does == DRIVES) {
+        iv_drive(thing);
+    }
+    if (does == WALKS) {
+        iv_walk(number, thing);
+    }
+    if (does == GOES_TO) {
+        iv_go_to_person(number, thing);
+    }
+    if (does == WANDERS) {
+        iv_wander(thing);
+    }
+    if (does == AIMS || does == SHOOTS) {
+        iv_use_gun(thing);
+    }
+    if (does == AIMS_THERE) {
+        iv_aim_there(thing);
+    }
+    if (does == DRIVES_THERE) {
+        iv_drive_there(number, thing);
+    }
+}
+
+func void iv_order(IvThing thing, int what) {
+    thing.does = what;
+    thing.looks_next = 0;
+}
+
+// Walking. Another way than straight on: that would run against what stands there.
+func float iv_speed(int speed) {
+    if (speed <= SPEED_WALK) {
+        return WALK;
+    }
+    if (speed == SPEED_RUN) {
+        return RUN;
+    }
+    return SPRINT_SPEED;
+}
+
+func int iv_way_time(IvThing thing, float metres) {
+    float speed = QUICK;
+    if (thing.speed <= SPEED_WALK) {
+        speed = SLOW;
+    }
+    return int(metres / speed) * 1000 + LATE;
+}
+
+func void iv_TASK_GO_STRAIGHT_TO_COORD(int ped, float x, float y, float z, int speed, int milliseconds) {
+    if (ped == THE_PLAYER) {
+        go_straight_to(PLAYER_PED_ID(), iv_place(x, y, z), iv_speed(speed));
+        return;
+    }
+    IvThing thing = iv_thing(ped);
+    iv_stop(thing);
+    iv_order(thing, WALKS);
+    thing.goal_x = x;
+    thing.goal_y = y;
+    thing.goal_z = z;
+    thing.speed = speed;
+    thing.due_at = 0;                            // set as he sets off
+}
+
+func void iv_TASK_FOLLOW_NAV_MESH_TO_COORD(int ped, float x, float y, float z, int speed, int milliseconds, float radius) {
+    iv_TASK_GO_STRAIGHT_TO_COORD(ped, x, y, z, speed, milliseconds);
+}
+
+func void iv_TASK_FOLLOW_NAV_MESH_TO_COORD_NO_STOP(int ped, float x, float y, float z, int speed, int milliseconds, float radius) {
+    iv_TASK_GO_STRAIGHT_TO_COORD(ped, x, y, z, speed, milliseconds);
+}
+
+// Who sits in a car gets out before he walks or stands anywhere, as in GTA IV. Whether he is still at it: ../riders.scr.
+func bool iv_gets_out(IvThing thing) { return is_getting_out(thing.way_out, entity_of(thing.made)); }
+
+func void iv_walk(int number, IvThing thing) {
+    if (iv_gets_out(thing)) {
+        thing.due_at = 0;
+        thing.looks_next = 0;
+        return;
+    }
+    iv_note_place(number, thing);
+    float left = distance_of(thing.goal_x - thing.x, thing.goal_y - thing.y, 0.0);
+    if (thing.due_at == 0) {
+        thing.due_at = GET_GAME_TIMER() + iv_way_time(thing, left);
+        thing.last_x = thing.x;
+        thing.last_y = thing.y;
+    }
+    float moved = distance_of(thing.x - thing.last_x, thing.y - thing.last_y, 0.0);
+    thing.last_x = thing.x;
+    thing.last_y = thing.y;
+    if (left < ARRIVED) {
+        thing.does = NOTHING_TO_DO;
+        return;
+    }
+    if (GET_GAME_TIMER() > thing.due_at) {
+        thing.does = NOTHING_TO_DO;
+        iv_put_thing(number, thing.goal_x, thing.goal_y, thing.goal_z);
+        return;
+    }
+    if (moved < STANDS) {
+        walk_to(entity_of(thing.made), iv_place(thing.goal_x, thing.goal_y, thing.goal_z), iv_speed(thing.speed));
+    }
+}
+
+func void iv_TASK_COMBAT(int ped, int target) {
+    IvThing thing = iv_thing(ped);
+    if (thing.does == FIGHTS && (thing.target == target || iv_IS_CHAR_DEAD(target) != 0)) {
+        return;                                  // scripts say it over and over
+    }
+    if (!iv_rides_along(thing)) {
+        iv_stop(thing);
+    }
+    iv_order(thing, FIGHTS);
+    thing.target = target;
+    iv_wake_sides();
+}
+
+// Whether he is the passenger of somebody whom the script has driving to a place: he then fights from his seat.
+func bool iv_rides_along(IvThing thing) {
+    if (thing.car == 0 || thing.is_companion == 0) {
+        return false;
+    }
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        IvThing other = iv_look(i);
+        if (other.car == thing.car && other.does == DRIVES_THERE) {
+            return true;
+        }
+        i += 1;
+    }
+    return false;
+}
+
+// Who has a side joins a fight near him, as GTA IV's people do by themselves: he goes for the nearest of another side, and for the next one after that.
+const float HEARS_FIGHT = 14.0;                  // metres
+const int APART = 60;                            // milliseconds between two people's looks, so that not all look in one frame
+
+static int iv_is_brawl;                          // somebody of a side has been told to fight
+
+func bool iv_has_side(IvThing thing) { return thing.kind == A_PERSON && thing.group != GROUP_NONE && thing.is_let_go == 0; }
+
+func void iv_wake_sides() {
+    if (iv_is_brawl != 0) {
+        return;
+    }
+    iv_is_brawl = 1;
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        IvThing thing = iv_look(i);
+        if (iv_has_side(thing)) {
+            thing.is_busy = 1;
+            thing.looks_next = GET_GAME_TIMER() + i * APART;
+        }
+        i += 1;
+    }
+}
+
+// The nearest who stands on another side, 0 for nobody near; only once there is a fight near him
+func int iv_find_opponent(int number, IvThing thing) {
+    int found = 0;
+    bool hears = false;
+    float nearest = HEARS_FIGHT;
+    int i = THE_PLAYER + 1;
+    iv_note_place(number, thing);
+    while (i < iv_things.count) {
+        IvThing other = iv_look(i);
+        if (i != number && iv_has_side(other) && iv_is_real(i) && !iv_is_beaten(other)) {
+            iv_note_place(i, other);
+            float far = distance_of(other.x - thing.x, other.y - thing.y, 0.0);
+            hears = hears || (other.does == FIGHTS && far < HEARS_FIGHT);
+            if (other.group != thing.group && far < nearest) {
+                nearest = far;
+                found = i;
+            }
+        }
+        i += 1;
+    }
+    if (hears) {
+        return found;
+    }
+    return 0;
+}
+
+func void iv_join_fight(int number, IvThing thing) {
+    int opponent = iv_find_opponent(number, thing);
+    if (opponent == 0) {
+        return;
+    }
+    iv_end_animation(thing);
+    iv_order(thing, FIGHTS);
+    thing.target = opponent;
+}
+
+func bool iv_is_down(int number) {
+    if (number == THE_PLAYER) {
+        return IS_PED_DEAD_OR_DYING(PLAYER_PED_ID(), 1) != 0;
+    }
+    return !iv_is_real(number) || iv_is_beaten(iv_look(number));
+}
+
+func void iv_fight(IvThing thing) {
+    var ped[2] = entity_of(thing.made);
+    if (iv_is_down(thing.target)) {
+        thing.does = NOTHING_TO_DO;              // he looks for another one
+        thing.looks_next = 0;
+        return;
+    }
+    if (iv_is_driven(thing)) {
+        return;
+    }
+    if (iv_rides_along(thing)) {
+        if (!iv_sits_there(thing)) {
+            return;                              // iv_tick_seat brings him back first
+        }
+        SET_PED_COMBAT_ATTRIBUTES(ped, LEAVES_VEHICLES, 0);
+    } else if (iv_gets_out(thing)) {
+        thing.looks_next = 0;
+        return;
+    }
+    iv_draw_for_fight(thing);
+    if (thing.group == GROUP_PLAYER) {
+        fight_beside_player(ped, iv_entity(thing.target), thing.holds_place != 0);
+    } else if (thing.target == THE_PLAYER) {
+        fight_player(ped);
+    } else {
+        fight_person(ped, iv_entity(thing.target));
+    }
+}
+
+// GTA IV's people draw what they have as they attack; here he would come with empty hands until he is shot at.
+func void iv_draw_for_fight(IvThing thing) {
+    var ped[2] = entity_of(thing.made);
+    if (thing.weapon_count == 0 || GET_SCRIPT_TASK_STATUS(ped, COMBAT_TASK, 0) == TASK_RUNS) {
+        return;
+    }
+    if (thing.drawn == 0) {
+        thing.drawn = int(aget(thing.weapons, thing.weapon_count - 1));
+    }
+    if (iv_weapon(thing.drawn) != 0) {
+        draw_weapon(ped, iv_weapon(thing.drawn));
+    }
+}
+
+// Whether the car that he sits in goes its recorded way
+func bool iv_is_driven(IvThing thing) { return thing.car != 0 && iv_look(iv_moved_for(thing.car)).animation != 0; }
+
+// Driving about. The driver gets in first if he does not sit there.
+func void iv_TASK_CAR_DRIVE_WANDER(int ped, int car, float speed, int style) {
+    IvThing thing = iv_thing(ped);
+    iv_take_wheel(ped, car, thing);
+    iv_order(thing, DRIVES);
+    thing.car = car;
+    thing.drives = speed;
+    thing.drives_how = iv_driving_style(style);
+}
+
+func void iv_take_wheel(int ped, int car, IvThing thing) {
+    if (iv_IS_CHAR_IN_CAR(ped, car) != 0 && iv_is_real(ped) && iv_is_real(car)) {
+        return;
+    }
+    int is_aboard = 0;
+    if (thing.car == car && thing.rider.is_at_once != 0) {
+        is_aboard = 1;
+    }
+    iv_seat(ped, car, DRIVER, is_aboard, 0);
+}
+
+func void iv_drive(IvThing thing) {
+    if (!iv_sits_there(thing)) {
+        thing.looks_next = 0;
+        return;
+    }
+    var ped[2] = entity_of(thing.made);
+    if (thing.drives == 0.0 || GET_SCRIPT_TASK_STATUS(ped, DRIVE_TASK, 0) == TASK_RUNS) {
+        return;
+    }
+    TASK_VEHICLE_DRIVE_WANDER(ped, iv_entity(thing.car), thing.drives, thing.drives_how, 0);
+}
+
+// Sides. Who hates a group attacks whoever of it he sees, and is attacked by them: GTA IV's people do that by themselves.
+func void iv_SET_CHAR_RELATIONSHIP_GROUP(int ped, int group) {
+    IvThing thing = iv_thing(ped);
+    thing.group = group;
+    if (iv_is_real(ped)) {
+        iv_dress_group(thing);
+    }
+}
+
+func void iv_SET_CHAR_RELATIONSHIP(int ped, int kind, int group) {
+    IvThing thing = iv_thing(ped);
+    if (kind != HATES || iv_hates(thing, group)) {
+        return;
+    }
+    if (thing.hates_one == 0) {
+        thing.hates_one = group + 1;
+    } else {
+        thing.hates_other = group + 1;
+    }
+    thing.looks_next = 0;
+    if (iv_is_real(ped)) {
+        iv_dress_group(thing);
+    }
+}
+
+func void iv_SET_SENSE_RANGE(int ped, float metres) { iv_thing(ped).senses = metres; }
+
+// Nobody hates who has no group yet: its number and 1 is the 0 of a hate that is not set.
+func bool iv_hates(IvThing thing, int group) { return group != GROUP_NONE && (thing.hates_one == group + 1 || thing.hates_other == group + 1); }
+
+// The player's side is against whoever hates it, and has to look for them all the time.
+func bool iv_has_enemies(IvThing thing) { return thing.kind == A_PERSON && (thing.hates_one != 0 || (thing.group == GROUP_PLAYER && thing.weapon_count > 0)); }
+func bool iv_are_enemies(IvThing one, IvThing other) { return iv_hates(one, other.group) || iv_hates(other, one.group); }
+
+// The nearest enemy that he sees, 0 for none
+func int iv_find_enemy(int number, IvThing thing) {
+    int found = 0;
+    float nearest = thing.senses;
+    int i = THE_PLAYER + 1;
+    iv_note_place(number, thing);
+    if (iv_hates(thing, GROUP_PLAYER) && !iv_is_down(THE_PLAYER)) {
+        IvThing player = iv_find(THE_PLAYER);
+        float to_player = distance_of(player.x - thing.x, player.y - thing.y, 0.0);
+        if (to_player < nearest) {
+            nearest = to_player;
+            found = THE_PLAYER;
+        }
+    }
+    while (i < iv_things.count) {
+        IvThing other = iv_look(i);
+        if (i != number && other.kind == A_PERSON && other.is_let_go == 0 && iv_are_enemies(thing, other) && !iv_is_down(i)) {
+            iv_note_place(i, other);
+            float far = distance_of(other.x - thing.x, other.y - thing.y, 0.0);
+            if (far < nearest) {
+                nearest = far;
+                found = i;
+            }
+        }
+        i += 1;
+    }
+    return found;
+}
+
+// Whether he has found one
+func bool iv_attack_enemy(int number, IvThing thing) {
+    if (thing.animation != 0 && thing.plays != 0) {
+        return false;
+    }
+    int enemy = iv_find_enemy(number, thing);
+    if (enemy == 0) {
+        return false;
+    }
+    iv_order(thing, FIGHTS);
+    thing.target = enemy;
+    return true;
+}
+
+func void iv_dress_group(IvThing thing) {
+    if (thing.group == GROUP_PLAYER) {
+        SET_PED_RELATIONSHIP_GROUP_HASH(entity_of(thing.made), PLAYERS_FRIENDS);
+    } else if (iv_hates(thing, GROUP_PLAYER)) {
+        SET_PED_RELATIONSHIP_GROUP_HASH(entity_of(thing.made), ENEMIES);
+    }
+}

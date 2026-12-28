@@ -9,12 +9,14 @@ usage: build_blips.py ICONS OUT PACK      ICONS: a folder of pictures, NAME.png 
   Pointers are 0x50000000 + offset; pixels are 0x60000000 + offset, after all the rest.
 """
 import glob
+import hashlib
 import json
 import os
 import struct
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
@@ -50,8 +52,26 @@ def texture(at, pixels_at, name_at, width=SIDE, height=SIDE):
     return made
 
 
-def encode(image, folder):
+def encoded(image, folder):
+    """The same out of the folder VC_CACHE, if this picture was made before"""
+    if 'VC_CACHE' not in os.environ:
+        return encode(image, folder)
+    kept = os.path.join(os.environ['VC_CACHE'], 'pictures')
+    os.makedirs(kept, exist_ok=True)
+    path = os.path.join(kept, hashlib.sha1(b'%d %d ' % image.size + image.tobytes()).hexdigest())
+    if not os.path.exists(path):
+        stored = encode(image, folder)
+        fd, unfinished = tempfile.mkstemp(dir=kept)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(stored)
+        os.replace(unfinished, path)
+    with open(path, 'rb') as f:
+        return f.read()
+
+
+def encode(image, work):
     """A picture's bytes as the game stores them"""
+    folder = tempfile.mkdtemp(dir=work)
     png, header, out = (os.path.join(folder, n) for n in ('icon.png', 'header', 'stored'))
     image.save(png)
     with open(header, 'wb') as f:
@@ -71,8 +91,8 @@ def icon(path):
 def dictionary(images):
     """The file's two parts, of {name: picture}. A side is a multiple of 64 pixels: a tile of 4 KiB"""
     names = sorted(images, key=joaat)
-    with tempfile.TemporaryDirectory() as work:
-        stored = {name: encode(images[name], work) for name in names}
+    with tempfile.TemporaryDirectory() as work, ThreadPoolExecutor(os.cpu_count()) as pool:
+        stored = dict(zip(names, pool.map(lambda name: encoded(images[name], work), names)))
     count = len(names)
     textures = HEAD
     pointers = textures + count * TEXTURE
@@ -80,10 +100,12 @@ def dictionary(images):
     page_map = align(hashes + 4 * count, 16)
     text = page_map + PAGE_MAP
     head = struct.pack('<8Q', 0, DATA_BASE + page_map, 0, 1, DATA_BASE + hashes, count << 16 | count, DATA_BASE + pointers, count << 16 | count)
-    objects, words, pixels = b'', b'', b''
-    for i, name in enumerate(names):
-        objects += texture(textures + i * TEXTURE, len(pixels), text + len(words), *images[name].size)
+    objects, words, pixels, places = b'', b'', b'', {}
+    for name in sorted(names, key=lambda n: -len(stored[n])):              # the largest first: then none lies across two of the game's blocks of memory
+        places[name] = len(pixels)
         pixels += stored[name]
+    for i, name in enumerate(names):
+        objects += texture(textures + i * TEXTURE, places[name], text + len(words), *images[name].size)
         named = bytes(NAME_HEAD) + name.encode('ascii') + b'\0'
         words += named.ljust(align(len(named), NAME_HEAD), b'\0')
     data = head + objects + b''.join(struct.pack('<Q', DATA_BASE + textures + i * TEXTURE) for i in range(count)) + b''.join(struct.pack('<I', joaat(n)) for n in names)

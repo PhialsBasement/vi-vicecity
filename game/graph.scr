@@ -1,11 +1,13 @@
 // Vice City's story as a graph, in Rockstar's own runner (shared 0x45d9 and what it is made of): a node starts when all that lead to it are done.
-// Story000's graph is a file that the engine reads. Ours is story_node and next_mission below; the classes here answer in the file's place.
+// Story000's graph is a file that the engine reads. Ours is An Old Friend here and all others in missions.scr; the classes here answer in the file's place.
+// A property is a node too, which is over once it is bought. What is not converted yet runs as the others, and holds up what follows it.
 // The numbers of the nodes are in the player's save: never change or reuse one.
 
 const int AN_OLD_FRIEND = 0x5ec70001;
-const int THE_PARTY = 0x5ec70003;                 // 0x5ec70002 was its first way alone, 27 December 2026
-const int BACK_ALLEY_BRAWL = 0x5ec70004;
-const int NODE_COUNT = 3;
+const int THE_PARTY = 0x5ec70003;                // as in missions/nodes.tsv: Tommy's room asks about it
+const int FOUR_IRON = 0x5ec7000d;                // and this
+const int TROJAN_VOODOO = 0x5ec70013;            // these two blow up a building
+const int DEMOLITION_MAN = 0x5ec70021;
 const int NO_NODE = 0;
 
 const int GRAPH_ID_LOW = 0x56435354;             // whose progress a save has: ours has these two
@@ -13,33 +15,18 @@ const int GRAPH_ID_HIGH = 0x00000001;
 const int COMPLETED = 0x362e5b2f;                // the output by which a mission leaves its node
 const int TASK_WITH_RESULT = 13;                 // the engine's method that gives a task that is over, with what it brought
 
+func int node_count() { return story_count() + 1; }
+
 func int node_at(int index) {
     if (index == 0) {
         return AN_OLD_FRIEND;
     }
-    if (index == 1) {
-        return THE_PARTY;
-    }
-    if (index == 2) {
-        return BACK_ALLEY_BRAWL;
-    }
-    return NO_NODE;
-}
-
-// The mission that follows.
-func int next_mission(int node) {
-    if (node == AN_OLD_FRIEND) {
-        return THE_PARTY;
-    }
-    if (node == THE_PARTY) {
-        return BACK_ALLEY_BRAWL;
-    }
-    return NO_NODE;
+    return story_at(index - 1);
 }
 
 func bool is_node(int node) {
     int i = 0;
-    while (i < NODE_COUNT) {
+    while (i < node_count()) {
         if (node_at(i) == node) {
             return true;
         }
@@ -88,7 +75,7 @@ func var definition_root(StoryDefinition self) { return make_node(node_at(0)); }
 func var definition_node(StoryDefinition self, var node) { return make_node(node); }
 func var definition_node_with(StoryDefinition self, var node, var data) { return make_node(node); }
 func var definition_type(StoryDefinition self, var node) { return 0; }
-func var definition_count(StoryDefinition self) { return NODE_COUNT; }
+func var definition_count(StoryDefinition self) { return node_count(); }
 func var definition_node_at(StoryDefinition self, var index) { return make_node(node_at(index)); }
 func var definition_inputs(StoryDefinition self, var node) { return 1; }
 
@@ -240,9 +227,26 @@ func void keep_finished(StoryState self, int node) {
     shared::func_142a8c(self.u64_d0, node);
 }
 
+// Whether all that lead to a mission are over.
+func bool may_begin(StoryState self, int node) {
+    int seen = 0;
+    int k = 0;
+    while (leader(node, k) != NO_NODE) {
+        if (int(shared::func_2c02f6(self.u64_8.u64_20, leader(node, k), &seen)) == 0) {
+            return false;
+        }
+        k += 1;
+    }
+    return true;
+}
+
 func void start_what_follows(StoryState self, int node) {
-    if (next_mission(node) != NO_NODE) {
-        start_node(self, next_mission(node));
+    int k = 0;
+    while (follower(node, k) != NO_NODE) {
+        if (!is_active(self, follower(node, k)) && may_begin(self, follower(node, k))) {
+            start_node(self, follower(node, k));
+        }
+        k += 1;
     }
 }
 
@@ -263,9 +267,9 @@ func void catch_up(StoryState self) {
     self.has_caught_up = 1;
     int seen = 0;
     int i = 0;
-    while (i < NODE_COUNT) {
+    while (i < node_count()) {
         int node = node_at(i);
-        if (int(shared::func_2c02f6(self.u64_8.u64_20, node, &seen)) && !is_active(self, next_mission(node))) {
+        if (int(shared::func_2c02f6(self.u64_8.u64_20, node, &seen)) ) {
             start_what_follows(self, node);
         }
         i += 1;
@@ -299,9 +303,9 @@ class StoryGraph : object {
     int knows_save;
     int has_progress;                            // the save has progress of ours
     int is_friend_over;                          // An Old Friend
-    int is_party_over;
-    int is_brawl_over;                           // Back Alley Brawl
+    int passed;                                  // a mission just now; its step takes the number away
     var finished;                                // the game's list of finished missions, once it runs
+    var gate;                                    // the progress in the save
 }
 
 static StoryGraph story_graph;
@@ -311,23 +315,13 @@ func bool is_mission_over(int node) {
     if (node == AN_OLD_FRIEND && from_save && story_graph.has_progress == 0) {
         return true;
     }
-    if (node == THE_PARTY) {
-        return story_graph.is_party_over != 0;
+    if (node == AN_OLD_FRIEND) {
+        return story_graph.is_friend_over != 0;
     }
-    if (node == BACK_ALLEY_BRAWL) {
-        return story_graph.is_brawl_over != 0;
-    }
-    return node == AN_OLD_FRIEND && story_graph.is_friend_over;
+    return story_graph.passed == node;
 }
 
-func void pass_node(int node) {
-    if (node == THE_PARTY) {
-        story_graph.is_party_over = 1;
-    }
-    if (node == BACK_ALLEY_BRAWL) {
-        story_graph.is_brawl_over = 1;
-    }
-}
+func void pass_node(int node) { story_graph.passed = node; }
 
 func void finish_step(MissionStep step) {
     step.has_told = 1;
@@ -364,10 +358,28 @@ func bool is_finished(int node) {
     return story_graph.finished != 0 && int(shared::func_2c02f6(story_graph.finished, node, &seen)) != 0;
 }
 
+func bool is_graph_known() { return story_graph.finished != 0; }
+
+// Whether it runs and all that lead to it are over. A save can have one that runs too early: for a while the graph linked past missions that were not converted.
+func bool is_offered(int node) {
+    if (!is_running(node)) {
+        return false;
+    }
+    int k = 0;
+    while (leader(node, k) != NO_NODE) {
+        if (!is_finished(leader(node, k))) {
+            return false;
+        }
+        k += 1;
+    }
+    return true;
+}
+
 // Rockstar's runner with our graph, put together as shared func_9c2e89 does it. ticks: what runs each frame; the other three are the game's services
 // that Story000 hands over: gate keeps the progress in the save.
 func var run_story(var ticks, var activities, var gate, var asset_owner) {
     story_graph = new StoryGraph();
+    story_graph.gate = gate;
     var made_steps = new scriptbase[0x5de]();
     made_steps.ref_8 = box(scriptbase[0x6a5], 0);
     var watcher = new scriptbase[0x104]();

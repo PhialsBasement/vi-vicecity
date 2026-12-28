@@ -1,4 +1,4 @@
-"""Tests the zones that fill the streets and the pavements, and the police district. usage: test_zones.py OUT NAME      OUT: from build_zones"""
+"""Tests the zones that fill the streets and the pavements, and the police district. usage: test_zones.py OUT NAME SCRIPTS KEY NATIVES      OUT: from build_zones, the rest as for it"""
 import math
 import os
 import sys
@@ -10,7 +10,7 @@ from psolib.pso_decode import Pso
 from rpf9_rename import joaat
 
 SHAPES = '0xd52b2d2f'
-KINDS = ['0xb00ffafc', '0x5852702f', '0xd52b2d2f', '0xd52b2d2f', '0xd52b2d2f', '0xd52b2d2f']       # manifest, layer, shapes: the game's loaders compare them (sub_1410A30F0, 1410A30B0, 1410A2F60)
+KINDS = ['0xb00ffafc', '0x5852702f', *['0xd52b2d2f'] * 5]       # manifest, layer, shapes: the game's loaders compare them (sub_1410A30F0, 1410A30B0, 1410A2F60)
 POLICE_PART, FORCE, VICE_BEACHS_FORCE, NOBODY = '0x9f84d0ae', '0x930c9792', '0x3f0dc507', '0x11ca4541'      # nobody: the force of a place in no district
 WALKERS_PART, WALKERS_GRID, SOUTH_BEACHS_PEOPLE = '0x260df5ad', '0x1adcbf33', '0xe659e371'      # the grid whose squares make people (sub_1400BCDF0)
 SPOTS_PART, FIRST_PROVIDERS_PURPOSE, STANDING = '0xd8b3fd0', 1, 0xEBB664D3      # purpose 0 as a bit; joaat RSP_STAND, a scene of common/data/respawn.meta
@@ -39,10 +39,21 @@ def camera(spot):
     return spot['0xb2a81841']['0xf6852ab6'][:3]
 
 
-def main(out, name):
-    shapes, walkers, police, respawns, layer, manifest = (read(out, name, file) for file in ('zones', 'walkers', 'police', 'respawns', 'streets', 'layermanifest'))
-    back = respawns['0x2feea5d2'][0]
-    spots = back['0x183b01c0'][0]['0xc87176c1']
+def spots_are_right(whose, shapes, places, corners):
+    """The checks of a file of places where the player appears"""
+    zone = shapes['0x2feea5d2'][0]
+    part = zone['0x183b01c0'][0]
+    spots = part['0xc87176c1']
+    stands = [s['0xb6ebc70']['0xf6852ab6'][:3] for s in spots]
+    return [
+        check('%s: one zone, over the same place' % whose, len(shapes['0x2feea5d2']) == 1 and zone['0xab0b13d9']['0x6120cade'] == corners),
+        check('its %d places are those of the original, on the ground' % len(spots), [[round(v, 1) for v in s] for s in stands] == [[round(v, 1) for v in p[1:4]] for p in places]),
+        check('the first provider takes each, and the player stands there', part['_type'] == SPOTS_PART and all(purposes(s) & FIRST_PROVIDERS_PURPOSE and int(s['0x13eac0a8'], 16) == STANDING for s in spots)),
+        check('each has a camera of its own, that looks from close by', len({tuple(camera(s)) for s in spots}) == len(spots) and all(math.dist(camera(s), at) < CAMERA_REACH for s, at in zip(spots, stands)))]
+
+
+def main(out, name, scripts, key, natives):
+    shapes, walkers, police, respawns, homes, layer, manifest = (read(out, name, file) for file in ('zones', 'walkers', 'police', 'respawns', 'homes', 'streets', 'layermanifest'))
     people = walkers['0x2feea5d2'][0]
     entry, zone, district = manifest['0xef888d7e'][0], shapes['0x2feea5d2'][0], police['0x2feea5d2'][0]
     files = {file['0x827ad7fc']: file['0xaebe582a'] for file in layer['0x8177042f']}
@@ -55,17 +66,15 @@ def main(out, name):
     covered = {tile_of((x, y)) for x in range(int(west), int(east), 100) for y in range(int(south), int(north), 100)}
     results = [
         check('the manifest names one layer, loaded at the start', len(manifest['0xef888d7e']) == 1 and entry['0xb012deba'] == 1),
-        check('each is of the kind that the game takes there', [t['_type'] for t in (manifest, layer, shapes, walkers, police, respawns)] == KINDS),
+        check('each is of the kind that the game takes there', [t['_type'] for t in (manifest, layer, shapes, walkers, police, respawns, homes)] == KINDS),
         check('the manifest leads to the layer', entry['0xaebe582a'] == hex(joaat(name + '/streets'))),
-        check('the layer leads to all files of shapes', files == {hex(joaat(file)): hex(joaat('%s/%s' % (name, file))) for file in ('zones', 'walkers', 'police', 'respawns')}),
-        check('and all say that they are its own', all(s['0xacec22be'] in files and s['0x19579573'] == hex(joaat('streets')) for s in (shapes, walkers, police, respawns))),
+        check('the layer leads to all files of shapes', files == {hex(joaat(file)): hex(joaat('%s/%s' % (name, file))) for file in ('zones', 'walkers', 'police', 'respawns', 'homes')}),
+        check('and all say that they are its own', all(s['0xacec22be'] in files and s['0x19579573'] == hex(joaat('streets')) for s in (shapes, walkers, police, respawns, homes))),
         check('one zone, whose one part has the same corners', len(shapes['0x2feea5d2']) == len(outline['0x34c0a703']) == 1 and outline['0x34c0a703'][0]['0x6120cade'] == corners),
         check('one zone of walkers, over the same place', len(walkers['0x2feea5d2']) == 1 and people['0xab0b13d9']['0x6120cade'] == corners),
         check('its people are those of South Beach', [(p['_type'], [(s['0x834f097f'], s['0x44130b46']) for s in p['0x586c3f07']]) for p in people['0x183b01c0']] == [(WALKERS_PART, [(WALKERS_GRID, SOUTH_BEACHS_PEOPLE)])]),
-        check('one zone of places to come back to, over the same place', len(respawns['0x2feea5d2']) == 1 and back['0xab0b13d9']['0x6120cade'] == corners),
-        check('its %d places are those of the hospitals and police stations, on the ground' % len(spots), [tuple(round(v, 1) for v in s['0xb6ebc70']['0xf6852ab6'][:3]) for s in spots] == [p[1:4] for p in zones.RESPAWN_PLACES]),
-        check('the first provider takes each, and the player stands there', back['0x183b01c0'][0]['_type'] == SPOTS_PART and all(purposes(s) & FIRST_PROVIDERS_PURPOSE and int(s['0x13eac0a8'], 16) == STANDING for s in spots)),
-        check('each has a camera of its own, that looks from close by', len({tuple(camera(s)) for s in spots}) == len(spots) and all(math.dist(camera(s), s['0xb6ebc70']['0xf6852ab6'][:3]) < CAMERA_REACH for s in spots)),
+        *spots_are_right('after a death or an arrest', respawns, zones.RESPAWN_PLACES, corners),
+        *spots_are_right('after loading a save', homes, zones.homes(scripts, key, natives), corners),
         check('one police district, over the same place', len(police['0x2feea5d2']) == 1 and district['0xab0b13d9']['0x6120cade'] == corners),
         check('its force is that of Vice Beach, which has officers', [(p['_type'], p[FORCE]) for p in district['0x183b01c0']] == [(POLICE_PART, VICE_BEACHS_FORCE)] and VICE_BEACHS_FORCE != NOBODY),
         check('its police station is in the city, and its radio names no place of Leonida', west < district['0x183b01c0'][0]['0xe99b1f4f'][0][0] < east and not any(k['0xce559722'] for k in district['0x183b01c0'][0]['0xd21fe4f4'])),
@@ -76,6 +85,6 @@ def main(out, name):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 6:
         raise SystemExit(__doc__)
     raise SystemExit(main(*sys.argv[1:]))

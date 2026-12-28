@@ -3,7 +3,7 @@
 // empty until the player has been far away. GTA VI's own parked cars are any of a set, in rows, so they cannot do this.
 
 native int IS_SPHERE_VISIBLE(var[2] at, float radius) = 0x03cd4a50;
-native void PLACE_ENTITY_ON_GROUND_PROPERLY(var[2] entity, int p1) = 0x03cd5410;      // needs the ground to be loaded
+native void _PLACE_ENTITY_ON_GROUND_PROPERLY_DEFERRED(var[2] entity, int p1) = 0x03cd5410;      // needs the ground to be loaded
 native void DELETE_VEHICLE(var vehicle) = 0x04a80530;                                 // and sets it to none
 
 native void SET_VEHICLE_DOORS_LOCKED(var[2] vehicle, int state) = 0x04a92fe0;
@@ -99,7 +99,7 @@ func void make_parked_car(Parking self, Spot spot, var[2] player) {
     s2049000::func_0d151(&what, spot.model, position_of(spot.x, spot.y, spot.z));
     store32(&what, 0x30, spot.heading);
     store8(&what, 0x38, 0);
-    spot.task = MAKE_VEHICLE(what, 0, class_id(s2049000[0xafa]));
+    spot.task = _CREATE_VEHICLE_FROM_SETUP_ASYNC(what, 0, class_id(s2049000[0xafa]));
     spot.state = SPOT_MAKING;
     spot.looks = 0;
     self.standing = self.standing + 1;
@@ -126,7 +126,7 @@ func void await_parked_car(Parking self, Spot spot) {
     spot.task = 0;
     spot.state = SPOT_OVER_GROUND;
     if (spot.look != 0) {
-        APPLY_VEHICLE_PRESET(car, spot.look);
+        _APPLY_VEHICLE_PRESET_BY_HASH(car, spot.look);
     }
 }
 
@@ -149,7 +149,7 @@ func void watch_parked_car(Parking self, Spot spot, var[2] player) {
     if (spot.state == SPOT_OVER_GROUND && is_within(spot, player, ON_GROUND_AT)) {
         spot.state = SPOT_TAKEN;
         if (!spot.is_boat) {
-            PLACE_ENTITY_ON_GROUND_PROPERLY(car, 0);
+            _PLACE_ENTITY_ON_GROUND_PROPERLY_DEFERRED(car, 0);
         }
         if (spot.has_doors) {
             SET_VEHICLE_DOORS_LOCKED(car, LOCKED_CAN_BE_BROKEN_INTO);

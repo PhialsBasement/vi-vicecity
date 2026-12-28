@@ -149,7 +149,7 @@ def write_scene(folder, name, seconds, sound, description, arrays):
     iv_audio.save(os.path.join(folder, "audio", name.upper() + ".wav"), SOUND_RATE, whole.clip(-32768, 32767).astype("<i2"))
     with open(os.path.join(folder, name + ".json"), "w", encoding="utf-8") as f:
         json.dump({"name": name, "frames": frames, "frames_per_second": float(FRAMES_PER_SECOND), "duration_ms": seconds * MILLISECONDS, "audio": "audio/%s.wav" % name.upper(),
-                   "lights": [], **description}, f, ensure_ascii=False, indent=1)
+                   "lights": [], "is_heard": bool(sound), **description}, f, ensure_ascii=False, indent=1)
     np.savez_compressed(os.path.join(folder, name + ".npz"), **arrays)
 
 

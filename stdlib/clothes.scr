@@ -1,16 +1,16 @@
 // What Tommy wears when a new game begins: the shirt with the teal palms, jeans and white shoes, all clothes that the game has for Jason.
 // A character has outfits by name, which only say how the game makes him the next time. Whoever is there already is dressed as well:
 // his body as he has it and the clothes, merged and put on as finalecontinue func_00444 does. Only merging makes an outfit ready to put on (sub_142773C10):
-// DRESS_ENTITY does nothing with any other.
+// _ADD_INVENTORY_ITEM_TO_PED does nothing with any other.
 
-native int CREATE_OUTFIT() = 0x03e8f4a0;
-native int ADD_TO_OUTFIT(int outfit, var item) = 0x03e82810;
-native int TAKE_BODY(var[2] ped, int into) = 0x03e835f0;                              // face, hair and beard, no clothes
-native int KEEP_AS_OUTFIT(int character, int outfit, int name) = 0x03e83650;          // copies it
-native void RELEASE_OUTFIT(int outfit) = 0x03e8ee50;
-native void WEAR_OUTFIT(int character, int name, int over_others) = 0x03e8fda0;
-native var MERGE_OUTFITS(int into, var outfits, var more_items, int p3, var canceller, int promise) = 0x03e841c0;
-native var DRESS_ENTITY(var[2] entity, int outfit, var canceller, int promise) = 0x03e829c0;
+native int _REQUEST_OUTFIT_COLLECTION() = 0x03e8f4a0;
+native int _INSERT_OUTFIT_COLLECTION_ITEM(int outfit, var item) = 0x03e82810;
+native int _COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION(var[2] ped, int into) = 0x03e835f0;                              // face, hair and beard, no clothes
+native int _COPY_OUTFIT_COLLECTION_TO_PERSCHAR_OUTFIT(int character, int outfit, int name) = 0x03e83650;          // copies it
+native void _RELEASE_OUTFIT_COLLECTION(int outfit) = 0x03e8ee50;
+native void _SET_ACTIVE_PERSCHAR_OUTFIT_HASH(int character, int name, int over_others) = 0x03e8fda0;
+native var _FILL_OUTFIT_COLLECTION_WITH_FILTER_ASYNC(int into, var outfits, var more_items, int p3, var canceller, int promise) = 0x03e841c0;
+native var _ADD_INVENTORY_ITEM_TO_PED(var[2] entity, int outfit, var canceller, int promise) = 0x03e829c0;
 
 const int BODY = 0x3db5f65a;                     // the name of the outfit with body and hair
 const int OWN_CLOTHES = 0x9d26590d;
@@ -25,9 +25,23 @@ const int BLUE_CHINOS = 0x3f1e7414;
 const int BLACK_LOAFERS = 0xc6928412;
 const int VEST = 0x63eebfa8;                     // garment_s01_armortorsomilitary_mr1_000_001: body armour is worn
 
+// The worker's clothes from Rafael's, for Riot
+const int WHITE_T_SHIRT = 0xafec22c6;            // Crew Neck T-Shirt
+const int BLACK_CHINOS = 0x7f78bcdd;             // Slim Stretch Chinos
+const int HI_VIS_VEST = 0xecacbde5;
+const int BLACK_WORK_BOOTS = 0x8cd5d915;
+
+// The golfer's clothes from Jocksports, for Four Iron
+const int WHITE_POLO = 0x9f2b55c2;               // Rib Knit Polo Shirt
+const int PASTEL_BLUE_TROUSERS = 0xfd894a4c;     // Relaxed Pressed Crease Pants
+const int TWO_TONE_LOAFERS = 0x0fca1684;         // Horsebit Loafers, Deep Brown & White Leather
+const int CREAM_CAP = 0xf6058661;                // MID Vintage Cap, Cream & White
+
 // Sets of clothes
 const int TOMMYS_CLOTHES = 0;
 const int PARTY_SUIT = 1;
+const int WORK_CLOTHES = 2;
+const int GOLF_CLOTHES = 3;
 
 // Steps
 const int DRESSED = 0;
@@ -48,7 +62,7 @@ class Dresser : object {
 func void add_garment(int outfit, int garment) {
     var item = 0;                                // the garment and which of its forms; 0 for its usual one
     s2049000::func_2151f(&item, garment, 0, 0);
-    ADD_TO_OUTFIT(outfit, item);
+    _INSERT_OUTFIT_COLLECTION_ITEM(outfit, item);
 }
 
 func void add_clothes(int outfit, int clothing) {
@@ -59,6 +73,20 @@ func void add_clothes(int outfit, int clothing) {
         add_garment(outfit, BLACK_LOAFERS);
         return;
     }
+    if (clothing == WORK_CLOTHES) {
+        add_garment(outfit, WHITE_T_SHIRT);
+        add_garment(outfit, HI_VIS_VEST);
+        add_garment(outfit, BLACK_CHINOS);
+        add_garment(outfit, BLACK_WORK_BOOTS);
+        return;
+    }
+    if (clothing == GOLF_CLOTHES) {
+        add_garment(outfit, WHITE_POLO);
+        add_garment(outfit, PASTEL_BLUE_TROUSERS);
+        add_garment(outfit, TWO_TONE_LOAFERS);
+        add_garment(outfit, CREAM_CAP);
+        return;
+    }
     add_garment(outfit, TEAL_PALM_SHIRT);
     add_garment(outfit, FADED_JEANS);
     add_garment(outfit, WHITE_LOW_TOPS);
@@ -66,10 +94,10 @@ func void add_clothes(int outfit, int clothing) {
 
 // For whenever the game makes him anew.
 func void keep_outfits(Dresser self) {
-    KEEP_AS_OUTFIT(PLAYER_JASON, self.body, BODY);
-    KEEP_AS_OUTFIT(PLAYER_JASON, self.clothes, OWN_CLOTHES);
-    WEAR_OUTFIT(PLAYER_JASON, OWN_CLOTHES, 1);
-    WEAR_OUTFIT(PLAYER_JASON, OWN_CLOTHES, 0);
+    _COPY_OUTFIT_COLLECTION_TO_PERSCHAR_OUTFIT(PLAYER_JASON, self.body, BODY);
+    _COPY_OUTFIT_COLLECTION_TO_PERSCHAR_OUTFIT(PLAYER_JASON, self.clothes, OWN_CLOTHES);
+    _SET_ACTIVE_PERSCHAR_OUTFIT_HASH(PLAYER_JASON, OWN_CLOTHES, 1);
+    _SET_ACTIVE_PERSCHAR_OUTFIT_HASH(PLAYER_JASON, OWN_CLOTHES, 0);
 }
 
 func bool is_dressing(Dresser self) { return self.step != DRESSED; }
@@ -81,34 +109,34 @@ func void begin_dressing(Dresser self) {
 }
 
 func void merge_body_and_clothes(Dresser self) {
-    self.body = CREATE_OUTFIT();
-    if (!TAKE_BODY(PLAYER_PED_ID(), self.body)) {         // he is not there yet
-        RELEASE_OUTFIT(self.body);
+    self.body = _REQUEST_OUTFIT_COLLECTION();
+    if (!_COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION(PLAYER_PED_ID(), self.body)) {         // he is not there yet
+        _RELEASE_OUTFIT_COLLECTION(self.body);
         return;
     }
-    self.clothes = CREATE_OUTFIT();
+    self.clothes = _REQUEST_OUTFIT_COLLECTION();
     add_clothes(self.clothes, self.clothing);
     if (self.has_vest != 0) {
         add_garment(self.clothes, VEST);
     }
     keep_outfits(self);
-    self.whole = CREATE_OUTFIT();
+    self.whole = _REQUEST_OUTFIT_COLLECTION();
     var parts = box(s2049000[0xe8], 2);
     aset(parts, 0, self.body);
     aset(parts, 1, self.clothes);
-    self.task = MERGE_OUTFITS(self.whole, parts, box(s2049000[0xd93], 0), 0, 0, class_id(s2049000[0xadf]));
+    self.task = _FILL_OUTFIT_COLLECTION_WITH_FILTER_ASYNC(self.whole, parts, box(s2049000[0xd93], 0), 0, 0, class_id(s2049000[0xadf]));
     self.step = MERGING;
 }
 
 func void put_on(Dresser self) {
-    self.task = DRESS_ENTITY(PLAYER_PED_ID(), self.whole, 0, class_id(s2049000[0xadf]));
+    self.task = _ADD_INVENTORY_ITEM_TO_PED(PLAYER_PED_ID(), self.whole, 0, class_id(s2049000[0xadf]));
     self.step = PUTTING_ON;
 }
 
 func void end_dressing(Dresser self) {
-    RELEASE_OUTFIT(self.body);
-    RELEASE_OUTFIT(self.clothes);
-    RELEASE_OUTFIT(self.whole);
+    _RELEASE_OUTFIT_COLLECTION(self.body);
+    _RELEASE_OUTFIT_COLLECTION(self.clothes);
+    _RELEASE_OUTFIT_COLLECTION(self.whole);
     self.task = 0;
     self.step = DRESSED;
 }

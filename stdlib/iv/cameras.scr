@@ -1,0 +1,114 @@
+// GTA IV's cameras by their numbers, each a Shot of ../cameras.scr. What a script says of one shows at the end of the frame, all at once.
+
+const int MOST_CAMERAS = 32;                     // numbers; older ones are used again
+
+class IvCameras : object {
+    var list;
+    int made;
+    int chosen;                                  // the active one, 0 for none
+    int are_on;
+    int is_changed;
+    int moves_from;                              // SET_CAM_INTERP_STYLE_CORE: the numbers of two, and milliseconds
+    int moves_to;
+    int moves_for;
+    Director director;
+}
+
+static IvCameras iv_cameras;
+
+func void iv_make_cameras() {
+    iv_cameras = new IvCameras();
+    iv_cameras.list = box(Shot, MOST_CAMERAS);
+    iv_cameras.director = new Director();
+}
+
+func Shot iv_camera(int number) {
+    Shot shot = aget(iv_cameras.list, number % MOST_CAMERAS);
+    if (shot == 0) {
+        return new Shot();
+    }
+    return shot;
+}
+
+func void iv_CREATE_CAM(int kind, int into) {
+    iv_cameras.made = iv_cameras.made + 1;
+    Shot shot = new Shot();
+    shot.field_of_view = FIELD_OF_VIEW;
+    aset_ref(iv_cameras.list, iv_cameras.made % MOST_CAMERAS, shot);
+    iv_put(into, iv_cameras.made);
+}
+
+func void iv_change_camera(int number) {
+    if (number == iv_cameras.chosen) {
+        iv_cameras.is_changed = 1;
+    }
+}
+
+func void iv_SET_CAM_POS(int number, float x, float y, float z) {
+    Shot shot = iv_camera(number);
+    shot.x = x;
+    shot.y = y + WORLD_Y;
+    shot.z = z + WORLD_Z;
+    iv_change_camera(number);
+}
+
+func void iv_POINT_CAM_AT_COORD(int number, float x, float y, float z) {
+    Shot shot = iv_camera(number);
+    shot.at_x = x;
+    shot.at_y = y + WORLD_Y;
+    shot.at_z = z + WORLD_Z;
+    iv_change_camera(number);
+}
+
+func void iv_SET_CAM_FOV(int number, float degrees) {
+    iv_camera(number).field_of_view = degrees;
+    iv_change_camera(number);
+}
+
+func void iv_SET_CAM_ACTIVE(int number, int is_active) {
+    if (is_active != 0) {
+        iv_cameras.chosen = number;
+        iv_cameras.is_changed = 1;
+    } else if (iv_cameras.chosen == number) {
+        iv_cameras.chosen = 0;
+    }
+}
+
+func void iv_ACTIVATE_SCRIPTED_CAMS(int are_on, int p1) {
+    iv_cameras.are_on = are_on;
+    iv_cameras.is_changed = are_on;
+    if (are_on == 0) {
+        stop_directing(iv_cameras.director);
+    }
+}
+
+func void iv_DESTROY_CAM(int number) {
+    if (number == iv_cameras.chosen) {
+        iv_cameras.chosen = 0;
+    }
+}
+
+func void iv_SET_CAM_BEHIND_PED(int ped) { _RESET_GAMEPLAY_CAM_HEADING_AND_PITCH(); }
+func void iv_END_CAM_COMMANDS(int at) { iv_DESTROY_CAM(iv_get(at)); }
+
+// A third camera goes from where one stands to where another does.
+func void iv_SET_CAM_INTERP_STYLE_CORE(int number, int from, int into_camera, int milliseconds, int p4) {
+    iv_cameras.moves_from = from;
+    iv_cameras.moves_to = into_camera;
+    iv_cameras.moves_for = milliseconds;
+    iv_cameras.is_changed = 1;
+}
+
+func void iv_tick_cameras() {
+    if (iv_cameras.are_on == 0 || iv_cameras.is_changed == 0) {
+        return;
+    }
+    if (iv_cameras.moves_for != 0) {
+        iv_cameras.is_changed = 0;
+        move_between(iv_cameras.director, iv_camera(iv_cameras.moves_from), iv_camera(iv_cameras.moves_to), iv_cameras.moves_for);
+        iv_cameras.moves_for = 0;
+    } else if (iv_cameras.chosen != 0) {
+        iv_cameras.is_changed = 0;
+        show_shot(iv_cameras.director, iv_camera(iv_cameras.chosen));
+    }
+}

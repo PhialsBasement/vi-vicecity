@@ -1,0 +1,154 @@
+// Somebody who is to sit in a car: he walks to it and gets in, or sits there at once, and after a while he sits whatever held him up. Who sits is asked of the game each time.
+
+const int GETTING_IN = 15000;                    // milliseconds at most, then he sits
+const int ROUND_THE_CAR = 9000;                  // milliseconds at most to walk to his door
+const float DOOR_ACROSS = 1.7;                   // metres from the middle of a car to who stands at its door
+const float AT_DOOR = 1.3;
+const float RIDER_RUNS = 2.0;
+const int SITS_AGAIN = 500;                      // until the game says that he does
+
+class Rider : object {
+    Made person;
+    var car_lo;                                  // the car
+    var car_hi;
+    int seat;
+    int is_at_once;                              // he does not walk there
+    int has_sat;                                 // since he was told
+    int told_at;                                 // 0: not yet, or done
+    int is_walking;                              // to his door
+    float door_x;
+    float door_y;
+}
+
+func Rider make_rider(Made person) {
+    Rider self = new Rider();
+    self.person = person;
+    return self;
+}
+
+func void set_riders_car(Rider self, var[2] car) {
+    self.car_lo = load64(&car, 0);
+    self.car_hi = load64(&car, 8);
+}
+
+func void forget_seat(Rider self) {
+    self.is_at_once = 0;
+    self.has_sat = 0;
+    self.told_at = 0;
+    self.is_walking = 0;
+}
+
+// Seats beside the driver's side have even numbers, from 0 on: the right door. Told only to get in, he may take the driver's door and push the player out.
+func bool is_on_right(int seat) { return seat >= 0 && seat % 2 == 0; }
+
+// Whether he has to walk round the car first; then he is on his way.
+func bool walks_to_door(Rider self) {
+    if (!is_on_right(self.seat)) {
+        return false;
+    }
+    var car[2] = pair(self.car_lo, self.car_hi);
+    var at[2] = GET_ENTITY_COORDS(car, 0);
+    float x = load32(&at, 0);
+    float y = load32(&at, 4);
+    float z = load32(&at, 8);
+    float heading = GET_ENTITY_HEADING(car) / RADIANS;
+    self.door_x = x + cosine(heading) * DOOR_ACROSS;
+    self.door_y = y + sine(heading) * DOOR_ACROSS;
+    if (square_distance(entity_of(self.person), self.door_x, self.door_y) < AT_DOOR * AT_DOOR) {
+        return false;
+    }
+    walk_to(entity_of(self.person), position_of(self.door_x, self.door_y, z), RIDER_RUNS);
+    return true;
+}
+
+func void enter_car(Rider self) {
+    self.is_walking = 0;
+    self.told_at = GET_GAME_TIMER();
+    TASK_ENTER_VEHICLE(entity_of(self.person), pair(self.car_lo, self.car_hi), GETTING_IN, self.seat, 2.0, 1);
+}
+
+func void go_to_seat(Rider self) {
+    self.told_at = GET_GAME_TIMER();
+    if (self.is_at_once != 0) {
+        SET_PED_INTO_VEHICLE(entity_of(self.person), pair(self.car_lo, self.car_hi), self.seat);
+        return;
+    }
+    if (walks_to_door(self)) {
+        self.is_walking = 1;
+        return;
+    }
+    enter_car(self);
+}
+
+func void tick_walk_to_door(Rider self, int waited) {
+    if (waited > ROUND_THE_CAR || square_distance(entity_of(self.person), self.door_x, self.door_y) < AT_DOOR * AT_DOOR) {
+        enter_car(self);
+    }
+}
+
+func bool sits_in_seat(Rider self) { return IS_PED_SITTING_IN_VEHICLE(entity_of(self.person), pair(self.car_lo, self.car_hi)) != 0; }
+
+// Whether he sits. Who sat and does not any more walks back.
+func bool tick_rider(Rider self) {
+    if (sits_in_seat(self)) {
+        self.has_sat = 1;
+        self.told_at = 0;
+        return true;
+    }
+    if (self.has_sat != 0) {
+        self.is_at_once = 0;
+    }
+    int waited = GET_GAME_TIMER() - self.told_at;
+    if (self.told_at == 0 || (self.is_at_once != 0 && waited > SITS_AGAIN)) {
+        go_to_seat(self);
+    } else if (self.is_walking != 0) {
+        tick_walk_to_door(self, waited);
+    } else if (waited > GETTING_IN) {
+        TASK_WARP_PED_INTO_VEHICLE(entity_of(self.person), pair(self.car_lo, self.car_hi), self.seat);
+    }
+    return false;
+}
+
+// Out of a car. As soon as somebody begins to get out the game says that he does not sit any more; any other order then puts him back into his seat. So he is asked about until
+// he is all the way out.
+native int IS_PED_EXITING_TRANSPORT(var[2] ped, var[2] transport) = 0x04bf5b00;
+
+const int OUT_AT_LEAST = 800;                    // milliseconds, before the game is believed that he is out
+const int OUT_AGAIN = 5000;                      // when he still sits: he is told again
+const int OUT_AT_MOST = 9000;                    // then on, whatever it says
+
+class WayOut : object {
+    var car_lo;                                  // that he gets out of
+    var car_hi;
+    int told_at;                                 // 0: he is not getting out
+}
+
+func void tell_to_get_out(WayOut self, var[2] ped) {
+    var car[2] = GET_VEHICLE_PED_IS_USING(ped, 0);
+    self.car_lo = load64(&car, 0);
+    self.car_hi = load64(&car, 8);
+    self.told_at = GET_GAME_TIMER();
+    TASK_LEAVE_ANY_VEHICLE(ped, 0, 0);
+}
+
+// Each frame, before anything that he can only do on foot. Whether he is not out yet.
+func bool is_getting_out(WayOut self, var[2] ped) {
+    bool sits = IS_PED_SITTING_IN_ANY_VEHICLE(ped) != 0;
+    if (self.told_at == 0) {
+        if (sits) {
+            tell_to_get_out(self, ped);
+        }
+        return sits;
+    }
+    int waited = GET_GAME_TIMER() - self.told_at;
+    if (sits && waited > OUT_AGAIN) {
+        tell_to_get_out(self, ped);
+        return true;
+    }
+    bool is_at_it = sits || IS_PED_EXITING_TRANSPORT(ped, pair(self.car_lo, self.car_hi)) != 0;
+    if (waited < OUT_AT_LEAST || (is_at_it && waited < OUT_AT_MOST)) {
+        return true;
+    }
+    self.told_at = 0;
+    return false;
+}

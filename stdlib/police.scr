@@ -1,0 +1,50 @@
+// The police and the player's stars
+
+native void CLEAR_PLAYER_WANTED_LEVEL(var[2] ped) = 0x03e83400;
+native int GET_PLAYER_WANTED_LEVEL(var[2] ped) = 0x03e885a0;
+native void SET_PLAYER_WANTED_LEVEL(var[2] ped, int level) = 0x03e91db0;              // up or down, and the most there may be goes up with it (sub_142367480)
+native void SET_MAX_WANTED_LEVEL(int level) = 0x03e90b70;                          // sub_14582F080
+native void _SET_WANTED_ACTION_INHIBITED_BY_SCRIPT(var[2] ped, int is_on) = 0x03e918e0;
+
+const int USUAL_MOST_WANTED = 5;                 // what Rockstar's scripts set again after another
+
+static int police_is_calm;                       // there can be fewer stars than usual
+static int police_is_blind;
+
+func int stars() { return GET_PLAYER_WANTED_LEVEL(PLAYER_PED_ID()); }
+
+func void set_wanted(int level) {
+    if (level == 0) {
+        CLEAR_PLAYER_WANTED_LEVEL(PLAYER_PED_ID());
+        return;
+    }
+    SET_PLAYER_WANTED_LEVEL(PLAYER_PED_ID(), level);
+}
+
+func void set_most_wanted(int level) {
+    police_is_calm = 0;
+    if (level >= USUAL_MOST_WANTED) {
+        SET_MAX_WANTED_LEVEL(USUAL_MOST_WANTED);
+        return;
+    }
+    police_is_calm = 1;
+    SET_MAX_WANTED_LEVEL(level);
+    if (level == 0) {
+        set_wanted(0);
+    }
+}
+
+func void make_police_blind(int is_on) {
+    police_is_blind = is_on;
+    _SET_WANTED_ACTION_INHIBITED_BY_SCRIPT(PLAYER_PED_ID(), is_on);
+}
+
+// Whatever a mission has changed
+func void police_as_usual() {
+    if (police_is_calm != 0) {
+        set_most_wanted(USUAL_MOST_WANTED);
+    }
+    if (police_is_blind != 0) {
+        make_police_blind(0);
+    }
+}

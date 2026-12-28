@@ -21,9 +21,18 @@ money, then the next mission is offered. `load_mission_end()` some seconds befor
 | `passed.scr` | the screen at a mission's end |
 | `common.scr` | places, help texts, titles, objectives on the map |
 | `scenes.scr` | cutscenes, with their set, clock and weather |
+| `pickups.scr` | a thing that floats, turns and has a pink border, to be picked up |
+| `arrows.scr` | an arrow over a car or a person that the player is to go to |
+| `world.scr` | the clock, the weather, traffic, black screens |
+| `cameras.scr` | cameras that stand, cut and move |
+| `numbers.scr` | distances and angles |
 | `talk.scr` | lines said in play |
+| `phone.scr` | a call on the player's phone: it rings, he answers, declines or hangs up |
 | `actors.scr` | people (`make_person_later`, always with a look by name), cars (`make_car_later`) and cameras |
 | `companion.scr` | somebody who comes along |
+| `riders.scr` | somebody gets into a seat of a car, and stays there |
+| `cars.scr` | a car's doors, engine, paint, and blowing it up |
+| `police.scr` | the player's stars |
 | `clothes.scr` | what Tommy wears |
 | `money.scr` | how much the player has, and paying |
 | `shop.scr` | a shop: a seller, a marker, goods to look at and buy |
@@ -33,6 +42,7 @@ money, then the next mission is offered. `load_mission_end()` some seconds befor
 | `bed.scr` | sleeping and saving |
 | `gunwheel.scr` | every gun that the player owns on the weapon wheel, away from his car too |
 | `owned_guns.scr` | which guns are the player's for good, and losing the others |
+| `iv/` | GTA IV's natives on all of this, for missions that `converter/translate_mission.py` makes of GTA IV's own scripts (`missions/README.md`); `iv/no_effect.tsv` lists those that do nothing, and why |
 
 `game/` is the main script's own. The main script includes `common`, `scenes`, `actors` and `clothes` one by one.
 Rockstar's class can tick a stage twice in a frame: draw by `GET_FRAME_COUNT`, count by the clock.

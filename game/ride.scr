@@ -194,10 +194,10 @@ func Ride begin_ride() {
     SET_CLOCK_TIME(RIDE_HOUR, 0, 0, 0);
     stand_by_car();
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);
-    NEW_LOAD_SCENE_START_SPHERE(position_of(555.0, 14915.0, 4.3), SCENE_LOADED_RADIUS, 0);
+    LOAD_SCENE_START_SPHERE(position_of(555.0, 14915.0, 4.3), SCENE_LOADED_RADIUS, 0);
     REQUEST_MODEL(CAR_MODEL, 0);
     REQUEST_MODEL(KEN_MODEL, 0);
-    REQUEST_TEXTS(OUR_TEXTS);
+    TEXT_BLOCK_REQUEST(OUR_TEXTS);
     ride_step(self, RIDE_MAKING_CAR);
     return self;
 }
@@ -208,11 +208,11 @@ func void make_car(Ride self) {
     store32(&what, 0x30, radians(-41.8));        // heading
     store8(&what, 0x38, 0);
     // 0x46 has to stay 0: 1 says that the model's name is of 32 bits (sub_144AB91F0), and then no car is made
-    self.task = MAKE_VEHICLE(what, 0, class_id(s2049000[0xafa]));
+    self.task = _CREATE_VEHICLE_FROM_SETUP_ASYNC(what, 0, class_id(s2049000[0xafa]));
 }
 
 func void make_ken(Ride self, var[2] outfit) {
-    self.task = MAKE_PED(KEN_MODEL, position_of(531.0, 14889.0, 4.3), 0.0, 0, 0, 1, 0, outfit, 1, 0, 0, class_id(s2049000[0x517]));
+    self.task = _CREATE_PED_OUTFIT_VARIANT(KEN_MODEL, position_of(531.0, 14889.0, 4.3), 0.0, 0, 0, 1, 0, outfit, 1, 0, 0, class_id(s2049000[0x517]));
 }
 
 func void tick_making_car(Ride self) {
@@ -229,7 +229,7 @@ func void tick_making_car(Ride self) {
     var car[2] = s2049000::func_0f428(self.task);
     self.car_lo = load64(&car, 0);
     self.car_hi = load64(&car, 8);
-    self.task = REQUEST_OUTFIT_OF_MODEL(KEN_MODEL, KENS_OUTFIT, 0, class_id(s2049000[0xf80]));
+    self.task = _REQUEST_OUTFIT_FROM_MODEL(KEN_MODEL, KENS_OUTFIT, 0, class_id(s2049000[0xf80]));
     ride_step(self, RIDE_FINDING_OUTFIT);
 }
 
@@ -238,7 +238,7 @@ func void tick_finding_outfit(Ride self) {
         return;
     }
     var outfit[2] = s2049000::func_2afdb(self.task);
-    if (!IS_OUTFIT_THERE(outfit)) {
+    if (!_IS_META_PED_VARIATION_REQUEST_VALID(outfit)) {
         self.missing = NO_OUTFIT;
         store64(&outfit, 0, 0);                  // his usual one
         store64(&outfit, 8, USUAL_OUTFIT);
@@ -263,7 +263,7 @@ func void begin_arrival(Ride self) {
         go_on_without(self, NO_CAR);
         return;
     }
-    APPLY_VEHICLE_PRESET(kens_car(self), KENS_PAINT);
+    _APPLY_VEHICLE_PRESET_BY_HASH(kens_car(self), KENS_PAINT);
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
     FREEZE_ENTITY_POSITION(kens_car(self), 1);       // until there is a road under it
     if (DOES_ENTITY_EXIST(ken(self))) {
@@ -273,7 +273,7 @@ func void begin_arrival(Ride self) {
         self.ken_does = KEN_IS_GONE;
     }
     SET_PED_INTO_VEHICLE(PLAYER_PED_ID(), kens_car(self), BEHIND_DRIVER);
-    self.scene = CREATE_SCENE(ARRIVAL, SCENE_FLAGS, 0, 0, 1);
+    self.scene = CREATE_ANIM_SCENE(ARRIVAL, SCENE_FLAGS, 0, 0, 1);
     if (self.scene == 0) {
         begin_acting(self);
         return;
@@ -293,10 +293,10 @@ func void tick_ride_loading(Ride self) {
         }
         return;
     }
-    NEW_LOAD_SCENE_STOP();
+    LOAD_SCENE_STOP();
     FREEZE_ENTITY_POSITION(kens_car(self), 0);
     start_scene(self.scene);
-    END_BLACKOUT(BLACKOUT, 1000, BLACKOUT_KIND);
+    _REVOKE_SCREEN_FADE_OUT(BLACKOUT, 1000, BLACKOUT_KIND);
     ride_step(self, RIDE_ARRIVING);
 }
 
@@ -375,7 +375,7 @@ func void put_car_on_way(Ride self, int time) {
     float y = between(load32(&from, 4), load32(&next, 4), share);
     float z = between(load32(&from, 8), load32(&next, 8), share);
     float heading = between(load32(&from, 12), load32(&next, 12), share);
-    SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(kens_car(self), position_of(x, y, z), radians(heading), 0, 1, -1.0);
+    _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(kens_car(self), position_of(x, y, z), radians(heading), 0, 1, -1.0);
 }
 
 const int LINE_1 = 0x11c68cc4;                 // joaat INTRO1 and so on
@@ -390,12 +390,12 @@ func void begin_acting(Ride self) {
         stop_scene(self.scene);
         self.scene = 0;
     }
-    NEW_LOAD_SCENE_STOP();
+    LOAD_SCENE_STOP();
     self.missing = NO_ARRIVAL;
     FREEZE_ENTITY_POSITION(kens_car(self), 1);
     put_car_on_way(self, 0);
     look_from(self, position_of(549.583, 14936.179, 4.723), -0.52, 179.43);
-    END_BLACKOUT(BLACKOUT, 1000, BLACKOUT_KIND);
+    _REVOKE_SCREEN_FADE_OUT(BLACKOUT, 1000, BLACKOUT_KIND);
     self.shots = 1;
     self.lines = 0;
     ride_step(self, RIDE_ACTING);
@@ -463,7 +463,7 @@ func void tick_ken(Ride self, int time) {
         leave_car_at_once(PLAYER_PED_ID());
         leave_car_at_once(ken(self));
         stand_by_car();
-        SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(ken(self), position_of(562.961, 14921.133, 4.75), radians(133.0), 0, 1, -1.0);
+        _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(ken(self), position_of(562.961, 14921.133, 4.75), radians(133.0), 0, 1, -1.0);
         go_straight_to(ken(self), position_of(548.288, 14909.633, 4.75), SPRINT_SPEED);
         self.ken_does = KEN_WALKS;
     }
@@ -489,7 +489,7 @@ func void tick_arriving(Ride self) {
 
 // The player has control from here on, whether the arrival was seen, skipped or could not be made.
 func void leave_office(Ride self) {
-    NEW_LOAD_SCENE_STOP();
+    LOAD_SCENE_STOP();
     if (self.scene != 0) {
         stop_scene(self.scene);
         self.scene = 0;
@@ -509,8 +509,8 @@ func void leave_office(Ride self) {
     SET_MODEL_AS_NO_LONGER_NEEDED(CAR_MODEL);
     SET_MODEL_AS_NO_LONGER_NEEDED(KEN_MODEL);
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
-    RESET_GAMEPLAY_CAM_ORIENTATION();
-    END_BLACKOUT(BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
+    _RESET_GAMEPLAY_CAM_HEADING_AND_PITCH();
+    _REVOKE_SCREEN_FADE_OUT(BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
     stop_looking(self);
     show_mission_name(MISSION_NAME);
     tell_missing(self);
@@ -558,7 +558,7 @@ func void tick_radio(Ride self, int time) {
         if (time >= RADIO_UNTIL) {
             self.radio = RADIO_OVER;
         } else if (time >= RADIO_FROM && in_car) {
-            self.radio_scene = CREATE_SCENE(STORM_WARNING, SCENE_FLAGS, 0, 0, 1);
+            self.radio_scene = CREATE_ANIM_SCENE(STORM_WARNING, SCENE_FLAGS, 0, 0, 1);
             if (self.radio_scene == 0) {
                 self.radio = RADIO_OVER;
                 return;
@@ -639,7 +639,7 @@ func void tick_to_lift(Ride self) {
         return;
     }
     hide_objective(self.objective);
-    CLEAR_PED_WANTED_LEVEL(PLAYER_PED_ID());
+    CLEAR_PLAYER_WANTED_LEVEL(PLAYER_PED_ID());
     look_from(self, position_of(647.924, 14447.63, 6.297), -2.18, 120.54);
     go_straight_to(PLAYER_PED_ID(), position_of(637.021, 14445.123, 6.3), WALK);
     ride_step(self, RIDE_ENTERING);
@@ -677,7 +677,7 @@ func void break_off_ride(Ride self) {
 func void tick_entering(Ride self) {
     int time = step_time(self);
     if (self.told == 0 && time >= 500) {
-        BEGIN_BLACKOUT(BLACKOUT, 1000, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+        _INITIATE_SCREEN_FADE_OUT(BLACKOUT, 1000, 0, 0, 0, 0, 0, BLACKOUT_KIND);
         self.told = 1;
     }
     if (time < 1700) {

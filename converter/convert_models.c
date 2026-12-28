@@ -5,6 +5,7 @@
 // usage: convert_models UNPACKED CITY.tsv STATES.tsv MATERIALS.dat OUT      writes OUT/models/NAME.zdr, OUT/models.tsv and OUT/textures.tsv
 #include "city_list.h"
 #include "iv_file.h"
+#include "iv_floating.h"
 #include "iv_model.h"
 #include "iv_pieces.h"
 #include "iv_texture.h"
@@ -25,7 +26,7 @@
 #include <sys/stat.h>
 
 static const float HOLES = 0.05f;                // a solid material whose texture is see-through in more than this part is cut out: grass, fences
-enum { PATH = 1024, MOST_MESHES = 127, PART = 'p', SOLID_PART = 's' };      // the last is solid as it looks
+enum { PATH = 1024, MOST_MESHES = 127, PART = 'p', SOLID_PART = 's', FLOATING = 'f' };      // the last is solid as it looks
 
 typedef struct { char dictionary[IV_WORD], name[IV_WORD]; uint8_t used, is_colour, used_as_glow, has_holes; } Known;
 typedef struct { Known *items; uint32_t count; } KnownList;
@@ -290,7 +291,7 @@ static int read_donor(ViFile *donor, const char *unpacked) {
 	return donor->data && donor->system_size < donor->size;
 }
 
-static int is_part(const CityItem *item) { return item->kind == PART || item->kind == SOLID_PART || item->kind == IV_LOWER || item->kind == IV_UPPER || item->kind == IV_HUNG; }
+static int is_part(const CityItem *item) { return item->kind == PART || item->kind == SOLID_PART || item->kind == IV_LOWER || item->kind == IV_UPPER || item->kind == IV_HUNG || item->kind == FLOATING; }
 
 static int by_model(const void *a, const void *b) {
 	const CityItem *p = a, *q = b;
@@ -343,6 +344,7 @@ static uint8_t *read_model_file(const char *unpacked, const char *model, size_t 
 
 static int keep_part(IvModel *model, const CityItem *item) {
 	if (!is_part(item)) return 1;
+	if (item->kind == FLOATING) return iv_make_floating(model), model->mesh_count > 0;
 	return item->kind == PART || item->kind == SOLID_PART ? keep_bone(model, item->index) : iv_keep_pieces(model, item->kind, item->index);
 }
 

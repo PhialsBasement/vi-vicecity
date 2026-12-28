@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Converts all of Vice City NextGen's map to a pack for GTA VI. usage: build_city.sh VICE_CITY_FOLDER WORK      makes WORK/packs/pack/vicecity_map
-# Needs RPF9_GAME, OPENVI, PSOLIB (OpenVI's openvi/psolib), VICERPF (the program) and vi-interiors beside this folder. WORK takes about 12 GB.
+# Needs RPF9_GAME, OPENVI, PSOLIB (OpenVI's openvi/psolib), VICERPF (the program) and vi-interiors beside this folder,
+# and VC_SCRIPTS="SCRIPTS KEY NATIVES" as for build_story.py. WORK takes about 12 GB.
 set -euo pipefail
-[ $# = 2 ] || { sed -n 2,3p "$0"; exit 2; }
+[ $# = 2 ] || { sed -n 2,4p "$0"; exit 2; }
 game=$(realpath "$1") here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2/out/models"
 work=$(realpath "$2") name=vicecity_map tools=$(realpath "$2")/tools
@@ -48,8 +49,8 @@ python3 -W ignore "$here/convert_navmesh.py" nav nod out "$name"            # ou
 python3 -W ignore "$here/test_navmesh.py" nav out
 python3 -W ignore "$here/convert_pavements.py" nav nod out template
 python3 -W ignore "$here/test_pavements.py" nav out
-python3 -W ignore "$here/build_zones.py" out vicecity_map template
-python3 -W ignore "$here/test_zones.py" out vicecity_map
+python3 -W ignore "$here/build_zones.py" out vicecity_map template $VC_SCRIPTS
+python3 -W ignore "$here/test_zones.py" out vicecity_map $VC_SCRIPTS
 python3 -W ignore "$here/build_map_pack.py" . out "$name" packs
 "$VICERPF" convert --exe "$RPF9_GAME/game_scarlett_master.exe" "packs/pack/$name/levels/${name}_metadata.rpf" -o back
 "$VICERPF" convert --exe "$RPF9_GAME/game_scarlett_master.exe" "packs/pack/$name/levels/${name}_blips.rpf" -o back_icons

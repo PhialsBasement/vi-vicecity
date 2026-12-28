@@ -12,6 +12,11 @@ source of our own language that `scrcc` builds. It has been run; change `game/se
 | `alive.py`, `test_story.py` | run our script on the libraries' real code, objects and all: the story's graph through new games, saves and loads |
 | `test_fees.py` | what a death and an arrest cost, by the wanted level, with Rockstar's own rule as the control |
 | `test_shop.py` | Ammu-Nation: look, buy, too poor, leave |
+| `test_business.py` | the print works: not on sale yet, too poor, on a mission, bought, shown |
+| `test_daylight.py` | the original's times of the day by GTA VI's sun, and back |
+| `test_timelapse.py` | the hours running by before a mission: the clock, midnight, skipping, when there is none |
+| `test_loading.py` | where a loaded save goes on, and that the spawn waits until that is known |
+| `test_homes.py` | saving at the door of a safe house and at the bed of a business, and the tape on the map |
 | `test_room.py`, `pretend.py` | the wardrobe and the bed; the made-up player for both tests |
 | `test_gunwheel.py` | the weapon wheel with all guns, on the game's own two screens |
 | `mission_world.py`, `test_brawl.py` | a mission and the main script together; Back Alley Brawl played through |

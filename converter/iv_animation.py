@@ -25,6 +25,7 @@ WIDTH = {VECTOR: 3, QUATERNION: 4, NUMBER: 1}
 NUMBERS, VECTORS, QUATERNIONS, ONE_NUMBER, ONE_QUATERNION, ONE_VECTOR = 1, 2, 3, 4, 9, 13    # channel types
 LISTS = {NUMBERS: (1, 1), VECTORS: (3, 4), QUATERNIONS: (4, 4)}        # floats used, floats stored
 PACKED_NUMBERS, WORD_BITS = 6, 32
+JOIN_ROUNDING = 0.002                                                  # of packed numbers, each section with a rounding of its own
 CONSTANTS = {ONE_NUMBER: 1, ONE_QUATERNION: 4, ONE_VECTOR: 3}         # floats: one right at +0x08, more where that leads
 TRANSLATION, ROTATION = "translation", "rotation"
 CAMERA_POSITION, CAMERA_ROTATION, FIELD_OF_VIEW, LAST_BEFORE_CUT = "camera position", "camera rotation", "field of view", "last before cut"
@@ -34,7 +35,7 @@ DEPTH_OF_FIELD, LIGHT_COLOUR, LIGHT_TARGET = "depth of field", "light colour", "
 KINDS = {0x00: TRANSLATION, 0x01: ROTATION, 0x07: CAMERA_POSITION, 0x08: CAMERA_ROTATION, 0x88: FIELD_OF_VIEW, 0x89: DEPTH_OF_FIELD,
          0x8A: "camera 0x8a", 0x8B: LIGHT_COLOUR, 0x8C: "light 0x8c", 0x8D: "light 0x8d", 0x8E: "light 0x8e", 0x8F: LIGHT_TARGET,
          0x90: LAST_BEFORE_CUT, 0x05: BODY_PLACE, 0x06: BODY_TURN}
-LEFT_OUT = (0x80,)                                                      # marks for sounds; only play's animations have them
+LEFT_OUT = (0x80, 0x82, 0x83, 0x86)                                    # marks for sounds and three that move no bone; only play's animations have them
 
 
 @dataclass
@@ -99,9 +100,9 @@ def read_group(resource, at, track, shape):
 
 
 def join(resource, sections, step):
-    """the sections one after another; the frame two of them share must be the same in both, or its exact negative (see `pose`)"""
+    """the sections one after another; the frame two of them share must be the same in both, but for its rounding, or its negative (see `pose`)"""
     for before, after in zip(sections, sections[1:]):
-        if len(before) != step + 1 or not (np.array_equal(before[-1], after[0]) or np.array_equal(before[-1], -after[0])):
+        if len(before) != step + 1 or min(np.abs(before[-1] - after[0]).max(), np.abs(before[-1] + after[0]).max()) > JOIN_ROUNDING:
             raise ValueError("%s: two sections do not join" % resource.path)
     return np.vstack([s[:-1] for s in sections[:-1]] + [sections[-1]])
 
@@ -119,7 +120,8 @@ def read_tracks(resource, at, codes):
     sections = [[read_group(resource, group, code, code >> 8 & 0xFF) for group, code in zip(resource.places(s, len(codes)), codes) if is_read(code)]
                 for s in places]
     if len(sections) == 1:
-        frames = max(stated, *(len(rows) for rows in sections[0]))
+        longest = max(len(rows) for rows in sections[0])
+        frames = max(stated, longest) if longest in (1, stated, stated + 1) else longest      # a thing may move for a shorter while than its animation says
         if frames > stated + 1:
             raise ValueError("%s: %d frames, not %d" % (resource.path, frames, stated))
         return frames, [stretch(resource, rows, frames) for rows in sections[0]]
@@ -146,6 +148,32 @@ def read(path):
     resource = Resource(path, ANIMATIONS)
     animations = [read_animation(resource, at) for at in resource.places(0x18, resource.u16(0x14))]
     return {a.name: a for a in animations}
+
+
+def held(values, frames):
+    """so many frames of a track, with its last one held"""
+    return values[np.minimum(np.arange(frames), len(values) - 1)]
+
+
+def join_parts(parts, starts):
+    """One animation for each name out of those of a scene in several files, each from its frame of `starts` on. Who is not in a part keeps still where he is first or was last."""
+    joined = {}
+    for name in dict.fromkeys(name for part in parts for name in part):
+        own = [part.get(name) for part in parts]
+        there = [animation for animation in own if animation]
+        tracks = []
+        for kind, bone in dict.fromkeys((t.kind, t.bone) for animation in there for t in animation.tracks):
+            pieces, last = [], next(v for v in (a.values(kind, bone) for a in there) if v is not None)[:1]
+            for k, animation in enumerate(own):
+                values = animation.values(kind, bone) if animation else None
+                values = last if values is None else values
+                length = starts[k + 1] - starts[k] if k + 1 < len(starts) else len(values)
+                pieces.append(held(values, length))
+                last = pieces[-1][-1:]
+            tracks.append(Track(kind, bone, np.vstack(pieces)))
+        frames = max(len(t.values) for t in tracks)
+        joined[name] = Animation(name, frames, frames / 30, [Track(t.kind, t.bone, held(t.values, frames)) for t in tracks])
+    return joined
 
 
 def main():

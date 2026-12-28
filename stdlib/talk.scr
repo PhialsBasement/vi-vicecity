@@ -15,7 +15,7 @@ func void end_talk(Talk self) {
 
 func void say(Talk self, int line) {
     end_talk(self);
-    self.scene = CREATE_SCENE(line, SCENE_FLAGS, 0, 0, 1);
+    self.scene = CREATE_ANIM_SCENE(line, SCENE_FLAGS, 0, 0, 1);
     if (self.scene != 0) {
         request_scene(self.scene);
     }

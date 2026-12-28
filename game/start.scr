@@ -1,6 +1,6 @@
 // Starts Rockstar's services and keeps them going, as scriptbase func_e7678 and func_de590 do for Story000.
 
-native int GET_ALT_GAME_TIMER() = 0x03e857d0;
+native int _GET_GAME_TIMER_NON_SCALED_CLIPPED() = 0x03e857d0;
 
 class Services : object {
     var starting;                               // gives the running services once all have started

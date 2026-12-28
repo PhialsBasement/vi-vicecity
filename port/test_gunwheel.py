@@ -18,8 +18,8 @@ def natives(self, at, args, count):
     name = pretend.NAME_OF.get(at)
     if name == 'IS_PED_SITTING_IN_ANY_VEHICLE': return [int(self.driving)]
     if name == 'GET_CURRENT_PED_WEAPON': self.write(args[2], 4, self.in_hand); return [1]
-    if name == 'HAS_PED_GUN': return [int((self.read(args[2], 8), self.read(args[2] + 8, 8)) in self.carried)]
-    if name == 'DRAW_GUN': self.drawn.append((self.read(args[2], 8), self.read(args[2] + 8, 8))); return []
+    if name == '_CAN_PED_EQUIP_WEAPON_GUID': return [int((self.read(args[2], 8), self.read(args[2] + 8, 8)) in self.carried)]
+    if name == 'SET_CURRENT_PED_WEAPON_BY_GUID': self.drawn.append((self.read(args[2], 8), self.read(args[2] + 8, 8))); return []
     return old_natives(self, at, args, count)
 def dictionary(at, args): return [int(args[1] < 2)] if at == HAS_SLOT else [args[1]]
 def direct(self, page, at, args, count):

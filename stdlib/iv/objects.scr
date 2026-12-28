@@ -1,0 +1,57 @@
+// Objects: only our scenes show them, so here each is a number, a place and how it is. And what blows up.
+
+native int HAS_BULLET_IMPACTED_IN_AREA(var[2] at, float radius, int is_players, int p3) = 0x03e88dd0;
+native int IS_EXPLOSION_IN_SPHERE(int kind, var[2] at, float radius) = 0x03c0e9d0;
+
+const float FULL_OBJECT = 1000.0;                // GTA IV's health of a whole one
+const float BROKEN = 0.0;
+const float OBJECTS_SIZE = 1.5;                  // metres from its middle, as Rockstar's calls have for a shot
+const float OBJECTS_REACH = 2.5;                 // for the player's car and his fist
+const float RAMS = 3.0;                          // metres a second
+const float TOUCHES = 1.2;
+const int ANY_KIND = -1;                         // of explosions
+
+func void iv_GET_OBJECT_COORDINATES(int number, int to_x, int to_y, int to_z) { iv_tell_place(number, to_x, to_y, to_z); }
+
+func bool iv_is_object_struck(IvThing thing) {
+    var at[2] = iv_place(thing.x, thing.y, thing.z);
+    if (HAS_BULLET_IMPACTED_IN_AREA(at, OBJECTS_SIZE, 1, 1) != 0 || IS_EXPLOSION_IN_SPHERE(ANY_KIND, at, OBJECTS_REACH) != 0) {
+        return true;
+    }
+    if (!player_within(thing.x, thing.y + WORLD_Y, OBJECTS_REACH)) {
+        return false;
+    }
+    if (player_drives()) {
+        return iv_speed_of(THE_PLAYER) > RAMS;
+    }
+    return IS_CONTROL_PRESSED(0, ATTACK) != 0;
+}
+
+// The scripts only ask whether it has lost any.
+func void iv_GET_OBJECT_HEALTH(int number, int into) {
+    IvThing thing = iv_look(number);
+    if (thing.is_dead == 0 && iv_is_object_struck(thing)) {
+        thing.is_dead = 1;
+    }
+    if (thing.is_dead != 0) {
+        iv_put_float(into, BROKEN);
+        return;
+    }
+    iv_put_float(into, FULL_OBJECT);
+}
+
+func int iv_IS_CHAR_TOUCHING_OBJECT(int ped, int number) {
+    IvThing person = iv_find(ped);
+    IvThing thing = iv_look(number);
+    return iv_is_real(ped) && distance_of(person.x - thing.x, person.y - thing.y, 0.0) < TOUCHES;
+}
+
+func int iv_IS_EXPLOSION_IN_SPHERE(int kind, float x, float y, float z, float radius) { return IS_EXPLOSION_IN_SPHERE(kind, iv_place(x, y, z), radius); }
+
+func void iv_ADD_EXPLOSION(float x, float y, float z, int kind, float radius, int is_heard, int is_unseen, float shakes) {
+    float strength = radius;
+    if (strength > WHOLE_BLAST) {
+        strength = WHOLE_BLAST;
+    }
+    ADD_EXPLOSION(iv_place(x, y, z), GRENADE_BLAST, strength, is_heard, is_unseen, shakes);
+}

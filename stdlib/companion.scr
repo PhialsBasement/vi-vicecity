@@ -1,6 +1,5 @@
 // Somebody who comes along with the player: gets in as he does, gets out with him, and follows him on foot. As GTA IV's scripts do it.
 
-const int GETTING_IN = 15000;                    // milliseconds at most, then she sits
 const float FOLLOWS_FROM = 5.0;                  // metres
 const float LEFT_BEHIND = 15.0;
 const float FOLLOW_DISTANCE = 2.0;
@@ -15,6 +14,7 @@ class Companion : object {
     int does;
     int since;
     int is_left;
+    Rider rider;                                 // how she gets into a car
     int left_text;                               // told once the player leaves her behind
 }
 
@@ -22,6 +22,7 @@ func Companion make_companion(Made made, int left_text) {
     Companion self = new Companion();
     self.made = made;
     self.left_text = left_text;
+    self.rider = make_rider(made);
     return self;
 }
 
@@ -34,7 +35,7 @@ func bool is_with_player_in_car(Companion self) {
     if (!IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
         return false;
     }
-    return IS_PED_SITTING_IN_VEHICLE(entity_of(self.made), GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0)) != 0;
+    return IS_PED_SITTING_IN_VEHICLE(entity_of(self.made), GET_VEHICLE_PED_IS_USING(PLAYER_PED_ID(), 0)) != 0;
 }
 
 func void get_in_with_player(Companion self) {
@@ -42,14 +43,14 @@ func void get_in_with_player(Companion self) {
         self.does = WITH_PLAYER;
         return;
     }
-    var car[2] = GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0);
+    var car[2] = GET_VEHICLE_PED_IS_USING(PLAYER_PED_ID(), 0);
     if (self.does != GETS_IN) {
-        TASK_ENTER_VEHICLE(entity_of(self.made), car, GETTING_IN, PASSENGER, 2.0, 1);
+        forget_seat(self.rider);
+        self.rider.seat = PASSENGER;
         companion_does(self, GETS_IN);
-        return;
     }
-    if (GET_GAME_TIMER() - self.since > GETTING_IN) {
-        TASK_WARP_PED_INTO_VEHICLE(entity_of(self.made), car, PASSENGER);
+    set_riders_car(self.rider, car);
+    if (tick_rider(self.rider)) {
         companion_does(self, WITH_PLAYER);
     }
 }

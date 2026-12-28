@@ -3,6 +3,7 @@ parts and the messages between scripts are imitated here, and what a mission fin
 A test sets MISSION, MISSION_NODE and MISSION_TITLE, and imports all of this."""
 import glob
 import json
+import math
 import os
 import struct
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -152,10 +153,11 @@ G.natives=natives
 class World:
     """What the mission finds in the game: people and cars, scenes that last as long as the pack's, a clock, a black screen, cameras"""
     PLAYER = 1
+    in_hand = 0                                       # the weapon that he holds
     def __init__(self):
         self.things = {self.PLAYER: dict(at=G.pos, car=0, dead=False, frozen=0, model=0)}; self.scenes = {}; self.played = []; self.shown = []; self.clock = (12, 0); self.clocks = []
         self.is_black = False; self.cameras = set(); self.tasks = []; self.blips = 0; self.blips_made = 0; self.looks = {}; self.icons = []; self.pictures = []; self.weathers = []; self.ipls = set()
-    def new(self, model, at): n = len(self.things) + 100; self.things[n] = dict(at=at, car=0, dead=False, frozen=0, model=model); return n
+    def new(self, model, at): self.made = getattr(self, 'made', len(self.things) + 99) + 1; n = self.made; self.things[n] = dict(at=at, car=0, dead=False, frozen=0, model=model); return n
     def at(self, n):
         thing = self.things[n]; return self.things[thing['car']]['at'] if thing['car'] else G.pos if n == self.PLAYER else thing['at']
     def put(self, n, at):
@@ -171,7 +173,12 @@ place = lambda lo, hi: (floating(lo), floating(lo >> 32), floating(hi))
 def floating(v): return struct.unpack('<f', struct.pack('<I', v & 0xFFFFFFFF))[0]
 def whole(v): v &= 0xFFFFFFFF; return v - (1 << 32) if v >> 31 else v
 def made_task(self, n): t = self.task(); self.memory[t + 0x28], self.memory[t + 0x30] = n, 0; return [t]
+def note_hand(at, a):
+    """What the player holds: a cutscene, and an end to all that he does, leave nothing in his hand"""
+    if at == 0x04a8eca0 and a[0] == G.world.PLAYER: G.world.in_hand = a[2] & 0xFFFFFFFF
+    if at == 0x044bd5c0 and a[0] == G.world.PLAYER: G.world.in_hand = 0
 def world_natives(self, at, a, count):
+    note_hand(at, a)
     W = G.world
     if at == 0x04504480: return [W.PLAYER, 0]
     if at == 0x03c07510: return [int(a[0] in W.things)]
@@ -185,6 +192,7 @@ def world_natives(self, at, a, count):
     if at == 0x04bf8ea0: W.get_in(a[0], a[2]); return []
     if at == 0x04bfa020: W.tasks.append(('gets in', a[0], a[2], whole(a[5]))); W.get_in(a[0], a[2]); return []
     if at in (0x044bd5c0, 0x044c7440): W.get_in(a[0], 0); return []
+    if at == 0x044c56c0: W.put(a[0], place(self.read(a[2] + 8, 8), self.read(a[2] + 16, 8))); return []           # walks there: is there
     if at == 0x044c78b0: W.tasks.append(('follows', a[0], a[2])); return []
     if at == 0x044c4990: W.tasks.append(('fights', a[0], a[2])); return []
     if at == 0x04bf6260: return [int(W.things[a[0]]['car'] != 0)]
@@ -203,6 +211,7 @@ def world_natives(self, at, a, count):
     if at == 0x04469f30: W.ipls.add(a[0]); return []
     if at == 0x04469d40: W.ipls.discard(a[0]); return []
     if at == 0x03e835f0: return [1]
+    if at == 0x03e85ab0: return [bits(math.atan2(-floating(a[0]), floating(a[1])) % (2 * math.pi))]      # the heading of a direction
     if at in (0x03e841c0, 0x03e829c0): return [self.task()]
     if at == 0x037589b0 and self.code is party and (a[1] & 0xFFFFFFFF) in LABELS: W.shown.append(LABELS[a[1] & 0xFFFFFFFF]); return [self.task()]
     if at == 0x044bbfe0: W.blips += 1; W.blips_made += 1; return [9]
@@ -216,6 +225,7 @@ G.natives = lambda self, at, a, count: world_natives(self, at, a, count) if THRE
 def scene_method(at, slot, args):
     scene = G.world.scenes[at]
     if slot == 2: return [1]
+    if slot == 26 and any(who == G.world.PLAYER for _, who in scene['bound']): G.world.in_hand = 0
     if slot == 26: scene['began'] = G.now; G.world.played.append(NAMES.get(scene['name'], hex(scene['name']))); return []
     if slot == 56: scene['bound'].append((args[1] & 0xFFFFFFFF, args[2])); return []
     if slot == 31: return [int(scene['began'] is not None and G.now - scene['began'] >= LENGTHS[scene['name']])]
@@ -256,6 +266,23 @@ graph = m.allocate(64, CLASS + OURS.index('StoryGraph')); m.memory[graph + 8] = 
 contact = call('make_contact', *(bits(v) for v in OFFICE), NODE, ENTRY, NAME)[0]; entries.clear()
 def tick_contact(is_free=1): call('tick_contact', contact, is_free)
 G.pos = FAR; tick_contact()
+# The call before the mission, if there is one (stdlib/phone.scr)
+ANSWER, DECLINE, PHONE_BUTTONS, RINGING, CALL_WAITS = 0xc7b5340a, 0x156f7119, 0x04bcf600, 1, 0
+pressed = [0]; without_buttons = G.natives
+G.natives = lambda self, at, a, count: [int((a[1] & 0xFFFFFFFF) == pressed[0])] if at == PHONE_BUTTONS and not THREAD[0] else without_buttons(self, at, a, count)
+def phone(field): return m.read(m.slot(contact + 0x48 + 8) + 8 + 8 * field, 4)      # Contact.call: its fields in their order
+def wait_for_phone(seconds):
+    for _ in range(int(seconds * 1000 / FRAME)): G.now += FRAME; m.steps = 0; tick_contact()
+LINES_LEFT, STATE = 1, 3
+if phone(LINES_LEFT):
+    G.are_loaded = True
+    wait_for_phone(7); expect('7 s after the last mission nobody has called yet', phone(STATE), CALL_WAITS)
+    wait_for_phone(2); expect('9 s after it the phone rings, and the map has no entry', (phone(STATE), entries), (RINGING, []))
+    pressed[0] = DECLINE; wait_for_phone(1); pressed[0] = 0; expect('declined: it stops', phone(STATE), CALL_WAITS)
+    wait_for_phone(26); expect('it rings again 25 s later', phone(STATE), RINGING)
+    wait_for_phone(16); expect('not answered for 15 s: it stops', phone(STATE), CALL_WAITS)
+    wait_for_phone(26); pressed[0] = ANSWER; wait_for_phone(3); pressed[0] = 0; expect('answered and heard: the mission is on the map', entries, [(ENTRY, 1)])
+    entries.clear(); G.are_loaded = False; m.write(contact + 0x38, 4, 0); G.pictures[1:] = []
 expect('the icons are asked for', G.pictures, [json.load(open(os.environ['BLIPS_JSON']), object_hook=lambda d: int(d['dictionary'], 16))]); expect('the map has no entry before they are loaded', entries, [])
 G.are_loaded = True; tick_contact(); tick_contact()
 expect('then the entry of the mission is on, once', entries, [(ENTRY, 1)])

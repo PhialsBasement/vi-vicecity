@@ -1,0 +1,68 @@
+# GTA IV's natives that deliberately do nothing in a translated mission: name, why. converter/translate_mission.py stops at one that is neither here nor in the library.
+REQUEST_MODEL	the library loads a model with whom it is for
+MARK_MODEL_AS_NO_LONGER_NEEDED	the library lets a model go once somebody is made of it
+REQUEST_ANIMS	an animation is a scene of our pack, loaded as it is asked for
+REQUEST_CAR_RECORDING	a recorded drive is a scene of our pack
+REMOVE_CAR_RECORDING	the same
+LOAD_ADDITIONAL_TEXT	a scene has its subtitles in it, and all other texts are in one table that is always loaded
+ADD_NEW_CONVERSATION_SPEAKER	a line is heard everywhere, from nobody in particular
+LOAD_CHAR_DECISION_MAKER	GTA VI's people decide by attributes: fight_player in stdlib/actors.scr sets them
+LOAD_COMBAT_DECISION_MAKER	the same
+SET_DECISION_MAKER_ATTRIBUTE_SIGHT_RANGE	the same; who fights is told whom to fight, however far
+SET_CHAR_DECISION_MAKER	the same
+SET_COMBAT_DECISION_MAKER	the same
+SET_CHAR_KEEP_TASK	the library gives an order again whenever somebody stops too early
+SET_CHAR_WILL_USE_CARS_IN_COMBAT	always 0 so far; GTA VI's attribute for it is not known, and nobody sent on foot was seen to take a car
+SET_CHAR_WILL_USE_COVER	always 0 so far; GTA VI's attribute for it is not known: that 0 is cover, as in GTA V, is not proven
+SET_CHAR_SHOOT_RATE	how often somebody fires; GTA VI's native for that is not known (SET_PED_ACCURACY is how well)
+SET_PED_DONT_DO_EVASIVE_DIVES	GTA VI's native for it is not known; at worst somebody jumps out of a car's way
+SET_PED_PATH_MAY_USE_CLIMBOVERS	GTA VI's people climb where their way needs it
+SET_CHAR_MOVEMENT_ANIMS_BLOCKED	of somebody who is frozen at his place as well, which the library does
+PANIC_SCREAM	GTA VI's people scream by themselves; its native for one of them is not known
+EXTINGUISH_CAR_FIRE	a car burns only once it is wrecked here, and the scripts mend it right after or before
+SET_TEXT_SCALE	a text on the screen is a picture, which has its size in it; numbers have one size
+SET_TEXT_EDGE	the same for its edge
+SET_TEXT_DROPSHADOW	the same for its shadow
+RELEASE_TEXTURE	the pictures are the library's
+REMOVE_TXD	the same
+SET_OBJECT_DYNAMIC	objects are in our scenes
+SET_OBJECT_INVINCIBLE	the same
+FREEZE_OBJECT_POSITION	the same
+SET_OBJECT_HEADING	the same
+APPLY_FORCE_TO_OBJECT	the same
+SET_MOVIE_VOLUME	no film is shown
+DISABLE_FRONTEND_RADIO	the sound that the radio would cover is a scene, which the game puts before it
+ENABLE_FRONTEND_RADIO	the same
+SET_CAM_PROPAGATE	GTA VI's cameras need no such call: RENDER_SCRIPT_CAMS shows the active one
+SET_WIDESCREEN_BORDERS	GTA VI's scripted cameras have no black bars
+CHANGE_BLIP_COLOUR	objectives have GTA VI's own colour, as in the missions made by hand
+CHANGE_BLIP_SCALE	the same for their size
+CHANGE_BLIP_NAME_FROM_TEXT_FILE	the same: Rockstar's objectives have no name on the map
+SET_EXTRA_CAR_COLOURS	the second coat of the same colour; our paint has one
+ATTACH_OBJECT_TO_PED	the scene of an animation has what its actor holds
+DETACH_OBJECT	the same
+SET_PLAYBACK_SPEED	the scene of the drive has its speed (converter/describe_mission.py), which stops at one that changes on the way
+TURN_OFF_VEHICLE_EXTRA	parts of GTA IV's own models; the cars are GTA VI's
+RELEASE_TIME_OF_DAY	the library never holds the clock
+ADD_OBJECT_TO_INTERIOR_ROOM_BY_NAME	GTA VI finds the room of a thing by its place
+ADD_PICKUP_TO_INTERIOR_ROOM_BY_NAME	the same
+SET_TEXT_FONT	a text on the screen is a picture, which has its font in it
+CHANGE_BLIP_ALPHA	objectives have GTA VI's own look, as for their colour
+SET_BLIP_AS_SHORT_RANGE	an objective is always on the map
+SET_CAR_LIVERY	the paint of GTA IV's own models; the cars are GTA VI's
+SET_CAR_IN_CUTSCENE	a cutscene has cars of its own
+SET_CAMERA_CONTROLS_DISABLED_WITH_PLAYER_CONTROLS	the player may look around while he is held
+SET_FOLLOW_VEHICLE_CAM_SUBMODE	the player keeps the distance of the camera that he has chosen
+SET_SPRITES_DRAW_BEFORE_FADE	GTA VI's native for it is not known
+DISABLE_PAUSE_MENU	the pause menu does no harm during a scene
+CHANGE_PLAYER_MODEL	always to the player's own model, which he has
+TRIGGER_MISSION_COMPLETE_AUDIO	the library's Mission Passed screen has the tune
+INCREASE_PLAYER_MAX_HEALTH	by 1 of 200: nobody would see it
+CREATE_NM_MESSAGE	how somebody limp moves: GTA VI does it by itself
+SET_NM_MESSAGE_BOOL	the same
+SET_NM_MESSAGE_FLOAT	the same
+SET_NM_MESSAGE_INT	the same
+SEND_NM_MESSAGE	the same
+GIVE_PLAYER_RAGDOLL_CONTROL	the same
+SET_ANIM_GROUP_FOR_CHAR	how the drunken player walks, which GTA VI does by itself (bodies.scr)
+MUTE_GAMEWORLD_AND_POSITIONED_RADIO_FOR_TV	GTA VI's native for it is not known: the street is heard during such a scene

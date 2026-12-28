@@ -1,0 +1,178 @@
+// Sounds that GTA IV's scripts play by themselves. Each is a scene of ours with nothing but a sound (converter/scene_sounds.py); the mission's own file gives scene_of_sound(name).
+
+const int MOST_SOUNDS = 8;                       // at once; a sound's number is its place
+const float HEARD_FROM = 60.0;                   // metres
+
+class IvSound : object {
+    int scene_name;
+    var plays;
+    int has_begun;
+    int is_loop;                                 // and only near its place
+    float x;
+    float y;
+}
+
+class IvSounds : object {
+    var list;
+    int next;
+    int are_playing;
+}
+
+static IvSounds iv_sounds;
+
+func void iv_make_sounds() {
+    iv_sounds = new IvSounds();
+    iv_sounds.list = box(IvSound, MOST_SOUNDS);
+    int i = 0;
+    while (i < MOST_SOUNDS) {
+        aset_ref(iv_sounds.list, i, new IvSound());
+        i += 1;
+    }
+}
+
+func IvSound iv_sound(int number) { return aget(iv_sounds.list, number % MOST_SOUNDS); }
+
+func int iv_GET_SOUND_ID() {
+    iv_sounds.next = iv_sounds.next + 1;
+    iv_end_sound(iv_sound(iv_sounds.next));
+    return iv_sounds.next;
+}
+
+func void iv_end_sound(IvSound sound) {
+    if (sound.plays != 0) {
+        stop_scene(sound.plays);
+        sound.plays = 0;
+    }
+    sound.scene_name = 0;
+    sound.has_begun = 0;
+}
+
+func void iv_play_sound(IvSound sound, int name, int is_loop) {
+    iv_end_sound(sound);
+    sound.scene_name = scene_of_sound(name);
+    iv_sounds.are_playing = 1;
+    sound.is_loop = is_loop;
+}
+
+func void iv_PLAY_SOUND_FROM_POSITION(int number, int name, float x, float y, float z) {
+    IvSound sound = iv_sound(number);
+    iv_play_sound(sound, name, 1);
+    sound.x = x;
+    sound.y = y;
+}
+
+func void iv_STOP_SOUND(int number) { iv_end_sound(iv_sound(number)); }
+func void iv_RELEASE_SOUND_ID(int number) { iv_end_sound(iv_sound(number)); }
+func void iv_PLAY_AUDIO_EVENT(int name) { iv_play_sound(iv_sound(iv_GET_SOUND_ID()), name, 0); }
+func int iv_REQUEST_AMBIENT_AUDIO_BANK(int name) { return 1; }                      // a scene loads its sound itself
+
+// One stream at a time: what is loaded ahead waits in a place of its own.
+static IvSound iv_stream;
+static int iv_stream_name;
+
+func int iv_PRELOAD_STREAM(int name) {
+    iv_stream_name = name;
+    return 1;
+}
+
+// From this many milliseconds on: such a scene begins there already (converter/mission_sounds.py)
+func int iv_PRELOAD_STREAM_WITH_START_OFFSET(int name, int from) { return iv_PRELOAD_STREAM(name); }
+
+// The player's phone, which a script has ring by itself
+const int IV_RING = 0xbcfe6cab;                  // joaat vicecity@phone_ring
+
+static int iv_ringing;                           // the sound's number
+
+func void iv_START_CUSTOM_MOBILE_PHONE_RINGING(int tone) {
+    iv_ringing = iv_GET_SOUND_ID();
+    IvSound sound = iv_sound(iv_ringing);
+    iv_end_sound(sound);
+    sound.scene_name = IV_RING;
+    sound.is_loop = 0;
+    iv_sounds.are_playing = 1;
+}
+
+func void iv_STOP_MOBILE_PHONE_RINGING() {
+    if (iv_ringing != 0) {
+        iv_STOP_SOUND(iv_ringing);
+        iv_ringing = 0;
+    }
+}
+
+func void iv_PLAY_STREAM_FRONTEND() {
+    iv_STOP_STREAM();
+    iv_stream = new IvSound();
+    iv_play_sound(iv_stream, iv_stream_name, 0);
+}
+
+func void iv_STOP_STREAM() {
+    if (iv_stream != 0) {
+        iv_end_sound(iv_stream);
+    }
+}
+
+func void iv_tick_sounds() {
+    if (iv_sounds.are_playing == 0) {
+        return;
+    }
+    iv_sounds.are_playing = 0;
+    int i = 0;
+    while (i < MOST_SOUNDS) {
+        IvSound sound = iv_sound(i);
+        if (sound.scene_name != 0) {
+            iv_sounds.are_playing = 1;
+            iv_tick_sound(sound);
+        }
+        i += 1;
+    }
+    if (iv_stream != 0 && iv_stream.scene_name != 0) {
+        iv_sounds.are_playing = 1;
+        iv_tick_sound(iv_stream);
+    }
+}
+
+func void iv_tick_sound(IvSound sound) {
+    if (sound.is_loop != 0 && !player_within(sound.x, sound.y + WORLD_Y, HEARD_FROM)) {
+        if (sound.plays != 0) {
+            stop_scene(sound.plays);
+            sound.plays = 0;
+            sound.has_begun = 0;
+        }
+        return;
+    }
+    if (sound.plays == 0) {
+        sound.plays = CREATE_ANIM_SCENE(sound.scene_name, SCENE_FLAGS, 0, 0, 1);
+        if (sound.plays == 0) {
+            sound.scene_name = 0;                // there is none
+            return;
+        }
+        request_scene(sound.plays);
+        return;
+    }
+    if (sound.has_begun == 0) {
+        if (is_scene_ready(sound.plays)) {
+            sound.has_begun = 1;
+            start_scene(sound.plays);
+        }
+        return;
+    }
+    if (!is_scene_over(sound.plays)) {
+        return;
+    }
+    if (sound.is_loop == 0) {
+        iv_end_sound(sound);
+        return;
+    }
+    stop_scene(sound.plays);
+    sound.plays = 0;
+    sound.has_begun = 0;
+}
+
+func void iv_end_sounds() {
+    int i = 0;
+    while (i < MOST_SOUNDS) {
+        iv_end_sound(iv_sound(i));
+        i += 1;
+    }
+    iv_STOP_STREAM();
+}

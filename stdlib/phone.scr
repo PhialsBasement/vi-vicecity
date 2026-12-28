@@ -1,0 +1,154 @@
+// A call on the player's phone, as Vice City's mob_phone script has them: it rings, he answers or not, and hears one line after the other. A call that he does not take
+// comes again. make_phone_call, add_call_line for each line, then tick_phone_call each frame until it says that the call is over.
+
+const int RINGTONE = 0xbcfe6cab;                 // joaat vicecity@phone_ring
+const int CALL_HELP = 0x8bd1d720;                // NE_M_CALL: which button answers, and which does not
+const int CALL_BACK = 0x156f7119;                // joaat input_frontend_cancel; ACCEPT answers
+const int PHONE_CONTROLS = 2;                    // the group of both
+const int CALL_COMES = 8000;                     // milliseconds from when it may come
+const int CALL_COMES_AGAIN = 25000;              // after one that was not taken
+const int RINGS_FOR = 15000;
+const int MOST_CALL_LINES = 24;
+
+const int CALL_WAITS = 0;
+const int CALL_RINGS = 1;
+const int CALL_TALKS = 2;
+const int CALL_OVER = 3;
+
+class PhoneCall : object {
+    var lines;                                   // scenes with a voice (talk.scr)
+    int line_count;
+    int next_line;
+    int state;
+    int since;                                   // it rings since then; or it waits until then, 0 before it may come
+    int help;
+    int was_down;                                // a button that was down before counts for nothing
+    Talk talk;                                   // what is heard: the ringing or a line
+}
+
+static PhoneCall phone_now;                      // the one that rings or is talked in: one at a time
+
+func PhoneCall make_phone_call() {
+    PhoneCall self = new PhoneCall();
+    self.lines = box(s2049000[0xf84], MOST_CALL_LINES);
+    self.talk = new Talk();
+    return self;
+}
+
+func void add_call_line(PhoneCall self, int line) {
+    if (self.line_count < MOST_CALL_LINES) {
+        aset(self.lines, self.line_count, line);
+        self.line_count = self.line_count + 1;
+    }
+}
+
+func bool is_call_over(PhoneCall self) { return self.state == CALL_OVER || self.line_count == 0; }
+
+func void stop_phone(PhoneCall self) {
+    PhoneCall none;
+    end_talk(self.talk);
+    self.help = change_help(self.help, 0);
+    phone_now = none;
+}
+
+func void end_phone_call(PhoneCall self) {
+    if (self.state == CALL_RINGS || self.state == CALL_TALKS) {
+        stop_phone(self);
+    }
+    self.state = CALL_OVER;
+}
+
+func void call_later(PhoneCall self) {
+    stop_phone(self);
+    self.state = CALL_WAITS;
+    self.since = GET_GAME_TIMER() + CALL_COMES_AGAIN;
+}
+
+func bool is_player_gone() { return IS_PED_DEAD_OR_DYING(PLAYER_PED_ID(), 1) != 0; }
+
+func void wait_to_ring(PhoneCall self) {
+    if (self.since == 0) {
+        self.since = GET_GAME_TIMER() + CALL_COMES;
+    }
+    if (GET_GAME_TIMER() < self.since || phone_now != 0 || is_player_gone()) {
+        return;
+    }
+    phone_now = self;
+    self.state = CALL_RINGS;
+    self.since = GET_GAME_TIMER();
+    self.was_down = 1;
+    self.help = change_help(self.help, CALL_HELP);
+}
+
+// The button that went down now, or 0.
+func int phone_button(PhoneCall self) {
+    int button = 0;
+    if (IS_CONTROL_PRESSED(PHONE_CONTROLS, ACCEPT) != 0) {
+        button = ACCEPT;
+    }
+    if (IS_CONTROL_PRESSED(PHONE_CONTROLS, CALL_BACK) != 0) {
+        button = CALL_BACK;
+    }
+    bool is_new = self.was_down == 0;
+    self.was_down = button;
+    if (is_new) {
+        return button;
+    }
+    return 0;
+}
+
+func void ring(PhoneCall self) {
+    int button = phone_button(self);
+    if (button == ACCEPT) {
+        end_talk(self.talk);
+        self.help = change_help(self.help, 0);
+        self.state = CALL_TALKS;
+        return;
+    }
+    if (button == CALL_BACK || GET_GAME_TIMER() - self.since > RINGS_FOR || is_player_gone()) {
+        call_later(self);
+        return;
+    }
+    if (!is_talking(self.talk)) {
+        say(self.talk, RINGTONE);
+    }
+}
+
+// Whoever hangs up has heard enough: the call does not come again, as in the original.
+func void talk_on_phone(PhoneCall self) {
+    if (phone_button(self) == CALL_BACK || is_player_gone()) {
+        end_phone_call(self);
+        return;
+    }
+    if (is_talking(self.talk)) {
+        return;
+    }
+    if (self.next_line >= self.line_count) {
+        end_phone_call(self);
+        return;
+    }
+    say(self.talk, int(aget(self.lines, self.next_line)));
+    self.next_line = self.next_line + 1;
+}
+
+// may_come: the player is free for it. Whether the call is over.
+func bool tick_phone_call(PhoneCall self, bool may_come) {
+    if (is_call_over(self)) {
+        return true;
+    }
+    if (!may_come && self.state == CALL_RINGS) {
+        call_later(self);
+    }
+    if (!may_come && self.state == CALL_WAITS) {
+        return false;
+    }
+    tick_talk(self.talk);
+    if (self.state == CALL_WAITS) {
+        wait_to_ring(self);
+    } else if (self.state == CALL_RINGS) {
+        ring(self);
+    } else {
+        talk_on_phone(self);
+    }
+    return is_call_over(self);
+}

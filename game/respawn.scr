@@ -1,8 +1,8 @@
-// Where the player comes back after a death or an arrest, and after loading a save. The places themselves are in the map (`respawns.zmt`, from build_zones.py).
+// Where the player comes back after a death or an arrest; loading.scr has it for a save. The places themselves are in the map (`respawns.zmt`, from build_zones.py).
 // Rockstar's services ask a chain of providers for the nearest place; each is told by a function which area to look in.
 // The first provider is meant for such special areas. Ours names the city's.
 
-native int GET_DATA_ASSET_ID(int name) = 0x03c19880;
+native int _GET_SCRIPT_AREA_FROM_NAME_HASH(int name) = 0x03c19880;
 
 const int CITYS_PLACES = 0x905582a0;             // joaat vicecity_map/respawns
 const int NO_PLACES = 0x19d1f577;                // Vice Beach's police district: always loaded, and without places for this provider: the next one is asked
@@ -14,18 +14,10 @@ class RespawnArea : object {
 func int respawn_area(RespawnArea self) {
     var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
     if (!in_vice_city(at)) {
-        return GET_DATA_ASSET_ID(NO_PLACES);
+        return _GET_SCRIPT_AREA_FROM_NAME_HASH(NO_PLACES);
     }
     self.provider.blk16_168 = at;                // the place to search from, which the provider has cut to Leonida's borders
-    return GET_DATA_ASSET_ID(CITYS_PLACES);
-}
-
-// The first spawn of a session, after loading a save: its manager (s151c000 func_2b8d8e) has a chain of providers of its own, at 0x10.
-func var with_vice_city_respawns(var manager) {
-    RespawnArea area = new RespawnArea();
-    area.provider = manager.ref_10;
-    area.provider.ref_2d0 = engine_new(2, 0, area, &respawn_area);
-    return manager;
+    return _GET_SCRIPT_AREA_FROM_NAME_HASH(CITYS_PLACES);
 }
 
 const int KILLED = 0x9196c06f;

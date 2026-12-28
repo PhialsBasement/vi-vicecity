@@ -1,0 +1,118 @@
+// Buttons that scripts ask for, what the player may do, the time's speed, how many people walk about, and shots that a script fires itself.
+
+native void SET_PLAYER_FORCED_AIM(int player, int is_on, var[2] target, int p3, int p4, int p5) = 0x04507e70;
+native void SET_TIME_SCALE(float speed) = 0x03e91720;
+native int IS_BULLET_IN_AREA(var[2] at, float radius, int is_players) = 0x03e8bb80;
+native var[2] _SHOOT_TRIGGER_AT_COORDS(var[2] ped, var[2] at, int p2, float p3, int p4, float p5) = 0x04bdbe60;
+
+const int CANCEL = 0x156f7119;                   // joaat input_frontend_cancel
+const int KEY_ACTION = 23;                       // GTA IV's controls: E
+const int KEY_ATTACK = 4;
+const int KEY_ACCEPT = 181;                      // of its phone and shops
+const int KEY_CANCEL = 182;
+const int MENU_ACCEPT = 0x43dbf61f;         // joaat input_game_menu_accept
+const int SCRIPT_A = 0x37933367;            // joaat input_script_rdown
+const int CONTEXT_A = 0x5181713d;           // joaat input_context_a
+const int CONTEXT = 0xb73bca77;             // joaat input_context
+const int CURSOR_ACCEPT = 0x9d2aea88;       // joaat input_cursor_accept
+const int VEHICLE_ATTACK = 0xf4330038;             // joaat input_veh_attack
+const int VEHICLE_HORN = 0x63a0d258;               // joaat input_veh_horn
+const int FLYER_ATTACK = 0xe61edb7c;               // joaat input_veh_plane_attack
+const int THE_FIRST_PLAYER = 0;
+const float USUAL_SPEED = 1.0;
+
+class IvControls : object {
+    int has_no_sprint;
+    int is_aiming;
+    int is_slow;
+}
+
+static IvControls iv_controls;
+
+func IvControls iv_the_controls() {
+    if (iv_controls == 0) {
+        iv_controls = new IvControls();
+    }
+    return iv_controls;
+}
+
+// GTA VI's controls are those of keyboard and pad at once. So a script that asks which of the two he has is told the keyboard, and that no button of a pad is down.
+func int iv_IS_USING_CONTROLLER() { return 0; }
+func int iv_IS_BUTTON_PRESSED(int pad, int button) { return 0; }
+
+// Enter, which is the pad's A. Each action is only on in some places: the menus' are off in play, so in a car it is one of the others. The game has no native for a key itself.
+func bool iv_is_enter_down() {
+    return IS_CONTROL_PRESSED(0, ACCEPT) != 0 || IS_CONTROL_PRESSED(0, MENU_ACCEPT) != 0 || IS_CONTROL_PRESSED(0, SCRIPT_A) != 0 || IS_CONTROL_PRESSED(0, CONTEXT_A) != 0
+        || IS_CONTROL_PRESSED(0, CONTEXT) != 0 || IS_CONTROL_PRESSED(0, CURSOR_ACCEPT) != 0;
+}
+
+// In a toy the horn and the fire button do nothing else, so they count too.
+func bool iv_is_toys_button_down() {
+    return iv_flies_toy(iv_look(THE_PLAYER)) && (IS_CONTROL_PRESSED(0, VEHICLE_ATTACK) != 0 || IS_CONTROL_PRESSED(0, FLYER_ATTACK) != 0 || IS_CONTROL_PRESSED(0, VEHICLE_HORN) != 0 || IS_CONTROL_PRESSED(0, ATTACK) != 0);
+}
+
+func int iv_is_accepted() { return iv_is_enter_down() || iv_is_toys_button_down(); }
+
+func int iv_IS_CONTROL_PRESSED(int group, int control) {
+    if (control == KEY_ATTACK) {
+        return IS_CONTROL_PRESSED(0, ATTACK);
+    }
+    if (control == KEY_CANCEL) {
+        return IS_CONTROL_PRESSED(2, CANCEL);
+    }
+    if (control == KEY_ACTION || control == KEY_ACCEPT) {
+        return iv_is_accepted();
+    }
+    return 0;                                    // the translator lets no other through
+}
+
+func void iv_DISABLE_PLAYER_SPRINT(int player, int is_off) { iv_the_controls().has_no_sprint = is_off; }
+
+func void iv_SET_PLAYER_FORCED_AIM(int player, int is_on) {
+    var nobody[2];
+    iv_the_controls().is_aiming = is_on;
+    SET_PLAYER_FORCED_AIM(THE_FIRST_PLAYER, is_on, nobody, -1, 0, 0);
+}
+
+func void iv_SET_TIME_SCALE(float speed) {
+    iv_the_controls().is_slow = 0;
+    if (speed != USUAL_SPEED) {
+        iv_the_controls().is_slow = 1;
+    }
+    SET_TIME_SCALE(speed);
+}
+
+func void iv_SET_PED_DENSITY_MULTIPLIER(float density) { set_crowd(density); }
+
+func void iv_tick_controls() {
+    if (iv_controls != 0 && iv_controls.has_no_sprint != 0) {
+        DISABLE_CONTROL_ACTION(0, SPRINT, 1);
+    }
+}
+
+func void iv_clear_controls() {
+    set_crowd(USUAL_CROWD);
+    if (iv_controls == 0) {
+        return;
+    }
+    if (iv_controls.is_aiming != 0) {
+        iv_SET_PLAYER_FORCED_AIM(0, 0);
+    }
+    if (iv_controls.is_slow != 0) {
+        iv_SET_TIME_SCALE(USUAL_SPEED);
+    }
+    iv_controls.has_no_sprint = 0;
+}
+
+// Shots
+func int iv_IS_BULLET_IN_AREA(float x, float y, float z, float radius, int is_players) { return IS_BULLET_IN_AREA(iv_place(x, y, z), radius, is_players); }
+
+func void iv_FIRE_PED_WEAPON(int ped, float x, float y, float z) {
+    if (iv_is_real(ped)) {
+        _SHOOT_TRIGGER_AT_COORDS(iv_entity(ped), iv_place(x, y, z), 1, -1.0, 0, -1.0);
+    }
+}
+
+// The stars are all that a script can learn of policemen near a place: GTA VI's native for one of them is not known.
+func int iv_IS_COP_PED_IN_AREA_3D_NO_SAVE(float x, float y, float z, float to_x, float to_y, float to_z) { return stars() > 0; }
+func void iv_CLEAR_AREA_OF_COPS(float x, float y, float z, float radius) { clear_place(iv_place(x, y, z), radius); }

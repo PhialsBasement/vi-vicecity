@@ -1,10 +1,10 @@
 // The end of a mission as Vice City has it: its tune, and for 4 seconds the words MISSION PASSED and the reward, in its own font (converter/iv_words.py).
 
-native int GET_DEFAULT_RENDER_ID() = 0x03c09540;                                                 // the screen
+native int GET_DEFAULT_SCRIPT_RENDERTARGET_RENDER_ID() = 0x03c09540;                                                 // the screen
 native int GET_FRAME_COUNT() = 0x03e85700;
 native void SET_TEXT_RENDER_ID(int id) = 0x044c3f40;
 // Lengths are parts of the screen; at is the middle
-native void DRAW_SPRITE(var dictionary, int name, float at_x, float at_y, float width, float height, float turn, int red, int green, int blue, int strength, float from_u, float from_v, float to_u, float to_v) = 0x03c07b10;
+native void _DRAW_SCRIPT_SPRITE_WITH_UV(var dictionary, int name, float at_x, float at_y, float width, float height, float turn, int red, int green, int blue, int strength, float from_u, float from_v, float to_u, float to_v) = 0x03c07b10;
 
 const var WORDS = 0xf07d38e4153d8970;            // vc_screen
 const int WORDS_PASSED = 0xbf5b4f66;             // vc_mission_passed
@@ -82,8 +82,8 @@ func PassedScreen make_passed_screen(int dollars) {
     set_letters(self);
     write_reward(self);
     self.asked_at = GET_GAME_TIMER();
-    REQUEST_STREAMED_TEXTURE_DICT(WORDS, 0);
-    self.tune = CREATE_SCENE(TUNE, SCENE_FLAGS, 0, 0, 1);
+    REQUEST_STREAMED_TXD(WORDS, 0);
+    self.tune = CREATE_ANIM_SCENE(TUNE, SCENE_FLAGS, 0, 0, 1);
     if (self.tune != 0) {
         request_scene(self.tune);
     }
@@ -94,11 +94,11 @@ func bool is_passed_screen_ready(PassedScreen self) {
     if (GET_GAME_TIMER() - self.asked_at > WORDS_WAIT) {
         return true;
     }
-    return HAS_STREAMED_TEXTURE_DICT_LOADED(WORDS) != 0 && self.tune != 0 && is_scene_ready(self.tune);
+    return HAS_STREAMED_TXD_LOADED(WORDS) != 0 && self.tune != 0 && is_scene_ready(self.tune);
 }
 
 func void draw_picture(int name, float middle, float top, float width) {
-    DRAW_SPRITE(WORDS, name, middle, top + FROM_TOP, width, PICTURE_HEIGHT, 0.0, 255, 255, 255, 255, 0.0, 0.0, 1.0, 1.0);
+    _DRAW_SCRIPT_SPRITE_WITH_UV(WORDS, name, middle, top + FROM_TOP, width, PICTURE_HEIGHT, 0.0, 255, 255, 255, 255, 0.0, 0.0, 1.0, 1.0);
 }
 
 // The way from this letter of the reward to the next, as a part of the screen
@@ -146,7 +146,7 @@ func bool tick_passed_screen(PassedScreen self) {
         return true;
     }
     self.drawn_in = GET_FRAME_COUNT();
-    SET_TEXT_RENDER_ID(GET_DEFAULT_RENDER_ID());
+    SET_TEXT_RENDER_ID(GET_DEFAULT_SCRIPT_RENDERTARGET_RENDER_ID());
     draw_picture(WORDS_PASSED, 0.5, PASSED_Y, WORDS_WIDTH);
     draw_reward(self, self.edges);               // all edges are under all letters
     draw_reward(self, self.letters);

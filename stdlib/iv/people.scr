@@ -1,0 +1,142 @@
+// People: making them, whether they live, and where they are. What they do is in orders.scr, seats.scr and arms.scr.
+
+native int IS_PED_FATALLY_INJURED(var[2] ped) = 0x04bd0580;
+native int _IS_PED_DYING(var[2] ped) = 0x04bd0200;
+native int WAS_PED_KNOCKED_OUT(var[2] ped) = 0x04bdce60;
+native int IS_PED_SHOOTING(var[2] ped) = 0x04bd1930;
+native int IS_ENTITY_IN_WATER(var[2] entity) = 0x03c0e0a0;
+native int IS_ENTITY_TOUCHING_ENTITY(var[2] entity, var[2] other) = 0x03c0e5a0;
+
+func bool iv_is_beaten(IvThing thing) {
+    if (thing.is_dead != 0) {
+        return true;
+    }
+    if (!is_there(thing.made)) {
+        return iv_is_lost(thing);
+    }
+    var ped[2] = entity_of(thing.made);
+    return IS_PED_DEAD_OR_DYING(ped, 1) != 0 || IS_PED_FATALLY_INJURED(ped) != 0 || _IS_PED_DYING(ped) != 0 || WAS_PED_KNOCKED_OUT(ped) != 0;
+}
+
+func int iv_IS_CHAR_DEAD(int ped) {
+    if (ped == THE_PLAYER) {
+        return IS_PED_DEAD_OR_DYING(PLAYER_PED_ID(), 1);
+    }
+    return iv_is_beaten(iv_look(ped));
+}
+
+func int iv_IS_CHAR_INJURED(int ped) { return iv_IS_CHAR_DEAD(ped); }
+func int iv_IS_CHAR_FATALLY_INJURED(int ped) { return iv_IS_CHAR_DEAD(ped); }
+
+// The game's mission class sees the player's arrest itself, and fails the mission.
+func int iv_HAS_CHAR_BEEN_ARRESTED(int ped) { return 0; }
+
+func void iv_CREATE_CHAR(int kind, int model, float x, float y, float z, int into, int p6) { iv_put(into, iv_add_thing(A_PERSON, model, x, y, z)); }
+func void iv_MARK_CHAR_AS_NO_LONGER_NEEDED(int at) { iv_let_thing_go(at); }
+func void iv_GET_CHAR_COORDINATES(int ped, int to_x, int to_y, int to_z) { iv_tell_place(ped, to_x, to_y, to_z); }
+
+func void iv_GET_CHAR_HEADING(int ped, int into) {
+    if (iv_is_real(ped)) {
+        iv_put_float(into, GET_ENTITY_HEADING(iv_entity(ped)) / RADIANS);
+        return;
+    }
+    iv_put_float(into, iv_look(ped).heading);
+}
+
+// The player's car goes with him, anybody else is taken out of it.
+func void iv_SET_CHAR_COORDINATES(int ped, float x, float y, float z) {
+    IvThing thing = iv_thing(ped);
+    iv_stop(thing);
+    if (ped == THE_PLAYER && player_drives()) {
+        thing.x = x;
+        thing.y = y;
+        thing.z = z;
+        thing.placed_in = GET_FRAME_COUNT();
+        iv_move_players_car(thing);
+        return;
+    }
+    if (iv_is_real(ped)) {
+        CLEAR_PED_TASKS_IMMEDIATELY(iv_entity(ped), 0, 1);
+    }
+    iv_put_thing(ped, x, y, z);
+}
+
+func void iv_SET_CHAR_COORDINATES_NO_OFFSET(int ped, float x, float y, float z) { iv_SET_CHAR_COORDINATES(ped, x, y, z); }
+
+func void iv_move_players_car(IvThing thing) {
+    place_entity(GET_VEHICLE_PED_IS_USING(PLAYER_PED_ID(), 0), thing.x, thing.y + WORLD_Y, thing.z + WORLD_Z, thing.heading);
+}
+
+func void iv_SET_CHAR_HEADING(int ped, float heading) {
+    IvThing thing = iv_thing(ped);
+    if (ped == THE_PLAYER && player_drives()) {
+        if (thing.placed_in != GET_FRAME_COUNT()) {
+            iv_note_place(ped, thing);
+        }
+        thing.heading = heading;
+        iv_move_players_car(thing);
+        return;
+    }
+    iv_turn_thing(ped, heading);
+}
+
+func void iv_WARP_CHAR_FROM_CAR_TO_COORD(int ped, float x, float y, float z) {
+    if (iv_is_real(ped)) {
+        CLEAR_PED_TASKS_IMMEDIATELY(iv_entity(ped), 0, 1);
+    }
+    iv_stop(iv_thing(ped));
+    iv_put_thing(ped, x, y, z);
+}
+
+// Who has a gun can still turn and shoot in GTA IV; frozen in GTA VI he cannot, so he only holds his place.
+func void iv_FREEZE_CHAR_POSITION(int ped, int is_frozen) {
+    if (ped != THE_PLAYER && iv_look(ped).weapon_count > 0) {
+        iv_thing(ped).holds_place = is_frozen;
+        return;
+    }
+    iv_freeze_thing(ped, is_frozen);
+}
+
+func int iv_IS_CHAR_IN_AREA_3D(int ped, float x, float y, float z, float to_x, float to_y, float to_z, int is_shown) { return iv_is_in_box(ped, x, y, z, to_x, to_y, to_z); }
+
+func int iv_IS_CHAR_IN_WATER(int ped) { return iv_is_real(ped) && IS_ENTITY_IN_WATER(iv_entity(ped)) != 0; }
+
+func int iv_IS_CHAR_SHOOTING_IN_AREA(int ped, float x, float y, float to_x, float to_y, int is_shown) {
+    if (!iv_is_real(ped) || !IS_PED_SHOOTING(iv_entity(ped))) {
+        return 0;
+    }
+    IvThing thing = iv_find(ped);
+    return is_between(thing.x, x, to_x) && is_between(thing.y, y, to_y);
+}
+
+// Who sits in a car touches with it.
+func int iv_IS_CHAR_TOUCHING_VEHICLE(int ped, int car) {
+    if (!iv_is_real(ped) || !iv_is_real(car)) {
+        return 0;
+    }
+    if (iv_look(car).plays != 0) {
+        return iv_is_about_to_hit(car, ped);
+    }
+    return IS_ENTITY_TOUCHING_ENTITY(iv_body_of(ped), iv_entity(car));
+}
+
+// Himself, or the car that he sits in
+func var[2] iv_body_of(int ped) {
+    var entity[2] = iv_entity(ped);
+    if (IS_PED_SITTING_IN_ANY_VEHICLE(entity)) {
+        return GET_VEHICLE_PED_IS_USING(entity, 0);
+    }
+    return entity;
+}
+
+native float GET_ENTITY_SPEED(var[2] entity) = 0x03c0a900;
+
+// Metres a second, as in GTA IV
+func float iv_speed_of(int ped) {
+    if (!iv_is_real(ped)) {
+        return 0.0;
+    }
+    return GET_ENTITY_SPEED(iv_body_of(ped));
+}
+
+func void iv_GET_CHAR_SPEED(int ped, int into) { iv_put_float(into, iv_speed_of(ped)); }

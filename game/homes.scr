@@ -1,0 +1,66 @@
+// Where the player can save besides his room in the hotel: the properties that he has bought, and Diaz' mansion once it is his. Each belongs to a node of the graph and is there when that
+// is finished. The safe houses are on the map too, while he is on no mission.
+
+class Home : object {
+    int node;
+    Bed bed;
+    MapIcon icon;                                // none for a business: its missions have one
+    int is_his;                                  // once so, for good
+}
+
+func Home make_home(int node, Bed bed) {
+    Home self = new Home();
+    self.node = node;
+    self.bed = bed;
+    return self;
+}
+
+// A safe house: its icon is at its door
+func void show_home_at(Home self, float x, float y, float z) {
+    self.icon = make_map_icon(x, y, z, SAFE_HOUSE);
+    set_bed_mark(self.bed, x, y, z);
+}
+
+class Homes : object {
+    var list;
+}
+
+func Homes make_homes() {
+    Homes self = new Homes();
+    self.list = box(Home, home_count());
+    int i = 0;
+    while (i < home_count()) {
+        aset_ref(self.list, i, home_at(i));
+        i += 1;
+    }
+    return self;
+}
+
+func void tick_home(Home self, bool is_free, var saver) {
+    if (self.is_his == 0) {
+        if (!is_finished(self.node)) {
+            return;
+        }
+        self.is_his = 1;
+    }
+    if (self.icon != 0) {
+        show_map_icon(self.icon, is_free);
+    }
+    if (is_free || self.bed.step != AWAKE) {
+        tick_bed(self.bed, saver);
+        return;
+    }
+    leave_bed(self.bed);
+}
+
+// is_free: the player is in the city, on no mission and buying nothing. saver: as for tick_bed
+func void tick_homes(Homes self, bool is_free, var saver) {
+    if (!is_graph_known()) {
+        return;
+    }
+    int i = 0;
+    while (i < home_count()) {
+        tick_home(aget(self.list, i), is_free, saver);
+        i += 1;
+    }
+}

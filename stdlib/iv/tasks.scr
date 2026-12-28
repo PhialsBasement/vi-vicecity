@@ -1,0 +1,142 @@
+// More that people are told to do: go to somebody, walk about, aim, shoot, and drive to a place. orders.scr has the rest, and says whose turn it is.
+
+native void TASK_GO_TO_ENTITY(var[2] ped, var[2] target, int milliseconds, float near_enough, float speed) = 0x044c6440;
+native void TASK_WANDER_STANDARD(var[2] ped, float heading, int p2) = 0x044ca780;
+native void TASK_SHOOT_WITH_WEAPON(var[2] ped, var what) = 0x044c8cf0;
+native void TASK_VEHICLE_MISSION_COORS_TARGET(var[2] ped, var[2] vehicle, var[2] at, int mission, float speed, int style, float near_enough, float straight_from, int against_traffic) = 0x044c99c0;
+
+const int GO_THERE = 4;                          // the mission, in GTA IV as in Rockstar's calls here
+const int FOR_EVER = -1;                         // milliseconds
+const float BESIDE = 1.5;                        // metres
+const float ANY_HEADING = 40000.0;               // as Rockstar's calls have it
+const int FULL_AUTO = 0xc6ee6b4c;                // joaat firing_pattern_full_auto
+
+// To somebody, and after him if he goes on. Who sees an enemy meanwhile fights him, as in GTA IV.
+func void iv_TASK_GO_TO_CHAR(int ped, int target, int milliseconds, int p3) {
+    IvThing thing = iv_thing(ped);
+    if (thing.does == GOES_TO && thing.target == target) {
+        return;
+    }
+    iv_stop(thing);
+    iv_order(thing, GOES_TO);
+    thing.target = target;
+}
+
+func void iv_go_to_person(int number, IvThing thing) {
+    if (iv_is_down(thing.target)) {
+        thing.does = NOTHING_TO_DO;
+        return;
+    }
+    if (iv_gets_out(thing)) {
+        thing.looks_next = 0;
+        return;
+    }
+    IvThing target = iv_find(thing.target);
+    if (iv_has_stopped(number, thing) && distance_of(target.x - thing.x, target.y - thing.y, 0.0) > BESIDE + ARRIVED) {
+        TASK_GO_TO_ENTITY(entity_of(thing.made), iv_entity(thing.target), FOR_EVER, BESIDE, RUN);
+    }
+}
+
+// Whether he has not moved since the last look
+func bool iv_has_stopped(int number, IvThing thing) {
+    iv_note_place(number, thing);
+    float moved = distance_of(thing.x - thing.last_x, thing.y - thing.last_y, 0.0);
+    thing.last_x = thing.x;
+    thing.last_y = thing.y;
+    return moved < STANDS;
+}
+
+func void iv_TASK_WANDER_STANDARD(int ped) {
+    IvThing thing = iv_thing(ped);
+    iv_stop(thing);
+    iv_order(thing, WANDERS);
+    thing.due_at = 0;                            // he has not been told yet
+}
+
+func void iv_wander(IvThing thing) {
+    if (iv_gets_out(thing)) {
+        thing.looks_next = 0;
+        return;
+    }
+    if (thing.due_at == 0) {
+        thing.due_at = 1;
+        TASK_WANDER_STANDARD(entity_of(thing.made), ANY_HEADING, 0);
+    }
+}
+
+// Aiming and shooting, for so long
+func void iv_TASK_AIM_GUN_AT_CHAR(int ped, int target, int milliseconds) { iv_point_gun(ped, target, milliseconds, AIMS); }
+func void iv_TASK_SHOOT_AT_CHAR(int ped, int target, int milliseconds, int pattern) { iv_point_gun(ped, target, milliseconds, SHOOTS); }
+
+func void iv_point_gun(int ped, int target, int milliseconds, int what) {
+    IvThing thing = iv_thing(ped);
+    iv_stop(thing);
+    iv_order(thing, what);
+    thing.target = target;
+    thing.lasts = milliseconds;
+    thing.due_at = 0;                            // set as he begins
+}
+
+func void iv_use_gun(IvThing thing) {
+    if (thing.due_at != 0 || !iv_is_real(thing.target)) {
+        if (thing.due_at != 0 && GET_GAME_TIMER() > thing.due_at) {
+            thing.does = NOTHING_TO_DO;
+        }
+        return;
+    }
+    if (iv_gets_out(thing)) {
+        thing.looks_next = 0;
+        return;
+    }
+    iv_draw_for_fight(thing);
+    thing.due_at = GET_GAME_TIMER() + thing.lasts;
+    int shoots = 0;
+    int pattern = 0;
+    if (thing.does == SHOOTS) {
+        shoots = 1;
+        pattern = FULL_AUTO;
+    }
+    var what[13];
+    var or_this[13];
+    var order = iv_readable(&what, &or_this);
+    s2049000::func_19975(order, shoots, iv_entity(thing.target), thing.lasts);
+    store32(order, 0x44, pattern);
+    TASK_SHOOT_WITH_WEAPON(entity_of(thing.made), order);
+}
+
+// By car. GTA VI's native takes the same as GTA IV's. Races say it over and over, with the next place.
+func void iv_TASK_CAR_MISSION_COORS_TARGET_NOT_AGAINST_TRAFFIC(int ped, int car, float x, float y, float z, int mission, float speed, int style, float near_enough, float straight_from) {
+    IvThing thing = iv_thing(ped);
+    if (thing.does == DRIVES_THERE && thing.car == car && thing.goal_x == x && thing.goal_y == y && thing.drives == speed) {
+        return;
+    }
+    iv_take_wheel(ped, car, thing);
+    iv_order(thing, DRIVES_THERE);
+    thing.car = car;
+    thing.goal_x = x;
+    thing.goal_y = y;
+    thing.goal_z = z;
+    thing.drives = speed;
+    thing.drives_how = iv_driving_style(style);
+    thing.near_enough = near_enough;
+    thing.straight_from = straight_from;
+    thing.due_at = 0;                            // the driver has not been told yet
+}
+
+func void iv_drive_there(int number, IvThing thing) {
+    if (!iv_sits_there(thing)) {
+        thing.looks_next = 0;
+        return;
+    }
+    bool stands = iv_has_stopped(number, thing);
+    if (distance_of(thing.goal_x - thing.x, thing.goal_y - thing.y, 0.0) < thing.near_enough) {
+        thing.does = NOTHING_TO_DO;
+        return;
+    }
+    if (thing.due_at != 0 && !stands) {
+        return;
+    }
+    thing.due_at = 1;
+    TASK_VEHICLE_MISSION_COORS_TARGET(entity_of(thing.made), iv_entity(thing.car), iv_place(thing.goal_x, thing.goal_y, thing.goal_z), GO_THERE, thing.drives, thing.drives_how,
+        thing.near_enough, thing.straight_from, 0);
+}

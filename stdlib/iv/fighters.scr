@@ -1,0 +1,86 @@
+// How well somebody fights and what he withstands. Kept in his note, as he may not be here yet.
+
+native void SET_PED_ACCURACY(var[2] ped, int percent) = 0x04bd78e0;
+native void SET_PED_ARMOUR(var[2] ped, int armour) = 0x04bd7a70;
+native void SET_PED_SPHERE_DEFENSIVE_AREA(var[2] ped, var[2] at, float radius, int p3, int p4, int p5) = 0x03cd8550;
+native void SET_ENTITY_COLLISION(var[2] entity, int is_on, int p2, int p3) = 0x03c134d0;
+native void _SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE(var[2] ped, int kind, float share) = 0x04bd5fb0;
+
+const int FIRE_DAMAGE = 6;                       // GTA V's number for it; not proven here
+
+func void iv_dress_fighter(int ped, IvThing thing) {
+    var entity[2] = iv_entity(ped);
+    if (thing.accuracy != 0) {
+        SET_PED_ACCURACY(entity, thing.accuracy);
+    }
+    if (thing.area_radius > 0.0) {
+        SET_PED_SPHERE_DEFENSIVE_AREA(entity, iv_place(thing.area_x, thing.area_y, thing.area_z), thing.area_radius, 1, 0, 0);
+    }
+    if (thing.has_no_collision != 0) {
+        SET_ENTITY_COLLISION(entity, 0, 0, 0);
+    }
+    if (thing.fire_share > 0.0) {
+        _SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE(entity, FIRE_DAMAGE, thing.fire_share);
+    }
+}
+
+func void iv_dress_if_here(int ped, IvThing thing) {
+    if (iv_is_real(ped)) {
+        iv_dress_fighter(ped, thing);
+    }
+}
+
+func void iv_SET_CHAR_ACCURACY(int ped, int percent) {
+    IvThing thing = iv_thing(ped);
+    thing.accuracy = percent;
+    iv_dress_if_here(ped, thing);
+}
+
+func void iv_SET_CHAR_SPHERE_DEFENSIVE_AREA(int ped, float x, float y, float z, float radius) {
+    IvThing thing = iv_thing(ped);
+    thing.area_x = x;
+    thing.area_y = y;
+    thing.area_z = z;
+    thing.area_radius = radius;
+    iv_dress_if_here(ped, thing);
+}
+
+func void iv_SET_CHAR_FIRE_DAMAGE_MULTIPLIER(int ped, float share) {
+    IvThing thing = iv_thing(ped);
+    thing.fire_share = share;
+    iv_dress_if_here(ped, thing);
+}
+
+func void iv_SET_CHAR_COLLISION(int ped, int is_on) {
+    iv_thing(ped).has_no_collision = 1 - is_on;
+    if (iv_is_real(ped)) {
+        SET_ENTITY_COLLISION(iv_entity(ped), is_on, 0, 0);
+    }
+}
+
+// Apart from the others: said again it would mend what he has lost.
+func void iv_ADD_ARMOUR_TO_CHAR(int ped, int armour) {
+    iv_thing(ped).armour = armour;
+    if (iv_is_real(ped)) {
+        SET_PED_ARMOUR(iv_entity(ped), armour);
+    }
+}
+
+func void iv_dress_armour(int ped, IvThing thing) {
+    if (thing.armour != 0) {
+        SET_PED_ARMOUR(iv_entity(ped), thing.armour);
+    }
+}
+
+// The player as he was before the mission
+func void iv_undress_player() {
+    IvThing player = iv_look(THE_PLAYER);
+    iv_clear_bodies();
+    if (player.fire_share > 0.0) {
+        player.fire_share = 0.0;
+        _SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE(PLAYER_PED_ID(), FIRE_DAMAGE, 1.0);
+    }
+    if (player.has_no_collision != 0) {
+        iv_SET_CHAR_COLLISION(THE_PLAYER, 1);
+    }
+}

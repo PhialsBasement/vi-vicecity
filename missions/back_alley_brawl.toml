@@ -1,0 +1,139 @@
+# Back Alley Brawl, Ken Rosenberg's second mission
+script = "LAWYER.sco"
+function = 0x32c
+start = 0x48ca
+end = 0xa29a
+result = "own6"
+name = "vc_back_alley_brawl"
+title = "S_LAW_2"
+more = "LAW2_6"
+reward = 200
+
+[cast]
+m_m_koreacook_01 = { who = [{ model = "s_m_x_aa_kitchenstaffcasual_00", look = "outfit_02" }] }        # the chef with the phone; he is in no cutscene
+0x6ff14e0f = { who = ["cs_chef1", "cs_chef2", "cs_chef3"] }
+0x58a1e271 = { who = ["csbuddy"] }                                                                     # Lance
+infernus = { car = "infernus2" }
+vc_mob_phone = "in scenes"
+
+[colours]
+112 = "vehiclemod_cmn_mf_premix_white"
+
+[cutscenes]
+law_2a = { player = "cstommy", set = "vicecity_scenes_law_2a", place = [586.4, 14914.9, 16.6] }
+law_2b = { player = "cstommy" }
+law_2c = { player = "cstommy" }
+
+[animations]
+cellphone_talk = { scene = "law_talk", role = "chef" }
+cellphone_out = { scene = "law_out", role = "chef" }
+
+[pickups]
+vc_phone_pick_up = { scene = "p_vc_phone_pick_up" }
+
+[drives]
+2994 = { scene = "law_come", role = "infernus" }
+2995 = { scene = "law_go", role = "infernus" }
+
+# Stretches that Retry goes through: 48ca to 492a sets the script's own numbers, 4cbf to 5249 makes everybody, 6cd0 to 7016 arms and places them for the attack
+[[stages]]
+name = "kens_scene"
+at = 0x48ca
+
+[[stages]]
+name = "to_malibu"
+at = 0x4bcd
+needs = [[0x48ca, 0x492a], "iv_put_person(THE_PLAYER, 552.036, -293.714, 4.766, 52.894);"]
+
+[[stages]]
+name = "pauls_scene"
+at = 0x5532
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "iv_DO_SCREEN_FADE_OUT(0);"]
+
+[[stages]]
+name = "to_chef"
+at = 0x570b
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "iv_put_person(THE_PLAYER, 925.06, 453.041, 5.763, -128.321);"]
+
+[[stages]]
+name = "meet_chef"
+at = 0x5b19
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "iv_put_person({l28}, 869.546, -37.984, 4.853, 56.323);", "iv_put_person(THE_PLAYER, 872.062, -31.654, 4.918, 154.994);"]
+
+[[stages]]
+name = "fist_fight"
+at = 0x605a
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "iv_put_person({l28}, 869.546, -37.984, 4.853, -15.994);", "iv_put_person(THE_PLAYER, 870.175, -36.652, 4.918, 154.994);",
+         "while (!iv_are_things_there()) { wait; }"]
+
+[[stages]]
+name = "lances_scene"
+at = 0x6cc9
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "iv_DO_SCREEN_FADE_OUT(0);"]
+
+[[stages]]
+name = "to_lances_car"
+at = 0x72aa
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], [0x6cd0, 0x7176], "while (!iv_are_things_there()) { wait; }"]
+
+[[stages]]
+name = "to_gun_shop"
+at = 0x8204
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "iv_put_person(THE_PLAYER, 867.521, -116.042, 5.519, 156.233);", "iv_put_person({l32}, 868.855, -116.292, 5.08, 156.233);",
+         "iv_put_car({l26}, 867.521, -116.042, 5.519, 156.233);", "iv_LOCK_CAR_DOORS({l26}, 1);", "while (!iv_are_seated({l26}, {l32})) { wait; }"]
+
+[[stages]]
+name = "gun_shop"
+at = 0x896f
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "iv_DO_SCREEN_FADE_OUT(0);", "aset(r, {&own15}, 1.0);", "iv_put_person(THE_PLAYER, 379.082, -948.858, 4.217, 85.0);",
+         "iv_put_person({l32}, 379.082, -948.858, 4.217, 85.0);", "iv_put_car({l26}, 379.082, -948.858, 4.217, 85.0);", "iv_LOCK_CAR_DOORS({l26}, 1);",
+         "while (!iv_are_seated({l26}, {l32})) { wait; }", "iv_SET_PLAYER_CONTROL_ADVANCED(0, 0, 0, 0);"]
+
+[[stages]]
+name = "to_hotel"
+at = 0x916d
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "aset(r, {&own15}, 1.0);", "iv_put_person(THE_PLAYER, 379.082, -948.858, 4.217, 85.0);", "iv_put_person({l32}, 379.082, -948.858, 4.217, 85.0);",
+         "iv_put_car({l26}, 379.082, -948.858, 4.217, 85.0);", "iv_LOCK_CAR_DOORS({l26}, 1);", "while (!iv_are_seated({l26}, {l32})) { wait; }"]
+
+[[stages]]
+name = "at_hotel"
+at = 0x9a1e
+needs = [[0x48ca, 0x492a], [0x4cbf, 0x5249], "iv_DO_SCREEN_FADE_OUT(0);", "aset(r, {&own15}, 1.0);", "iv_put_person(THE_PLAYER, 671.379, -747.318, 4.727, 0.0);",
+         "iv_put_person({l32}, 671.379, -747.318, 4.727, 0.0);", "iv_put_car({l26}, 671.379, -747.318, 4.727, 0.0);", "iv_LOCK_CAR_DOORS({l26}, 1);",
+         "while (!iv_are_seated({l26}, {l32})) { wait; }"]
+
+# Where the mission made by hand is not as the original either, and the owner has played it so
+[[overrides]]
+from = 0x7c81
+to = 0x7cba
+why = "the car also opens once Lance sits in it, wherever the player stands"
+code = """
+if ({own5} >= 1.5 && {own21} != 3.0) {
+    goto {@7d08};
+}
+"""
+
+[[overrides]]
+from = 0x8204
+to = 0x820e
+why = "Lance does not talk to an empty seat: the player is told to get back in, and he waits"
+code = """
+iv_SETTIMERA(0);
+while (iv_IS_CHAR_DEAD({l32}) == 0 && (iv_is_out_of_car({l26}, "IN_VEH") || iv_TIMERA() <= 2000)) { wait; }
+"""
+
+[[overrides]]
+from = 0x829b
+why = "the same before his second line"
+code = """
+while (iv_IS_CHAR_DEAD({l32}) == 0 && iv_is_out_of_car({l26}, "IN_VEH")) { wait; }
+"""
+
+[[overrides]]
+from = 0x8307
+to = 0x8311
+why = "and before the way to the shop is told"
+code = """
+iv_SETTIMERA(0);
+while (iv_IS_CHAR_DEAD({l32}) == 0 && (iv_is_out_of_car({l26}, "IN_VEH") || iv_TIMERA() <= 1000)) { wait; }
+"""

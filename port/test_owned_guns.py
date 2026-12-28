@@ -14,20 +14,20 @@ ARREST_IS_FREE, DEATH_IS_FREE = 1 << 7, 1 << 8                         # set whi
 before = Game.natives
 def natives(self, at, args, count):
     name = pretend.NAME_OF.get(at)
-    if name == 'GET_PED_INVENTORY': return [INVENTORY]
-    if name == 'GET_CONTAINER': self.write(args[2], 8, CONTAINER[0]); self.write(args[2] + 8, 8, CONTAINER[1]); return [1]
-    if name == 'COUNT_FILED': return [len(self.files[args[2] & 0xFFFFFFFF])]
-    if name == 'GET_FILED':
+    if name == '_INVENTORY_GET_INVENTORY_ID_FROM_PED': return [INVENTORY]
+    if name == '_INVENTORY_FIND_GUID_AT_SLOT': self.write(args[2], 8, CONTAINER[0]); self.write(args[2] + 8, 8, CONTAINER[1]); return [1]
+    if name == 'INVENTORY_GET_CHILDREN_IN_SLOT_COUNT': return [len(self.files[args[2] & 0xFFFFFFFF])]
+    if name == '_INVENTORY_GET_CHILDREN_IN_SLOT_ITEM':
         number, weapon = self.files[args[2] & 0xFFFFFFFF][args[3]]
         self.write(args[4], 8, number); self.write(args[4] + 8, 8, 0); self.write(args[4] + 0x10, 4, weapon); return [1]
-    if name == 'MOVE_ITEM':
+    if name == '_INVENTORY_MOVE_INVENTORY_ITEM':
         number, place, to = self.read(args[1] + 0x14, 8), (self.read(args[1] + 0x24, 8), self.read(args[1] + 0x2c, 8)), self.read(args[1] + 0x34, 4)
         assert place == CONTAINER and self.read(args[1] + 0x38, 8) == 1, 'one item, within the container for weapons'
         self.moves += 1
         gun = self.unfile(number); self.files[to].append(gun); return [1]
-    if name == 'TAKE_GUN_AWAY': self.unfile(self.read(args[2], 8)); return [1]
-    if name in ('IS_LONG_GUN', 'IS_SHORT_GUN'): return [int(args[0] & 0xFFFFFFFF != KNIFE and name == 'IS_SHORT_GUN')]
-    if name == 'GIVE_WEAPON_TO_PED': self.coming = COLT
+    if name == '_REMOVE_WEAPON_FROM_PED_BY_GUID': self.unfile(self.read(args[2], 8)); return [1]
+    if name in ('_IS_WEAPON_A_LONGARM', '_IS_WEAPON_A_SHORTARM'): return [int(args[0] & 0xFFFFFFFF != KNIFE and name == '_IS_WEAPON_A_SHORTARM')]
+    if name == '_GIVE_WEAPON_TO_PED_WITH_OPTIONS': self.coming = COLT
     return before(self, at, args, count)
 def unfile(self, number):
     for guns in self.files.values():

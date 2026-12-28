@@ -1,0 +1,138 @@
+// The stages of a translated mission. The script goes on from one to the next, as in GTA IV; a stage only says from where Retry begins.
+// The mission's own file gives retry_step(stage): the step that prepares it and goes there.
+
+const float RESULT_DONE = 2.0;                   // what GTA IV's scripts keep about their mission; anything else but 0 is one of the ways to fail
+
+class IvStages : object {
+    int now;
+    int next;                                    // reached in this frame, 0 for none
+    Mission mission;
+    float result;                                // 0.0 while it goes on
+    int skips_opening;                           // Retry goes through the mission's opening again, without what is only looked at and heard
+    int ticked_in;                               // this frame: Rockstar's mission class can tick a stage twice in one
+}
+
+static IvStages iv_stages;
+
+class IvStage : MissionStage {
+    int number;
+    method 6 = iv_stage_begin;
+    method 7 = iv_stage_tick;
+    method 9 = iv_stage_clear;
+}
+
+func var iv_make_stage(int number) {
+    IvStage self = new IvStage();
+    self.number = number;
+    return self;
+}
+
+func void iv_begin(IvStage self) {
+    iv_stages = new IvStages();
+    iv_screen = new IvScreen();
+    iv_player = new IvPlayer();
+    iv_make_script();
+    iv_make_things();
+    iv_make_blips();
+    iv_make_cameras();
+    iv_make_scenes();
+    set_traffic(USUAL_TRAFFIC);
+    iv_make_sounds();
+    iv_stages.mission = self.mission;
+    set_registers();
+    if (is_retry(self.mission) || is_tried()) {
+        iv_script.step = retry_step(self.number);
+        iv_player.is_named = 1;
+    }
+}
+
+func void iv_stage_begin(IvStage self) {
+    if (iv_script == 0) {
+        iv_begin(self);
+    }
+    iv_stages.now = self.number;
+    iv_stages.next = 0;
+    if (self.number == last_stage()) {
+        load_mission_end();
+    }
+}
+
+// The script is at a stage's beginning. Whether it has to wait for the mission to go there.
+func bool iv_reaches(int stage) {
+    if (iv_stages.now == stage) {
+        iv_stages.skips_opening = 0;
+        return false;
+    }
+    iv_stages.next = stage;
+    return true;
+}
+
+func void iv_skip_opening() { iv_stages.skips_opening = 1; }
+func bool iv_skips() { return iv_stages.skips_opening != 0; }
+
+func void iv_mission_over(float result) { iv_stages.result = result; }
+
+func void iv_stage_tick(IvStage self) {
+    if (iv_stages.next != 0 || iv_stages.ticked_in == GET_FRAME_COUNT()) {
+        return;
+    }
+    iv_stages.ticked_in = GET_FRAME_COUNT();
+    iv_tick_all();
+    iv_tick_script();
+    iv_tick_blips();
+    iv_draw_arrows();
+    iv_tick_cameras();
+    if (iv_stages.next != 0) {
+        go_to_stage(self.mission, iv_stages.next);
+        return;
+    }
+    iv_end_if_over(self);
+}
+
+func void iv_tick_all() {
+    tick_world();
+    iv_tick_player();
+    iv_tick_things();
+    iv_tick_carrier();
+    iv_tick_cutscene();
+    iv_tick_talk();
+    iv_tick_sounds();
+    iv_tick_flames();
+    iv_tick_pickups();
+    iv_tick_props();
+    iv_tick_checkpoints();
+    iv_tick_controls();
+}
+
+// The mission class itself sees the player's death and arrest.
+func void iv_end_if_over(IvStage self) {
+    float result = iv_stages.result;
+    iv_stages.result = 0.0;
+    if (result == RESULT_DONE) {
+        finish_mission(self.mission);
+        return;
+    }
+    if (result != 0.0 && !IS_PED_DEAD_OR_DYING(PLAYER_PED_ID(), 1)) {
+        fail_mission(self.mission, iv_reason());
+    }
+}
+
+// Whatever ends the mission: nothing of it stays. From one stage to the next all stays.
+func void iv_stage_clear(IvStage self) {
+    if (iv_stages.next != 0) {
+        return;
+    }
+    iv_script.step = IV_IS_OVER;
+    iv_end_cutscene();
+    iv_ABORT_SCRIPTED_CONVERSATION(0);
+    iv_ACTIVATE_SCRIPTED_CAMS(0, 0);
+    iv_clear_player();
+    iv_clear_controls();
+    iv_end_sounds();
+    iv_clear_blips();
+    iv_clear_pickups();
+    end_weather();
+    set_traffic(USUAL_TRAFFIC);
+    iv_let_all_go();
+    iv_clear_screen();
+}

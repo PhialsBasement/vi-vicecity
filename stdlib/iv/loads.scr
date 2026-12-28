@@ -1,0 +1,92 @@
+// Objects that a car carries, and that it picks up by touching them
+
+const float CAR_TOUCHES = 3.0;                   // metres from the middle of a car to that of an object
+const float CAR_TOUCHES_HIGH = 4.0;
+
+func void iv_ATTACH_OBJECT_TO_CAR(int number, int car, int bone, float x, float y, float z, float turn_x, float turn_y, float turn_z) {
+    IvThing thing = iv_thing(number);
+    thing.tied_to = car;                         // its place is the car's from then on
+    thing.goal_x = x;
+    thing.goal_y = y;
+    thing.goal_z = z;
+}
+
+// Put down somewhere, it does not hang on a car any more.
+func void iv_put_prop(int number, float x, float y, float z) {
+    if (scene_of_object(iv_look(number).model) != 0) {
+        iv_look(number).tied_to = 0;
+    }
+    iv_put_thing(number, x, y, z);
+}
+
+func bool iv_is_carried(int number) { return iv_look(number).tied_to != 0; }
+
+func int iv_IS_VEHICLE_TOUCHING_OBJECT(int car, int number) {
+    if (!iv_is_real(car)) {
+        return 0;
+    }
+    if (iv_look(number).tied_to == car) {
+        return 1;
+    }
+    IvThing thing = iv_find(number);
+    IvThing carrier = iv_find(car);
+    return distance_of(thing.x - carrier.x, thing.y - carrier.y, 0.0) < CAR_TOUCHES && absolute(thing.z - carrier.z) < CAR_TOUCHES_HIGH;
+}
+
+func int iv_IS_OBJECT_IN_WATER(int number) { return iv_is_carried(number) && iv_IS_CAR_IN_WATER(iv_look(number).tied_to) != 0; }
+
+func void iv_SET_OBJECT_HEALTH(int number, float health) {
+    IvThing thing = iv_look(number);
+    thing.is_dead = 1;
+    if (health > 0.0) {
+        thing.is_dead = 0;
+    }
+}
+
+func void iv_ADD_BLIP_FOR_OBJECT(int number, int into) { iv_put(into, iv_add_blip_on(number)); }
+
+// The garages of the original's map by their names. Ours have no doors that move: a script only learns that they are open or shut.
+const int MOST_GARAGES = 4;
+const int GARAGE_MOVES = 2500;                   // milliseconds until its door is shut
+
+class IvGarage : object {
+    int name;
+    int is_open;
+    int since;
+}
+
+static var iv_garages;
+
+func IvGarage iv_garage(int name) {
+    if (iv_garages == 0) {
+        iv_garages = box(IvGarage, MOST_GARAGES);
+    }
+    int i = 0;
+    while (i < MOST_GARAGES - 1) {
+        IvGarage garage = aget(iv_garages, i);
+        if (garage == 0) {
+            garage = new IvGarage();
+            garage.name = name;
+            aset_ref(iv_garages, i, garage);
+        }
+        if (garage.name == name) {
+            return garage;
+        }
+        i += 1;
+    }
+    return new IvGarage();
+}
+
+func void iv_move_garage(int name, int is_open) {
+    IvGarage garage = iv_garage(name);
+    garage.is_open = is_open;
+    garage.since = GET_GAME_TIMER();
+}
+
+func void iv_OPEN_GARAGE(int name) { iv_move_garage(name, 1); }
+func void iv_CLOSE_GARAGE(int name) { iv_move_garage(name, 0); }
+
+func int iv_IS_GARAGE_CLOSED(int name) {
+    IvGarage garage = iv_garage(name);
+    return garage.is_open == 0 && GET_GAME_TIMER() - garage.since > GARAGE_MOVES;
+}

@@ -1,8 +1,9 @@
 """Makes the zone that fills the city's streets, its police district, and what leads the game to them: a manifest names a layer, and the layer
 names files of shapes.
 
-usage: build_zones.py OUT NAME TEMPLATES      writes layermanifest.zmt, streets.zmt (the layer), zones.zmt, walkers.zmt, police.zmt and respawns.zmt (the shapes) in OUT/zones/NAME;
-       TEMPLATES: from templates.sh
+usage: build_zones.py OUT NAME TEMPLATES SCRIPTS KEY NATIVES
+       writes layermanifest.zmt, streets.zmt (the layer), zones.zmt, walkers.zmt, police.zmt, respawns.zmt and homes.zmt (the shapes) in OUT/zones/NAME;
+       TEMPLATES: from templates.sh; the last three as for build_story.py: where he can save is in the original's scripts
 
 A place in no zone gets no traffic and no pedestrians. The zone is a stock one, over the game's own South Beach, stretched over the city:
 its schedule says who walks and drives at which hour, and its other parts how many. The game finds each file by the hash of its folder
@@ -15,6 +16,7 @@ game's own file `levels/americas/ai/desiredpedinfohumans_SB`, which is always lo
 Where the player comes back after a death or an arrest is up to a third kind: its part 0x0D8B3FD0 lists spots of 224 bytes (0x6A820979), with the
 purposes that each serves as bits, the scene in which the player wakes up, and a camera. Ours are the pavements before the city's hospitals and police
 stations. They serve purpose 0, which the first of the game's providers asks for and no spot of the game's has; `game/respawn.scr` names the zone to it.
+`homes` is the same for loading a save: the beds and doors where he can save, for `game/loading.scr`.
 
 A place in no police district belongs to a force without cars or officers, so nobody comes (sub_141706860 has it as the default). Ours is the
 district of the game's Vice Beach, whose force has the most kinds of them. The names of places that its radio calls out are left out: they are Leonida's.
@@ -27,7 +29,9 @@ import sys
 
 import build_map_pack as build
 from psolib.pso_decode import Pso
-from psolib.pso_write import fix_checksum
+from psolib.pso_write import _psin_parts, _rebuild_psin, fix_checksum
+import iv_script
+import save_places
 from rpf9_rename import joaat
 
 ZONES_FILE, WALKERS_FILE, DISTRICTS_FILE, SPOTS_FILE, LAYER_FILE, MANIFEST_FILE = 'zones.zmt', 'walkers.zmt', 'districts.zmt', 'spots.zmt', 'layer.zmt', 'manifest.zmt'
@@ -42,6 +46,7 @@ RESPAWN_PLACES = (                                                   # the middl
     ('hospital Downtown', -375.4, 16896.6, 4.3, -4), ('hospital Little Havana', -474.7, 15285.2, 4.6, 13), ('hospital North Beach', 904.3, 16482.4, 4.7, 5),
     ('police Downtown', -243.3, 16818.5, 4.6, 88), ('police Little Havana', -466.5, 15069.1, 4.5, -6), ('police North Beach', 909.2, 16229.5, 5.0, 78),
     ('police Ocean Beach', 853.4, 15230.4, 3.4, -98))
+HOTEL_BED = 'hotel', 661.254, 14468.192, 13.4, -175                  # as make_hotel_bed in game/hotel_room.scr, on the floor
 SHAPES_TYPE, ZONE_TYPE, OUTLINE_TYPE, PART_TYPE = 0xD52B2D2F, 0xB55501C9, 0xFC24FA58, 0x71AB3A01
 NAME, ZONES, NUMBER, OUTLINE, POINTS, PARTS, BOTTOM, TOP = 0xACEC22BE, 0x2FEEA5D2, 0xE30A73B2, 0xAB0B13D9, 0x6120CADE, 0x34C0A703, 0x01B43D17, 0xF187B0D3
 SHAPES_LAYER = 0x19579573                                            # in a file of shapes: the layer's name
@@ -50,7 +55,7 @@ LAYER_TYPE, LAYER_FILES = 0x5852702F, 0x8177042F
 FILE_TYPE, FILE_NAME, LOADED, ALWAYS = 0x78BA5FA7, 0x827AD7FC, 0x87D5FF24, 0      # an entry of a layer; loaded: 0 always, 1 near its box
 FOLDER, AT_START, PATH, FULL_NAME = 0x66239F17, 0xB012DEBA, 0x6204D173, 0xAEBE582A
 PATH_FORM, PATH_SIZE = 'platform:/levels/americas/gameshapes/%s.pso.meta', 256
-LAYER, SHAPES, WALKERS, POLICE, RESPAWNS = 'streets', 'zones', 'walkers', 'police', 'respawns'
+LAYER, SHAPES, WALKERS, POLICE, RESPAWNS, HOMES = 'streets', 'zones', 'walkers', 'police', 'respawns', 'homes'
 HALF_SIDE, LOW, HIGH = 3000.0, -20.0, 1000.0                         # metres, about the city's middle; the heights are the stock zones' own
 CORNERS = (-1, 1), (-1, -1), (1, -1), (1, 1)                         # the way round that the stock outlines go
 BLOCK_BITS = 20                                                      # of a reference: the block's number; then the place in it
@@ -64,8 +69,11 @@ class Editor:
             self.data = bytearray(f.read())
         self.pso = Pso(bytes(self.data))
 
+    def number(self, kind):
+        return next(i for i, b in enumerate(self.pso.blocks, 1) if b['type'] == kind)
+
     def start(self, kind):
-        return next(b['pos'] for b in self.pso.blocks if b['type'] == kind)
+        return self.pso.blocks[self.number(kind) - 1]['pos']
 
     def field(self, record, kind, name):
         members = (struct.unpack_from('<II', m) for m in self.pso.structs[kind]['members'])
@@ -82,6 +90,15 @@ class Editor:
 
     def kind(self, reference):
         return self.pso.blocks[(reference & (1 << BLOCK_BITS) - 1) - 1]['type']
+
+    def make_room(self, number, size):
+        """The block with this number gets this many bytes at least. References name a block by its number, so all still hold."""
+        begin, length, table, blocks = _psin_parts(self.data)
+        contents = [bytes(self.data[b['pos']:b['pos'] + b['size']]) for b in blocks]
+        contents[number - 1] = contents[number - 1].ljust(size, b'\0')
+        table[number - 1][1] = len(contents[number - 1])
+        self.data = bytearray(_rebuild_psin(bytes(self.data), begin, length, table, contents))
+        self.pso = Pso(bytes(self.data))
 
     def finished(self):
         return fix_checksum(bytes(self.data))
@@ -122,21 +139,45 @@ def walkers_zone(path, name):
     return e.finished()
 
 
-def respawn_zone(path, name):
-    """All places in one zone: the game takes the one nearest to where the player went down"""
+def spots_zone(path, name, file, places):
+    """All places in one zone: the game takes the one nearest to where the player went down, or to where the save goes on"""
     e = Editor(path)
-    zone = stretched_zone(e, SPOTS_ZONE, name, RESPAWNS)
+    more_spots(e, len(places))
+    zone = stretched_zone(e, SPOTS_ZONE, name, file)
     count, _, parts = e.get(zone, ZONE_TYPE, ZONE_PARTS, 'IIQ')
     pointer = next(p for p in struct.unpack_from('<%dQ' % count, e.data, e.follow(parts)) if e.kind(p) == SPOTS_TYPE)
     struct.pack_into('<Q', e.data, e.follow(parts), pointer), e.put(zone, ZONE_TYPE, ZONE_PARTS, 'II', 1, 1)
-    number = next(i for i, b in enumerate(e.pso.blocks, 1) if b['type'] == SPOT_TYPE)
     records = e.start(SPOT_TYPE)
-    if e.pso.blocks[number - 1]['size'] < len(RESPAWN_PLACES) * SPOT_SIZE:
-        raise ValueError('the stock file has fewer spots than we have places')
-    for i, place in enumerate(RESPAWN_PLACES):
+    for i, place in enumerate(places):
         put_spot(e, records + i * SPOT_SIZE, name, *place)
-    e.put(e.follow(pointer), SPOTS_TYPE, SPOTS, 'QHH', number, len(RESPAWN_PLACES), len(RESPAWN_PLACES))
+    e.put(e.follow(pointer), SPOTS_TYPE, SPOTS, 'QHH', e.number(SPOT_TYPE), len(places), len(places))
     return e.finished()
+
+
+def more_spots(e, count):
+    """The stock file has nine: what is missing begins as its first one, each with a camera of its own"""
+    spots, first = e.number(SPOT_TYPE), e.start(SPOT_TYPE)
+    spots_there = e.pso.blocks[spots - 1]['size'] // SPOT_SIZE
+    if count <= spots_there:
+        return
+    camera_of_first = struct.unpack_from('<Q', e.data, first + CAMERA)[0]
+    cameras = camera_of_first & (1 << BLOCK_BITS) - 1
+    camera_size, cameras_size = e.pso.structs[e.kind(camera_of_first)]['size'], e.pso.blocks[cameras - 1]['size']
+    pattern, camera = bytes(e.data[first:first + SPOT_SIZE]), bytes(e.data[e.follow(camera_of_first):][:camera_size])
+    e.make_room(spots, count * SPOT_SIZE)
+    e.make_room(cameras, cameras_size + (count - spots_there) * camera_size)
+    for i in range(spots_there, count):
+        own_camera = cameras | cameras_size + (i - spots_there) * camera_size << BLOCK_BITS
+        spot = e.start(SPOT_TYPE) + i * SPOT_SIZE
+        e.data[spot:spot + SPOT_SIZE], e.data[e.follow(own_camera):e.follow(own_camera) + camera_size] = pattern, camera
+        struct.pack_into('<Q', e.data, spot + CAMERA, own_camera)
+
+
+def homes(scripts, key, natives):
+    """[(label, x, y, z, degrees)]: the hotel's bed and all other places where he can save"""
+    with open(key, 'rb') as f:
+        places = save_places.read(scripts, f.read(32), iv_script.native_names(natives))
+    return [HOTEL_BED, *(('home %d' % i, *(a + b for a, b in zip(place.stands, build.SEA_SPOT)), place.heading) for i, place in enumerate(places))]
 
 
 def put_spot(e, spot, name, label, x, y, z, degrees):
@@ -179,7 +220,7 @@ def put_path(e, entry, kind, full):
 
 def layer(path, name):
     e = Editor(path)
-    files = SHAPES, WALKERS, POLICE, RESPAWNS
+    files = SHAPES, WALKERS, POLICE, RESPAWNS, HOMES
     entries, count, _ = e.get(e.start(LAYER_TYPE), LAYER_TYPE, LAYER_FILES, 'QHH')
     if count < len(files):
         raise ValueError('the stock layer has fewer files than ours')
@@ -203,16 +244,18 @@ def manifest(path, name):
     return e.finished()
 
 
-def main(out, name, templates):
-    folder = os.path.join(out, 'zones', name)
+def main(out, name, templates, scripts, key, natives):
+    folder, stock = os.path.join(out, 'zones', name), lambda file: os.path.join(templates, file)
     os.makedirs(folder, exist_ok=True)
-    for file, make, template in ((SHAPES, street_zone, ZONES_FILE), (WALKERS, walkers_zone, WALKERS_FILE), (POLICE, police_district, DISTRICTS_FILE), (RESPAWNS, respawn_zone, SPOTS_FILE), (LAYER, layer, LAYER_FILE), ('layermanifest', manifest, MANIFEST_FILE)):
-        content = make(os.path.join(templates, template), name)
+    made = {file: make(stock(template), name) for file, make, template in ((SHAPES, street_zone, ZONES_FILE), (WALKERS, walkers_zone, WALKERS_FILE), (POLICE, police_district, DISTRICTS_FILE), (LAYER, layer, LAYER_FILE), ('layermanifest', manifest, MANIFEST_FILE))}
+    made[RESPAWNS] = spots_zone(stock(SPOTS_FILE), name, RESPAWNS, RESPAWN_PLACES)
+    made[HOMES] = spots_zone(stock(SPOTS_FILE), name, HOMES, homes(scripts, key, natives))
+    for file, content in made.items():
         with open(os.path.join(folder, file + '.zmt'), 'wb') as f:
             f.write(content)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 7:
         raise SystemExit(__doc__)
     main(*sys.argv[1:])

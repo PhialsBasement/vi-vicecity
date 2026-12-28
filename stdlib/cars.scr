@@ -1,0 +1,69 @@
+// What a script does to a car: its doors, engine, paint, and blowing it up.
+
+native void SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS(var[2] vehicle, int locked) = 0x04a92ef0;
+native void SET_VEHICLE_DOORS_SHUT(var[2] vehicle, int at_once) = 0x04a93040;
+native int _GET_VEHICLE_MOD_ITEM_SLOT(int mod) = 0x04a86c40;
+native int _GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE(var[2] vehicle, int slot) = 0x04a82780;
+native void _REMOVE_MOD_ITEM_FROM_VEHICLE(var[2] vehicle, int mod) = 0x04a8cf40;
+native void _ADD_MOD_ITEM_TO_VEHICLE(var[2] vehicle, int mod) = 0x04a7e390;
+native void SET_VEHICLE_ENGINE_ON(var[2] vehicle, int is_on, int at_once, int p3) = 0x04a93160;
+native int IS_ENTITY_DEAD(var[2] entity) = 0x03c0ddb0;                                                // of a car: wrecked, or drowned
+native void EXPLODE_VEHICLE(var[2] vehicle, int p1, int p2, var[2] by) = 0x04a81600;                    // _DESTROY_VEHICLE_WITH_CULPRIT
+
+func void lock_car(var[2] car, int is_locked) { SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS(car, is_locked); }
+func void turn_engine(var[2] car, int is_on) { SET_VEHICLE_ENGINE_ON(car, is_on, 1, 0); }
+native void SET_VEHICLE_FORWARD_SPEED(var[2] vehicle, float speed, int p2) = 0x04a933c0;
+
+// Metres a second, the way that it faces
+func void roll_on(var[2] car, float speed) { SET_VEHICLE_FORWARD_SPEED(car, speed, 0); }
+func void repair_car(var[2] car) { SET_VEHICLE_FIXED(car); }
+
+// A part of GTA VI's paint shop, 0 for none
+func void paint_car(var[2] car, int paint) {
+    if (paint == 0) {
+        return;
+    }
+    int before = _GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE(car, _GET_VEHICLE_MOD_ITEM_SLOT(paint));
+    if (before != 0) {
+        _REMOVE_MOD_ITEM_FROM_VEHICLE(car, before);
+    }
+    _ADD_MOD_ITEM_TO_VEHICLE(car, paint);
+}
+
+func void blow_up(var[2] car) {
+    var nobody[2];
+    EXPLODE_VEHICLE(car, 1, 0, nobody);
+}
+
+// How often the player has hit a car, with whatever he has or drives. GTA VI's cars lose next to no health from it, where GTA IV's were soon done for.
+native int _HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY_WITH_DAMAGE_TYPE(var[2] entity, var[2] by, int kind, int within, int with_his_car, int with_his_mount) = 0x03c0d110;
+
+const int KINDS_OF_DAMAGE = 20;                  // the native answers for one kind at a time; Rockstar's scripts use 2 to 17
+const int HIT_IS_NEW = 200;                      // milliseconds
+const int HITS_APART = 350;                      // what comes sooner is the same hit
+const int HITS_TO_WRECK = 8;
+
+class Wear : object {
+    int hits;
+    int hit_at;
+}
+
+func bool is_player_hitting(var[2] car) {
+    int kind = 1;
+    while (kind <= KINDS_OF_DAMAGE) {
+        if (_HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY_WITH_DAMAGE_TYPE(car, PLAYER_PED_ID(), kind, HIT_IS_NEW, 1, 1) != 0) {
+            return true;
+        }
+        kind += 1;
+    }
+    return false;
+}
+
+// Each frame, or as often as somebody asks how the car is.
+func void count_hits(Wear self, var[2] car) {
+    if (GET_GAME_TIMER() - self.hit_at < HITS_APART || !is_player_hitting(car)) {
+        return;
+    }
+    self.hit_at = GET_GAME_TIMER();
+    self.hits = self.hits + 1;
+}

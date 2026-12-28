@@ -16,20 +16,23 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+import described
 import iv_skeleton
 from scene_talk import TALKS
 
-SCENES = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l", "law_1a", "law_1b", "law_2a", "law_2b", "law_2c", "law_r", "law_talk", "law_out", "law_come", "law_go", *TALKS,
+BY_HAND = ("int_a", "int_m", "int_d", "int_b", "int_r", "int_l", "law_1a", "law_1b", "law_2a", "law_2b", "law_2c", "law_r", "law_talk", "law_out", "law_come", "law_go", *TALKS,
           "t_passed")                  # int_r, int_l and law_r from scene_arrival.py, the next four from scene_alley.py
+SCENES = BY_HAND + described.scenes(BY_HAND)
 FEWEST_PERSON_BONES = 24
 STILL = 0.002                          # metres, and as much of a quaternion: what a thing may move and count as standing
 SHOWN_FROM = 300                       # metres
 SHIP, SHIP_SEEN_FROM = "ship", 1200
-STOCK_VEHICLES = ("cs_merced", "cs_chop", "admiral", "bobber", "infernus")      # GTA VI's own in place of these (scene_vehicles.py); the plane stays the original
+STOCK_VEHICLES = ("cs_merced", "cs_chop", "admiral", "bobber", "infernus") + tuple(described.driven_cars()) + tuple(described.scene_cars())      # GTA VI's own in place of these (scene_vehicles.py); the plane stays the original
 LIT = ("cs_mbtbemp",)                 # a light belongs to a model: Sonny's table, which the scene's one light hangs over
 CHAIR, CHAIR_BASE, CHAIR_SEAT = "cs_schair", 1, 2        # its bones
-WHOLE, LOWER, UPPER, HUNG, SOLID = "p", "l", "u", "h", "s"           # kinds of parts; the last is whole, and as solid as it looks
+WHOLE, LOWER, UPPER, HUNG, SOLID, FLOATING = "p", "l", "u", "h", "s", "f"           # kinds of parts; the last is whole, and as solid as it looks
 ARMED = ("csassa", "csassb", "csassc")
+BORDER = "vc_pinkk"                   # the texture of what floats, from make_border.py
 GUN_HAND = "R_Hand"
 SPOT, LIGHT_STRENGTH = 2, 11.2         # as the city's lamps indoors; the scene's own value has another measure
 CONE, REACH, COLOUR, TARGET = "light 0x8c", "light 0x8e", "light colour", "light target"
@@ -59,7 +62,7 @@ def read_scene(folder, name):
 
 
 def is_person(actor):
-    return len(actor["bones"]) >= FEWEST_PERSON_BONES
+    return len(actor["bones"]) >= FEWEST_PERSON_BONES and actor["model"] not in STOCK_VEHICLES      # a car of the street has as many
 
 
 def one_way_round(turns):
@@ -71,6 +74,8 @@ def parts_of(actor, arrays):
     places, turns = iv_skeleton.place([bone["parent"] for bone in actor["bones"]], arrays[actor["name"] + "/positions"].astype(float),
                                       arrays[actor["name"] + "/rotations"].astype(float))
     parts = [Part(actor["name"], actor["model"], i, places[:, i], one_way_round(turns[:, i])) for i in range(len(actor["bones"]))]
+    if actor.get("floats"):
+        return [replace(parts[0], kind=FLOATING)]
     if actor["model"] == CHAIR:
         seat, base = parts[CHAIR_SEAT], parts[CHAIR_BASE]
         return [replace(base, kind=LOWER), Part(seat.actor, seat.model, CHAIR_BASE, seat.places, seat.turns, UPPER)]
@@ -131,9 +136,12 @@ def main(scenes, models, out):
     os.makedirs(os.path.join(out, "wft"), exist_ok=True)
     shutil.copyfile(os.path.join(models, "tuga.wft"), os.path.join(out, "wft", "tuga.wft")), shutil.copyfile(os.path.join(models, "tuga.wtd"), os.path.join(out, "wtd", "tuga.wtd"))
     for model in used:
-        shutil.copyfile(os.path.join(models, model + ".wdr"), os.path.join(out, "wdr", model + ".wdr"))
+        kind = "wdr" if os.path.exists(os.path.join(models, model + ".wdr")) else "wft"
+        shutil.copyfile(os.path.join(models, "%s.%s" % (model, kind)), os.path.join(out, kind, "%s.%s" % (model, kind)))
         own = os.path.join(models, model + ".wtd")               # a thing of the city has its textures beside it
-        shutil.copyfile(own if os.path.exists(own) else os.path.join(models, model + ".wdr"), os.path.join(out, "wtd", model + ".wtd"))
+        shutil.copyfile(own if os.path.exists(own) else os.path.join(models, "%s.%s" % (model, kind)), os.path.join(out, "wtd", model + ".wtd"))
+    if any("\t%s\t" % FLOATING in line for line in lines):
+        shutil.copyfile(os.path.join(models, BORDER + ".wtd"), os.path.join(out, "wtd", BORDER + ".wtd"))
     with open(os.path.join(out, "city.tsv"), "w") as f:
         f.write("file\tindex\tmodel\ttextures\tkind\tx\ty\tz\tqx\tqy\tqz\tqw\tdraw_distance\tfar_distance\thours\tflags\n" + "\n".join(lines) + "\n")
     with open(os.path.join(out, "lights.tsv"), "w") as f:

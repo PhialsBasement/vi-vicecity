@@ -1,0 +1,81 @@
+// The black screen, and texts
+
+const int FADE_MARGIN = 100;                     // milliseconds: black a little after the fade
+const int REASON_TIME = 1000;                    // a text shown this short before the mission fails says why
+
+class IvScreen : object {
+    int is_black;
+    int black_at;
+    int print;                                   // the box of the text that goes by itself
+    int print_text;
+    int printed_at;
+    int print_ends;
+    int help;                                    // the box that stays
+}
+
+static IvScreen iv_screen;
+
+func void iv_DO_SCREEN_FADE_OUT(int milliseconds) {
+    go_black_in(milliseconds);
+    iv_note_black(milliseconds);
+}
+
+func void iv_note_black(int milliseconds) {
+    iv_screen.is_black = 1;
+    iv_screen.black_at = GET_GAME_TIMER() + milliseconds + FADE_MARGIN;
+}
+
+// GTA IV's cutscenes end bright, ours black; so its "at once" after one is our usual fade.
+func void iv_DO_SCREEN_FADE_IN(int milliseconds) {
+    if (iv_screen.is_black == 0) {
+        return;
+    }
+    iv_screen.is_black = 0;
+    if (milliseconds == 0) {
+        go_bright(SCENE_FADE);
+        return;
+    }
+    go_bright(milliseconds);
+}
+
+func int iv_IS_SCREEN_FADED_OUT() { return iv_screen.is_black != 0 && GET_GAME_TIMER() >= iv_screen.black_at; }
+func int iv_IS_SCREEN_FADING_OUT() { return iv_screen.is_black != 0 && GET_GAME_TIMER() < iv_screen.black_at; }
+
+func void iv_CLEAR_PRINTS() {
+    if (GET_GAME_TIMER() < iv_screen.print_ends) {
+        _CLEAR_MESSAGE_REQUEST(A_BOX, iv_screen.print);
+    }
+    iv_screen.print_ends = 0;
+}
+
+func void iv_PRINT_STRING_IN_STRING(int frame, int text, int milliseconds, int is_now) {
+    iv_CLEAR_PRINTS();
+    iv_screen.print = make_help(OUR_TEXTS, text, float(milliseconds) / 1000.0);
+    iv_screen.print_text = text;
+    iv_screen.printed_at = GET_GAME_TIMER();
+    iv_screen.print_ends = iv_screen.printed_at + milliseconds;
+}
+
+func void iv_PRINT_HELP_FOREVER(int text) { iv_screen.help = change_help(iv_screen.help, text); }
+func void iv_PRINT_HELP(int text) { show_help(text, HELP_TIME); }
+func void iv_CLEAR_HELP() { iv_screen.help = change_help(iv_screen.help, 0); }
+
+// Why the mission fails: what the script just showed; 0 if nothing
+func int iv_reason() {
+    if (iv_screen.print_text == 0 || GET_GAME_TIMER() - iv_screen.printed_at > REASON_TIME) {
+        return 0;
+    }
+    return iv_screen.print_text;
+}
+
+func void iv_clear_screen() {
+    iv_CLEAR_PRINTS();
+    iv_CLEAR_HELP();
+    iv_DO_SCREEN_FADE_IN(0);
+}
+
+// The name of a job in the middle of the screen: ours are in the corner, as those of missions.
+func void iv_PRINT_BIG(int text, int milliseconds, int style) {
+    iv_player.is_named = 1;
+    show_mission_name(text);
+}

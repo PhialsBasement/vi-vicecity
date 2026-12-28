@@ -1,0 +1,152 @@
+// The clock, the weather, the traffic and black screens, for the main script and the missions.
+
+native void _REVOKE_SCREEN_FADE_OUT(int name, int milliseconds, int kind) = 0x03cd6350;      // of the script that began it
+native void SET_CLOCK_TIME(int hour, int minute, int second, int p3) = 0x03cd69a0;
+native void SET_WEATHER_TYPE(int weather, int now, int next, int is_timed, float seconds, int p5, int p6) = 0x03e920d0;
+native void CLEAR_WEATHER_TYPE_PERSIST() = 0x03e83470;
+native void _INITIATE_SCREEN_FADE_OUT(int name, int milliseconds, int p2, int p3, int p4, int p5, int p6, int kind) = 0x03cd38f0;
+native int GET_CLOCK_HOURS() = 0x03cd0e10;
+native int GET_CLOCK_MINUTES() = 0x03cd0e60;
+native void SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(float density) = 0x04a92990;
+native void SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(float density) = 0x04a90fd0;
+native void CLEAR_AREA(var[2] at, float radius, var flags) = 0x03e82f40;
+
+const int BLACKOUT_KIND = 21;
+const int EXTRA_SUNNY = 0xf5a87b65;              // GTA IV's weather 0: HIGHPRESSURE here
+const int SUNNY = 0x614a1f91;                    // and 1
+const int BLACKOUT = 0xa577f7ea;                 // the name of our black screens; each script has its own
+const int SCENE_FADE = 500;                      // milliseconds
+const int RAIN = 0x54a69840;                     // joaat rain
+const int THUNDERSTORM = 0x7c1c4a13;             // joaat thunderstorm
+const int LASTS = 120000;                        // milliseconds that a weather goes on after a script has let it go: GTA IV changes it from there on by itself
+const float USUAL_TRAFFIC = 1.0;
+const var CARS_TOO = 0x100002;                   // as Rockstar's scripts clear a place of cars
+
+static int weather_is_held;
+static int weather_ends;                         // when, 0 for not yet
+static int traffic_is_changed;
+static float traffic;
+
+func void go_black_in(int milliseconds) { _INITIATE_SCREEN_FADE_OUT(BLACKOUT, milliseconds, 0, 0, 0, 0, 0, BLACKOUT_KIND); }
+func void go_bright(int milliseconds) { _REVOKE_SCREEN_FADE_OUT(BLACKOUT, milliseconds, BLACKOUT_KIND); }
+
+func void set_clock(int hour, int minute) { SET_CLOCK_TIME(hour, minute, 0, 0); }
+
+// The same hour is darker or brighter here than in GTA IV, whose sun goes down later. So a time of the original's is the one here at which the sun stands as high: as far through the day, or
+// through the night. Times are minutes of the day.
+native float _GET_SUNRISE_TIME() = 0x03c0c8b0;   // hours, of today
+native float _GET_SUNSET_TIME() = 0x03c0c910;
+
+const int DAY_LONG = 1440;                       // minutes
+const float IV_SUNRISE = 360.0;                  // 6:00 and 20:00: the middle of GTA IV's dawn and dusk (timecyc.dat: its sunlight begins after 5:00 and is gone by 21:00)
+const float IV_SUNSET = 1200.0;
+
+func float into_day(float minutes) {
+    if (minutes < 0.0) {
+        return minutes + float(DAY_LONG);
+    }
+    return minutes;
+}
+
+func int same_sun(int minutes, float sunrise, float sunset, float other_sunrise, float other_sunset) {
+    float since = into_day(float(minutes) - sunrise);
+    float day = sunset - sunrise;
+    float other_day = other_sunset - other_sunrise;
+    float found = other_sunrise + since * other_day / day;
+    if (since > day) {
+        found = other_sunset + (since - day) * (float(DAY_LONG) - other_day) / (float(DAY_LONG) - day);
+    }
+    return int(found + 0.5) % DAY_LONG;
+}
+
+func bool is_sun_known() { return _GET_SUNRISE_TIME() > 0.0 && _GET_SUNSET_TIME() > _GET_SUNRISE_TIME(); }
+
+func int time_here(int hour, int minute) {
+    int minutes = hour * 60 + minute;
+    if (!is_sun_known()) {
+        return minutes;
+    }
+    return same_sun(minutes, IV_SUNRISE, IV_SUNSET, _GET_SUNRISE_TIME() * 60.0, _GET_SUNSET_TIME() * 60.0);
+}
+
+// The original's time for what the clock here shows
+func int original_time() {
+    int minutes = GET_CLOCK_HOURS() * 60 + GET_CLOCK_MINUTES();
+    if (!is_sun_known()) {
+        return minutes;
+    }
+    return same_sun(minutes, _GET_SUNRISE_TIME() * 60.0, _GET_SUNSET_TIME() * 60.0, IV_SUNRISE, IV_SUNSET);
+}
+
+func void set_original_clock(int hour, int minute) {
+    int minutes = time_here(hour, minute);
+    set_clock(minutes / 60, minutes % 60);
+}
+
+func void hold_weather(int weather) {
+    weather_is_held = 1;
+    weather_ends = 0;
+    SET_WEATHER_TYPE(weather, 1, 1, 0, 0.0, 1, 1);
+}
+
+func void end_weather() {
+    if (weather_is_held == 0) {
+        return;
+    }
+    weather_is_held = 0;
+    weather_ends = 0;
+    CLEAR_WEATHER_TYPE_PERSIST();
+}
+
+// It goes on for a while (tick_world).
+func void let_weather_go() {
+    if (weather_is_held != 0) {
+        weather_ends = GET_GAME_TIMER() + LASTS;
+    }
+}
+
+func void set_traffic(float density) {
+    traffic = density;
+    traffic_is_changed = 1;
+    if (density == USUAL_TRAFFIC) {
+        traffic_is_changed = 0;
+    }
+}
+
+// How many people walk about, likewise
+native void SET_PED_DENSITY_MULTIPLIER_THIS_FRAME(float density) = 0x04bd8960;
+native void SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME(float density) = 0x04bdb5e0;
+
+const float USUAL_CROWD = 1.0;
+
+static int crowd_is_changed;
+static float crowd;
+
+func void set_crowd(float density) {
+    crowd = density;
+    crowd_is_changed = 1;
+    if (density == USUAL_CROWD) {
+        crowd_is_changed = 0;
+    }
+}
+
+func void tick_crowd() {
+    if (crowd_is_changed != 0) {
+        SET_PED_DENSITY_MULTIPLIER_THIS_FRAME(crowd);
+        SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME(crowd);
+    }
+}
+
+func void clear_place(var[2] at, float radius) { CLEAR_AREA(at, radius, CARS_TOO); }
+
+func void tick_world() {
+    tick_crowd();
+    if (weather_ends != 0 && GET_GAME_TIMER() > weather_ends) {
+        end_weather();
+    }
+    if (traffic_is_changed == 0) {
+        return;
+    }
+    SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(traffic);
+    SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(traffic);
+}

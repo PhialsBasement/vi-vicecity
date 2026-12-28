@@ -1,6 +1,6 @@
 // Weapons for the player and for others.
 
-native var GIVE_WEAPON_TO_PED(var[2] ped, var[6] what, var canceller, int promise) = 0x04a87f20;
+native var _GIVE_WEAPON_TO_PED_WITH_OPTIONS(var[2] ped, var[6] what, var canceller, int promise) = 0x04a87f20;
 native int GET_PED_AMMO_BY_TYPE(var[2] ped, int kind) = 0x04a84f50;
 native void SET_PED_AMMO_BY_TYPE(var[2] ped, int kind, int rounds, int reason) = 0x04a90910;
 native void SET_CURRENT_PED_WEAPON(var[2] ped, int weapon, int at_once, int p3, int p4, int p5, int p6) = 0x04a8eca0;
@@ -15,7 +15,7 @@ func void give_weapon(var[2] ped, int weapon) {
     store32(&what, 0x1c, -1);
     store32(&what, 0x24, USUAL);
     store32(&what, 0x28, 1);
-    GIVE_WEAPON_TO_PED(ped, what, 0, 0);
+    _GIVE_WEAPON_TO_PED_WITH_OPTIONS(ped, what, 0, 0);
 }
 
 // To the player, on top of what he has.
@@ -24,3 +24,34 @@ func void give_rounds(int ammo, int rounds) {
 }
 
 func void draw_weapon(var[2] ped, int weapon) { SET_CURRENT_PED_WEAPON(ped, weapon, 1, 0, 0, 0, 4); }
+
+// Sticky bombs for the player, on top of what he has. The game takes a moment to give a weapon, and only then tells its kind of ammo: so tick_bombs each frame.
+native int GET_PED_AMMO_TYPE_FROM_WEAPON(var[2] ped, int weapon) = 0x04a84fb0;
+
+const int STICKY_BOMB = 0x25eae03c;              // joaat weaponspec_thrown_bomb_default
+const int BOMBS_COME_AFTER = 500;                // milliseconds
+
+static int bombs_wanted;                         // how many he is to have
+static int bombs_at;                             // when to count them, 0 for not
+
+func void give_bombs(int count) {
+    int before = 0;
+    int kind = GET_PED_AMMO_TYPE_FROM_WEAPON(PLAYER_PED_ID(), STICKY_BOMB);
+    if (kind != 0) {
+        before = GET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), kind);
+    }
+    bombs_wanted = before + count;
+    bombs_at = GET_GAME_TIMER() + BOMBS_COME_AFTER;
+    give_weapon(PLAYER_PED_ID(), STICKY_BOMB);
+}
+
+func void tick_bombs() {
+    if (bombs_at == 0 || GET_GAME_TIMER() < bombs_at) {
+        return;
+    }
+    bombs_at = 0;
+    int kind = GET_PED_AMMO_TYPE_FROM_WEAPON(PLAYER_PED_ID(), STICKY_BOMB);
+    if (kind != 0) {
+        SET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), kind, bombs_wanted, AMMO_REASON);
+    }
+}

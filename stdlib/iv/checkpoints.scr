@@ -1,0 +1,59 @@
+// Checkpoints of races and other places that a script marks: GTA VI has no such marker, so each is the light that marks all of our places.
+
+const int MOST_CHECKPOINTS = 16;                 // at once; a number's remainder is its place
+
+class IvCheckpoint : object {
+    int number;                                  // 0: this one is free
+    float x;
+    float y;
+    float z;
+}
+
+static var iv_checkpoints;
+static int iv_checkpoint_count;
+
+func IvCheckpoint iv_checkpoint(int number) {
+    if (iv_checkpoints == 0) {
+        iv_checkpoints = box(IvCheckpoint, MOST_CHECKPOINTS);
+    }
+    IvCheckpoint checkpoint = aget(iv_checkpoints, number % MOST_CHECKPOINTS);
+    if (checkpoint == 0) {
+        checkpoint = new IvCheckpoint();
+        aset_ref(iv_checkpoints, number % MOST_CHECKPOINTS, checkpoint);
+    }
+    return checkpoint;
+}
+
+// next_x and so on: where the arrow in it points, which a light has not
+func int iv_CREATE_CHECKPOINT(int kind, float x, float y, float z, float next_x, float next_y, float next_z, float size) {
+    iv_checkpoint_count = iv_checkpoint_count + 1;
+    IvCheckpoint checkpoint = iv_checkpoint(iv_checkpoint_count);
+    checkpoint.number = iv_checkpoint_count;
+    checkpoint.x = x;
+    checkpoint.y = y;
+    checkpoint.z = z;
+    return iv_checkpoint_count;
+}
+
+func void iv_DELETE_CHECKPOINT(int number) {
+    IvCheckpoint checkpoint = iv_checkpoint(number);
+    if (checkpoint.number == number) {
+        checkpoint.number = 0;
+    }
+}
+
+func void iv_DRAW_SPHERE(float x, float y, float z, float radius) { light_marker(x, y + WORLD_Y, z + WORLD_Z); }
+
+func void iv_tick_checkpoints() {
+    if (iv_checkpoints == 0) {
+        return;
+    }
+    int i = 0;
+    while (i < MOST_CHECKPOINTS) {
+        IvCheckpoint checkpoint = iv_checkpoint(i);
+        if (checkpoint.number != 0) {
+            light_marker(checkpoint.x, checkpoint.y + WORLD_Y, checkpoint.z + WORLD_Z);
+        }
+        i += 1;
+    }
+}

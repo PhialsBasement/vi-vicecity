@@ -1,0 +1,120 @@
+// The recorded drive of the helicopter with the player at its gun. The gun's mount is turned by a motor of the helicopter's physics, which stands still in one that a scene moves
+// or that is fastened to something. So the scene moves a small unseen vehicle, the carrier, and the helicopter flies loose to where that is. Nobody else's vehicle needs one.
+
+native float GET_FRAME_TIME() = 0x03e85740;
+native var[2] GET_ENTITY_ROTATION(var[2] entity, int order) = 0x03c0a7b0;
+native void SET_ENTITY_ROTATION(var[2] entity, var[2] turn, int order, int p3) = 0x03c14d00;      // also stops it: its speed is given after this
+native void SET_ENTITY_VELOCITY(var[2] entity, var[2] velocity) = 0x03c14f10;
+
+const int CARRIER = 0x0cd0aa88575d2a73;          // vcrcheli: ours, small and light
+const int CARRIERS_KIND = 1;                     // no model of GTA IV's has this number
+const float BESIDE_IT = 8.0;                     // metres from the helicopter, where it is made
+const float OUT_OF_REACH = 10.0;                 // metres: farther from the carrier it is put there at once
+const float CATCHES_UP = 5.0;                    // of the way that is left, in a second
+const float SHORTEST_FRAME = 0.001;              // seconds
+
+static int iv_carrier;                           // numbers of things, 0 for none
+static int iv_carried;
+static int iv_carrier_flew;
+static float iv_carrier_x;                       // where the carrier was a frame ago
+static float iv_carrier_y;
+static float iv_carrier_z;
+
+// What a scene has to move for this car to go its way
+func int iv_moved_for(int car) {
+    if (iv_carrier != 0 && iv_carried == car) {
+        return iv_carrier;
+    }
+    return car;
+}
+
+func int iv_carrier_for(int car) {
+    if (iv_carrier != 0 || !iv_is_gunship(car) || iv_look(THE_PLAYER).car != car) {
+        return iv_moved_for(car);
+    }
+    IvThing helicopter = iv_find(car);
+    iv_carrier = iv_add_thing(A_CAR, CARRIERS_KIND, helicopter.x + BESIDE_IT, helicopter.y, helicopter.z);
+    iv_look(iv_carrier).stand_in = CARRIER;
+    iv_carried = car;
+    iv_carrier_flew = 0;
+    return iv_carrier;
+}
+
+// Whose passengers have to be aboard before the scene of this one begins
+func int iv_boarded_as(int car) {
+    if (iv_carrier != 0 && car == iv_carrier) {
+        return iv_carried;
+    }
+    return car;
+}
+
+// The helicopter and who is aboard: for the script they are exactly where the recording is. Phnom Penh '86 lets the player out below 10 m, and its recording comes down to 9.77.
+func bool iv_flies_with_carrier(int number) {
+    if (iv_carrier == 0 || iv_carrier_flew == 0 || !iv_is_real(iv_carrier)) {
+        return false;
+    }
+    IvThing thing = iv_look(number);
+    return number == iv_carried || (thing.car == iv_carried && thing.rider.has_sat != 0);
+}
+
+func void iv_note_carrier(IvThing carrier) {
+    iv_carrier_x = carrier.x;
+    iv_carrier_y = carrier.y;
+    iv_carrier_z = carrier.z;
+}
+
+func void iv_fly_to_carrier() {
+    IvThing carrier = iv_find(iv_carrier);
+    IvThing helicopter = iv_look(iv_carried);
+    iv_note_place(iv_carried, helicopter);       // where it really is
+    var flown[2] = iv_entity(iv_carried);
+    float left_x = carrier.x - helicopter.x;
+    float left_y = carrier.y - helicopter.y;
+    float left_z = carrier.z - helicopter.z;
+    FREEZE_ENTITY_POSITION(flown, 0);
+    if (distance_of(left_x, left_y, left_z) > OUT_OF_REACH) {
+        _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(flown, iv_place(carrier.x, carrier.y, carrier.z), GET_ENTITY_HEADING(iv_entity(iv_carrier)), 0, 1, -1.0);
+        iv_note_carrier(carrier);
+        return;
+    }
+    float passed = GET_FRAME_TIME();
+    if (passed < SHORTEST_FRAME) {
+        return;
+    }
+    float speed_x = (carrier.x - iv_carrier_x) / passed + left_x * CATCHES_UP;
+    float speed_y = (carrier.y - iv_carrier_y) / passed + left_y * CATCHES_UP;
+    float speed_z = (carrier.z - iv_carrier_z) / passed + left_z * CATCHES_UP;
+    SET_ENTITY_ROTATION(flown, GET_ENTITY_ROTATION(iv_entity(iv_carrier), TURN_ORDER), TURN_ORDER, 0);
+    SET_ENTITY_VELOCITY(flown, position_of(speed_x, speed_y, speed_z));
+    iv_note_carrier(carrier);
+}
+
+func void iv_tick_carrier() {
+    if (iv_carrier == 0 || !iv_is_real(iv_carrier) || !iv_is_real(iv_carried)) {
+        return;
+    }
+    var carrier[2] = iv_entity(iv_carrier);
+    SET_ENTITY_VISIBLE(carrier, 0);
+    int flies = 0;
+    if (iv_look(iv_carrier).plays != 0) {
+        flies = 1;
+    }
+    if (flies != 0 && iv_carrier_flew == 0) {
+        iv_carrier_flew = 1;
+        SET_ENTITY_COLLISION(carrier, 0, 0, 0);
+        iv_note_carrier(iv_find(iv_carrier));
+    }
+    if (iv_carrier_flew != 0) {
+        FREEZE_ENTITY_POSITION(carrier, 1 - flies);      // between two drives it stays in the air
+        if (flies == 0 && iv_is_gunner == 0) {
+            FREEZE_ENTITY_POSITION(iv_entity(iv_carried), 1);      // it holds still for him to get out and in
+            return;
+        }
+        iv_fly_to_carrier();
+    }
+}
+
+func void iv_drop_carrier() {
+    iv_carrier = 0;
+    iv_carried = 0;
+}

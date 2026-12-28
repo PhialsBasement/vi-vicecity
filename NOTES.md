@@ -685,6 +685,18 @@ Whether somebody is in a car: 0x04BF62C0 (or 0x04BF6260 for any car). 0x04BF5A80
 Not as the original: Lance slides over by GTA VI's own task, in the car's own seats; the phone is taken by looting the chef's body (0x03C0DE70: fully looted; no loot list of the game has a phone), as one on the ground, made with 0x04C12A70, did not appear in the game; a light is in the place of the markers; in the shop's texts the buttons are ours. HELP46 and 47 speak of GTA IV's slots for weapons.
 Weapon 23 is VCNE's cleaver: GTA VI has one (WEAPONSPEC_MELEE_CLEAVER_01A). Open: Retry at each stage is written, but not simulated; Tommy wears what he has on, where the original's scenes always have him in the suit.
 
+### Missions translated from GTA IV's scripts (27 December; in the simulator only, not installed)
+
+`converter/translate_mission.py` makes a script of ours from a mission of a .sco: `iv_flow.py` finds its code, `iv_code.py` writes it as one function that a wait leaves and a number comes back to, `mission_tables.py` takes cast and scenes
+from `missions/NAME.toml`, and `stdlib/iv` does what GTA IV's natives did. `converter/test_translate_mission.py` tests it on made-up scripts.
+First one: Back Alley Brawl, compared with the one made by hand. `port/test_brawl.py` with VERSION=translated passes in all its parts, with two differences that it names: Lance has a Colt, and for 6 s after the attack begins nobody is
+looked at, both as in the original. PART=retry plays each stage that Retry can begin with. `port/trace_mission.py` lists what two versions do, side by side. The camera angles worked out by hand and by the library are the same.
+- GTA IV makes everybody at the start, far away. Here somebody is only a note until the player is within 150 m (`things.scr`), and goes away when the script puts him farther off.
+- Orders are kept and given again when somebody stops; who is on the way for much too long is put at his goal; a passenger who is thrown out gets in again.
+- Heights under 1.5 m do not count in distances, as the two games do not measure a sitting player the same.
+- A loop of the original without WAIT takes a frame for each round.
+- Not known in the game: whether 0x04BC94F0 takes the player's walking away (the library uses it where the original takes his control), and Retry.
+
 ### Ammu-Nation (27 December; in the simulator and installed, not yet seen in the game)
 
 A shop of our own, by the owner's choice: `stdlib/shop.scr` for any shop, `game/ammunation.scr` the one at Ocean Beach, in Vice City's own room. Phil Cassidy stands behind the counter. Goods, prices and order are the first Vice City's there and
@@ -728,3 +740,155 @@ Script: `worldshops` (0x3104000, on library s30bf000), shared by all kinds of sh
 - Clerks are characters: `data/ai/persistentcharacters` 2ecbb68a25ad2b5a. `levels.rpf/eb2d6d2681ac8a78.rpf/6fb244a155f2aa25.zmt`: which clerks belong to an area. `stats_story000` e9512ea7a3eb8362 has lists of all shops.
 - **The game's file types** for changesets: a table of 683 {name hash, number} in the unpacked exe at 0x62E30E0, hashed by joaat without lower case. `work/file_types.py` tries names on it.
 Open: the counter's and the locker's places, whether the game takes a shop from a pack, and where the game decides that cash is "only for minor purchases": the owner wants everything paid in cash, as Vice City has no bank.
+
+## Names of natives
+
+- Every native has PengVIn's name (`crates/pengvin-runtime/src/native_catalog.rs`: name, hash, address); the arguments are in Kerosene's `sdk/vicehook/inc/natives.h`. Look there first, not in
+  our own catalog. `port/name_natives.py native_catalog.rs script.scr...` renames what still has a name of ours; what is compiled stays the same.
+- One exception, `OURS` in that file: 0x044c78b0 is TASK_FOLLOW_ENTITY for us. Theirs places a carried one on a mount; Rockstar's scripts walk up to somebody with it.
+- 0x04bf5a80 is only for getting in, 0x04bf5b00 (IS_PED_EXITING_TRANSPORT) for getting out. Rockstar's scripts wait for the second one after TASK_LEAVE_ANY_VEHICLE.
+
+## Rules for all missions, each from a fault that was seen in the game
+
+| Rule | Where |
+|---|---|
+| Only enemies of the player have a gang's model: somebody of the model hates group 0 and nobody of it is in group 0. All others get `NO_GANG` | `describe_mission.py` enemies, `lookalikes.py` |
+| Who hates a group attacks it by himself, gun drawn, from the range that the script gives, else 50 m | `iv/orders.scr`, `actors.scr` ready_for_fight |
+| Who is in group 0 fights only the enemies and answers to nothing else | `actors.scr` fight_beside_player |
+| Who has no group is nobody's enemy | `iv/orders.scr` iv_hates |
+| Who is frozen and has a gun holds his place and shoots | `iv/people.scr` iv_FREEZE_CHAR_POSITION |
+| Who gets out of a car gets no other order until IS_PED_EXITING_TRANSPORT is false | `riders.scr` WayOut |
+| Natives by PengVIn's catalog, not by ours | `port/name_natives.py` |
+
+## 28 December: 31 more calls of GTA IV's in `stdlib/iv`
+
+- 20 more missions translate up to their scenes: S_BUD_1, 2, S_COK_3, S_HAT_1, S_JOB_4, 5, S_TEX_1, 2, S_CNT_1, S_BIKE_2, 3, S_CUB_3, 4, S_TAXI_1, S_KENT_1, S_PORN_1, S_BANK_1, S_ROCK_2, 3, S_ASS_1.
+  They compile as test builds. Their scenes, voices and pictures are not made yet, and they are not in the story's graph. None was seen in the game.
+- Orders are in `tasks.scr`, how somebody fights in `fighters.scr`, objects in `objects.scr`. A recorded drive's speed is baked into its scene; a speed that changes on the way stops the
+  translator (S_COK_4 needs it).
+- Not proven: the number of fire as a kind of damage (6, GTA V's); that every explosion looks like a grenade's. GTA IV's explosion 13 is played as 0.
+- Objects are not seen: S_BUD_1's shop windows can be hit at their places, but nothing is there to look at.
+- `cj_first_aid_pickup` heals fully. Its model is not among the converted things yet.
+
+- 28 December, later: the 20 missions have their scenes (250), texts, map entries and places in the story, and are in the pack. Not seen in the game.
+- The table of texts comes from c471367291c773f3 of the stock archive: room for 3,202 texts besides its own; the one before was full at 589.
+- The graph has all of the original's story (`story_order.py`, `build_story.py`): 55 missions, 15 properties for sale and 4 jobs of businesses. **Nothing is linked past what is missing**: a
+  node that is not converted runs like the others, nobody can finish it, and what follows it waits. So is a save from when it was linked past (`is_offered` in `game/graph.scr`).
+- Properties: `stdlib/business.scr` is the sign, the purchase and what is shown then; `game/sales.scr` ties each to its node, so the save has what is bought and the graph what follows.
+  `property_sales.py` reads places, prices, texts, cutscenes and shots from business_sale.sco. The first eight go on sale with Shakedown, the seven safe houses are from the start.
+  Not made yet: their income, their garages, and the outfits that two of them speak of.
+- **All 55 missions are translated** (28 December 2026). The last 25 needed 95 more calls: `engines.scr` (cars), `loads.scr` (objects that cars carry, garages), `checkpoints.scr`, `bodies.scr`
+  (people), `controls.scr` (buttons, time, shots), `holsters.scr` (the player's weapons as scripts see them) in `stdlib/iv`. None of the 25 has been played. To be done by hand, mission by mission:
+  objects that a car carries and their pick-up places are not seen; garage doors do not move; the clocks of bombs on the original's televisions, smoke and bursts of paper are missing; Martha's
+  Mug Shot has a rifle for a camera (the original takes a photo as a shot at something unseen); a drive that changes its speed on the way has one speed; policemen near a place are only known by
+  the stars; the revs of an engine are guessed from its speed; stand-ins for four vehicles (CAR_STAND_INS), of which only the ship is still to be ported.
+- **Which vehicles are ported** (the owner's rule): one that matters to the story and has no match in GTA VI. All others are GTA VI's own. To be ported: the limousine
+  (`vcstretch`, beige, 110, and `vclovecar`, dark red, 36), the 62 m ship (`tuga`), the RC helicopter (`tourmav`, 1.5 m, in Bombs Away and Demolition Man) and the RC plane (`rcbaron`). Until then
+  stand-ins of the wrong size are there. GTA VI ships no RC craft: `vehicles_rc` is only a name in its index, so it is written anew too.
+- **A new vehicle is written from nothing** (the owner: no donor of any kind, no Vehicle Forge, no vicerpf): `/mnt/gta6x/work/limo/all.sh`, then `ship_all.sh vehicles`. `new_car.py` writes the three models (bones, solid
+  boxes and wheels, materials, meshes; the original's places and sizes from `original_car.py`), `new_car_records.py` the three files of records, with `record_file.py`, which writes any such file (tested on 996 of the
+  game's: `test_record_file.py`). `check_vehicle.py` reads all of it back with OpenVI. What cars have alike comes from all the game's cars, by majority (`work/limo/laws.sh`, `laws*.json`, `records.json`; never publish).
+  The limousine is installed so since 28 Dec, NOT YET SEEN in the game. Only its way of driving is one car's (`emperor`; the owner allows that and nothing else).
+  A value that fewer than 20 of the game's cars have is not taken (`laws12_parts.py`; `one_car.py NAME` lists any). Shared things of GTA VI's: the engine's sound (8 cars), shaders, the glass' pictures.
+  Who sits where is a rule of its own (`new_car_seats.py`: four seats, four doors, nobody close behind the front seats), added to a copy of the game's file of all such rules, `transport_metadata/#72f25cf18d1722c1`
+  (147 rules, found by the car's field 0x2F19C989), which the pack mounts early as it does the index. The movements in it are GTA VI's for a front and a rear seat. Not yet seen in the game.
+  Bones that the original has not are placed in metres from the front or the rear axle, by the end of their name: spread over the long wheelbase, the backs of the front seats came 1.7 m behind them.
+  It has no crash simulation (no dents), no breaking panes, and no list of where its lamps glow.
+- **The RC helicopter (`vcrcheli`) and plane (`vcrcplane`)** are made the same way since 28 Dec (`original_flyer.py`; `new_vehicles.py` says which vehicle is of which kind), NOT YET SEEN in the game. What the game's
+  helicopters and planes have alike is in `work/limo/heli` and `plane` (`kind_laws.py`). They fly as `maverick` and `mallard`. A turning rotor has a material of its own, `4dc0ac6a`, whose picture 0x346394EA is what is seen; the
+  game shows the bones `rotor_main_slow_*` or `rotor_main_fast_*`, `prop_1_slow` or `prop_1_fast`. One seat, no door: `game/toys.scr` hides who sits in one, and the exit button puts him beside it, but in no mission.
+  The first helicopter had no solid rotors and no bones of a tail rotor, as the original's model shows none; every one of the game's has `ROTOR_REAR` or `rotor_rear` as a solid part, and ours has the whole set now.
+  Each blade has a hinge of its own (`rotor_main_fast_e`, `slow_e_01` and so on, on `ROTOR_MAIN_FLAP_E`), the hub is on `rotor_main_mast`: with all four blades on the south one's hinge the whole rotor tipped round.
+  `four_blades.py` has the bones of the game's two four-bladed helicopters. A propeller is a solid part too (`prop_1`), with a mark of its own in the list of shapes; the first plane had none, and stood still.
+  The rods for the blades' pitch are a full-size helicopter's, unseen: in the toy's size each blade rolled round itself, as the game moves the swash plate by metres.
+  The game puts the middle of the weight where the *handling* says (`0x9044a6a6` of its part `b4e0f8b0`), wherever the model has it: the `maverick`'s is 0.5 m behind
+  the toy's rotor and above it. So both have a handling of their own, written from nothing (`own_handling.py`): it names no other handling (parent 0), and brings all 20 (heli) or 18 (plane) parts itself.
+  In each field stands what most of the game's 11 helicopter or 6 small plane handlings have, or the middle one (`work/limo/handling_laws.py`, into `stock/*_handling.json`); mass, inertia, the middle of the weight and where rotors or propeller push are the toy's.
+  It is a `HANDLING_FILE` in the pack, not `Persistent`, as the game's own is not. The game adds each such file to its list (title+0x1DFB0A0), the packs' before its own.
+  Both loaded, and were far too strong: 1,200 and 700 kg with a full-size one's rotor, wings and engine in a toy of 1.5 m, so that they spun out (the owner). The numbers are real units: a blade's radius and width in metres, rotor speeds in radians
+  a second (`0x38598d33`), and lift goes with speed^2 * radius^3 * width. Weight over that is 0.04 to 0.13 for the game's helicopters, 0.08 to 0.35 for its drones, 1.6 for its small planes. So now they are models of 5 and 3.5 kg, with
+  everything where it is seen: rotor 0.83 m at 130, propeller 0.18 m at 400, wings, tail and legs in the same scale (`FIN_SCALE`). `work/limo/rotor_scale.py` has the game's in a table.
+  At 5 and 3.5 kg neither left the ground. The force of a blade is at title+0x523EA30: 0.6 * (speed * radius * 0.5)^2 * radius * width * lift, which is 0.092 a degree; the angle with no key held is what hovers in all the game's helicopters.
+  By that they had lift enough for themselves, not for a person; that the hidden one's weight counts is guessed, not found in the code. So they keep their weight (the owner), and rotor, propeller and wings lift 85 kg; `TURNS_AS` makes them hard to turn to match.
+  With that lift the helicopter took off (the owner), and turned round and round. The main rotor's twist is a number of the tail rotor's drive (`0x56eda2e2`, 20 in the game's helicopters) times the tail rotor's push (title+0x15ACB20), and a toy's short
+  tail has an eighth of their resistance to turning. With 0 there, and a rotor under 2 m, the game gives no twist at all, as for its drones. NOT YET SEEN so.
+  The full-size rods had taken the bones of the blades' outer halves with them, 4.1 m from the hub, and with them their solid parts (the owner ran into them): these are at the toy's size now, and the check looks for any such.
+  Then it flew the mission, but swung too much for its size (the owner): it leans less far now (`TILTS`) and loses speed and turning by itself (`SLOWS`: `0x5a80b404` and `0xb32ce7ce` of the body, by their order those of GTA V's damping). NOT YET SEEN so.
+  That changed nothing that he could feel. As a rotor tilts the game moves the point that it lifts at by 11.25 m times the tilt (title+0x3BB2C0), and turns the body by that, times `0x92b6553f` of `0x7476cfc1` and `0xd87665d6`: 25 times too much for a toy.
+  With 0.04 of both and a fifth of the blades' change he could not pitch at all, and it still flipped over sideways at once (the owner): undone. So they do turn it forward and back; what rolls it is something else.
+  Nothing in a handling limits how far a helicopter leans: from the keys to the rotor (title+0x2CD640, +0x2CB1A0) there are speeds and strengths alone (`0x6c708638`, `0x74e486b1`: degrees a second that the rotor tilts by). So game/toys.scr keeps the toy within 20 degrees.
+  SET_ENTITY_ROTATION stops an entity dead (the owner saw it): its speed is read before (0x03c0a880) and given back (0x03c14f10).
+  The game finds everything in such a file by two numbers in its section LRSC: the starting table (+24) and how many tables there are (+68). Both were first left as in the game's file (62 and 120): with the first wrong it read an
+  empty list and the spawn crashed (title+0x54D0809), with the second wrong it looked for the list 58 rows further on and crashed as it started (title+0x4FCEED4). OpenVI's reader uses neither and saw nothing wrong;
+  `own_handling.as_the_game_reads` uses them alone, and the pack's check compares it. Maps (field kind 0x75) are written by `record_file.py`. NOT YET SEEN in the game.
+  A script that puts the player into a car at once (`iv_WARP_CHAR_INTO_CAR`, or `iv_TASK_ENTER_CAR_AS_DRIVER` while he is hidden) did nothing: he has no `made`, and nothing tried again when the car came. `iv_put_player_into_car` does it each frame until he sits. NOT YET SEEN.
+  What they carry and blow up (`dynamite`, `barrel1`, `vc_rc_bomb`) is shown by scenes, as the briefcases are: `[objects]` in a mission's description, a scene `o_NAME`, `scene_of_object`, and `iv_tick_props` in stdlib/iv/pickups.scr, which moves the scene along
+  with the car that carries it. Made with CREATE_OBJECT_NO_OFFSET instead, none appeared (the owner). They are not solid. NOT YET SEEN so.
+  Demolition Man and Bombs Away have the helicopter; no mission has the plane.
+- The limousine works in the game (the owner, 28 Dec), both of them; its wheels seem to float a little, which is good enough. The first build crashed as it loaded (title+0x4DA6315, a pointer of 0x40490FDB00000000): the head of a drawable's limits (+0x90) is 0x70 bytes, with lists at 0x20 (items of 0x90), 0x30, 0x40, 0x50 and a text at
+  0x58; ours was 0x40, and the game took a door's angle for the text. In such a crash the register with the slot, less the page of r14 (the file's start), is the offset in our file: `work/limo/at_crash.py OFFSET`.
+- Its second crash was at the spawn (title+0x54D0809): the car's field 0xEC41BD9C is its handling, by a name in `data/vehiclehandling`, and so are 0xFB1F80FF of its look and of its choice of parts; ours had the car's own.
+- Then it was seen, with its own body, at half its size, and its rear wheels turned it on the spot. A bone's own matrix has two numbers in the spare places of its second and third row, 1 + t and -t, t being the sum of its diagonal
+  (all 691 bones of two of the game's cars); ours had 0, but that did not change the size either. What says how a mesh's corners move is at +0xC of its draw data: the count << 8, with 0x80 where each corner has one bone and no
+  weights (all 371 meshes of four cars), and 0x80000000 for a car, as 0x40000000 in the first word of the data itself. Ours had none of the three; with them the limousine is as large as it should be. And 0x20000 in that first word says that the bone numbers have two bytes, not one (all 37 meshes looked at): without it every
+  other corner went to bone 0, so a door tore as it opened and the wheels were in spikes. A car's mesh also has 4.0 at 0x7C of its data, the range of its second places (slot 33), whatever its length: that
+  alone changed nothing. And whatever a bone hangs on is part of the way it faces: the rear wheels lay across, as their axle does in most cars, though ours hang on the car itself. `check_vehicle.py` looks at both.
+- Its third crash came after some minutes (title+0x4DA5BEE): the u16 at +0x76 of a skeleton is the number of its bones with flag 18 (all ten cars looked at), for which the game keeps room; ours had 33, a guess.
+- **A car has three files, not one.** The field 0x42A27F04 of its record in `vehicleinfo` lists the others by number: its surfaces (0xF14244FD, 256 materials that corners' colours choose), its volume for water and air
+  (0x9DB7742E) and, for most, its measured speeds (0xB027D799, left out). Their records have the car's own name as their number. Our renamed cars still listed the donor's files, with the donor's name in them, and were
+  shown as a crude sedan, the shape in the donor's far model; most likely for that, which the first look in the game has to show.
+- Materials of the cars: `29648098` is solid with a picture of its own (its glow, `emissivemultiplier`, is 1 and has to be set to 0), `412da645` is for badges only (pass 3, laid over what is there), `fa9cc069` is glass and
+  takes its look from the table of surfaces. The game's bodies have `4aa38282`, which has no picture of its own.
+- **The crash cage**: the farthest model of the game's cars has a cage of cells, and each bone's place in it. From the first hit on the game puts seats, doors, hood and trunk where the cage has them. Ours has none.
+- The first of these crashed at the spawn (title+0x528A1F7, as the model loads): a car's drawable has a table at +0xB0 with an entry for each mesh, and the game copies as many meshes to its stack as the table
+  says; ours was still the donor's, for 32 of our 92. `new_car.py` writes it. Every car of the game has it, the city's models have none. Each level of detail needs meshes of its own, and each mesh its own number.
+- A new car's three models are joined by two records (0x06B510A2 and 0x35113883). In a file of their own, listed in the index's list 0x7DF6A53C as the game's classes are, they did nothing.
+  They go first into the car's own file, where both earlier limousines had them, which showed their models.
+- An archive for PengVIn has its table unencrypted (first part's kind 0x7FFF, u16 at 0x2E 0); OpenVI's identity form is for a patched larp only. A model's row lists its textures as places in the archive's
+  sorted list (part 4); without it a model is black.
+- The pack `vicecity_vehicles` is mounted at `GROUP_EARLY_ON`, before the game's own, for its index to count; its textures later, at `INIT_LEVEL_WITH_MAP_UNLOADED`.
+- What blows up in a cutscene is in its .cut file, each blast with its time and place: `stdlib/blasts.scr`. The building site (destr1, Demolition Man) and the factory (destr2, Trojan Voodoo)
+  change to their ruins 0.4 s after the last blast (`ruin_in_scene`, the names in `mission_tables.py`), stay so once the mission is passed, and stand again after a try that was not
+  (`tick_buildings` in `vicecity.scr`, by the graph). It asks the graph all the time, from 3 s after a mission on: asked once, as the mission ended, the site stood whole again (the owner). Their hundreds of flying parts are left out.
+- Rub Out and Trojan Voodoo have a scene after the test for a failure, only for who has passed (`ending_of`). A text in the middle of the screen is a headline (`headlines`).
+- A mission begins behind all tests whose other way leads out of it, and ends before the first of several tests for a failure (`describe_mission.py`). `describe.sh`, `scenes_of.sh`: all that is
+  needed for one mission; `ship_all.sh` compiles and installs only what changed, scenes, texts and map only when they are named.
+- The original's hours by our sun (`stdlib/world.scr`): GTA IV's sun is up from about 6:00 to 20:00 (timecyc.dat), GTA VI's as its natives 0x03c0c8b0 and 0x03c0c910 say for the day. A time of
+  the original's (scenes, missions, the morning after the hotel) becomes the one at which the sun stands as high here: `set_original_clock`. `iv_GET_TIME_OF_DAY` gives the original's time
+  for ours, so that a mission can give it back. The ride to the hotel keeps the owner's 20:00. Not yet seen in the game.
+- Time of day (`stdlib/timelapse.scr`): no native does a timelapse; Rockstar's scripts let the clock jump on a black screen. Ours moves it a little each frame with ADD_TO_CLOCK_TIME, seen from
+  60 m over the player towards the middle of the city, 7 s, can be skipped. `mission_time.py` finds the missions that need it: those that set the clock and never give back the player's own
+  time (Four Iron, Two Bit Hit, Rub Out, Publicity Tour). Within half an hour of the time there is none. The HUD stays on: scripts cannot hide it. Not yet seen in the game.
+- Loading a save (`game/loading.scr`, spots in `homes.zmt`): he goes on at the bed or door where it was made (his, within 10 m), else at the safe house bought last, else in the hotel. The save's
+  list of finished nodes is in the order in which they were finished, so it says which was last. The game's own spawn puts him there; our script moves nobody after a load. Two things were in
+  the way: the provider's check against Leonida's map (+0x2e8) was still on for loads and refused every spot of ours, which a move afterwards hid; and the progress may be read later than the
+  spawn asks, so the spawn (`s151c000` 0x1723, method 4) waits for it, 900 frames at most. Not yet seen in the game.
+- Saving there: `game/homes.scr` and `stdlib/bed.scr`, from save.sco by `save_places.py`. A safe house saves as he walks to its door and has the tape on the map; a business, and the mansion
+  after Rub Out, has a bed with a button. The original marks neither; ours have the light that all our markers have.
+- A mission's name is what it says itself as it opens: what it prints (PRINT_BIG), or the name of its own texts (LOAD_ADDITIONAL_TEXT). Never its place in the script: Avery's second is
+  TEX_3, Demolition Man, which is not converted yet; his third is TEX_2, Two Bit Hit.
+- A mission begins where the script sets shared 10 to 1. V.I.P. begins at the wheel of a Kaufman cab (`begins_in`, stanierg2: the police's car is the same model).
+- GTA IV's missions ask for passenger seat 3, one more than a car has (0 to 2): the man stood still (The Chase, the owner; he is to get into the buggy `bfinjection4`, the scooter `aphid` is the player's). A seat that the vehicle lacks becomes the one beside or behind the driver (`iv_rider`).
+- Phnom Penh '86 left the player standing outside: it gives him 1 ms to get in, which means at once. The owner wants its helicopter as in Rockstar's billionairepenthouse: a `seasparrow`, the player in seat 2 at the
+  gun on its side, set up as Jason is in "Attack the penthouse" (`stdlib/iv/gunners.scr`). GUN_TURRET_DEFAULT is the nose gun's weapon and the side gun's too (record 0xAA5DA0EA of `common_vehicle`: seat 2, 45 degrees each way);
+  he has to hold it, or the gun only points forward: the mission gives him a rifle.
+- The side gun's mount (`seasparrow_turret_mount_lf`) has the joints turret_1base and turret_1barrel and two grips, which its record names. In our mission it never turns, and bullets go up to 45 degrees off it (the owner). Limits of 180
+  degrees did not help and are taken out again. The owner wants it done exactly as billionairepenthouse does. All its functions about the helicopter: `work/limo/heli_functions.py` writes them, word for word (49, all read). Brian's helicopter is the seasparrow (named 0x55E5C0AF, seat 2), Mendez's the buzzard (0xF8DCFFD7, seat 3);
+  Jason (0x7FCF05DF) flies, Lucia (0xDBDF920D) is at the gun. What ours lacks: the helicopter is loose, FREEZE_ENTITY_POSITION 0 before each flight, never attached; _PUSH_INPUT_CONTEXT(0xDEE12E06) in each frame of the flight (func_43694, func_46ded);
+  on the helicopter 0x04A92B00 (1), 0x04A7E1C0 (0, 0) and (10, 0), 0x04A80870 (1), 0x04A930A0 (0), 0x04A95010 (1), script flag 64, engine on and 0x04A8FC00 (func_1db24, func_27625); _SET_PED_BEHAVIOUR_FLOAT_0 (0.33) on both people. Its order: seat 2; GUN_TURRET; until the player is
+  free, each frame, 0x04A94E00 aims that seat's gun 2 m ahead and 0x03CCDB70 turns the camera to the helicopter's heading (func_1c5d3); 0x04A8FBA0 (0) as it flies; the pilot flies route 0x90040012 by task 209 (0x04A95DE0, func_40c21).
+  Ours has all but the last: our scene moves the helicopter. A route is {points, u16 count}, 80 bytes a point, its place first; where the game's own routes lie in the archives is not found yet.
+- The side gun turned by some 5 degrees only (the owner), though its record has 45. In the exe the mount is turned by a motor on a joint of the vehicle's physics (sub_1402D0B80, sub_1402D1A50), while the bullets go by the aim itself.
+  So the helicopter must be loose: a scene moves an unseen carrier, and the helicopter flies after it by SET_ENTITY_VELOCITY (`stdlib/iv/carriers.scr`). Fastened to the carrier it did not turn. Not seen in the game yet.
+  Phnom Penh '86 goes by the flight's exact way: seven boxes in their order, then Lance below 10.0 m; recording 3018 comes down to 9.77 for some 5 seconds and flies off again (`work/limo/flight_gates.py`). So the script is told the carrier's place
+  for all aboard (iv_flies_with_carrier). The player is told to leave once the gunner's settings are off, and is put beside the helicopter after 2 seconds; back in he is put at the gun at once.
+- All of the mansion's men lay dead as they came (the owner): health 100 is one hit from death in GTA IV, and `iv_dress_health` made it none at all. With a tenth of the full one they still lay dead (the owner), so who has 100 keeps GTA VI's own health. If they are dead even so, it is not the health: look at a fall as they are made.
+- Then he sat in the pilot's seat (the owner): the seasparrow's gun and its seat (0xF5E5E3F1, number 2; number 3 of a `buzzard`) are an optional part, 0xAE115261, which only its look 0xEF78C8C6 has. Without it the game refuses the seat silently
+  (0x04BF8EA0), my way out sat him in front, and that seat slides over to the pilot's. A vehicle's seats are in the sitting rules (`new_car_seats.py`, by its field 0x2F19C989), its parts and looks in its own vehicleinfo. Not seen in the game yet.
+- He still stood outside: the script starts the helicopter's drive and seats him 10 ms later, when our scene already has the helicopter, and `iv_are_all_aboard` did not wait for the player. Now it does, and an override seats him before the drive. Not seen in the game yet.
+- After a cutscene the player stood at the marker, turned the wrong way (the owner): he is put back where he was as it began, and his heading had not been noted. Who still has to be put into a vehicle is left alone.
+- Drivers obeyed the traffic lights in a chase (the owner): the style that a mission asks for was ignored. `iv_driving_style` gives GTA VI's for it, from Rockstar's scripts here: 0x00100014 drives the getaway in vanloadrobberymotherdaughter (32 m/s, once the partner is aboard), vehiclehitsquad, dirtracerfinale; 0x00104087 is ordinary driving.
+- A passenger whose driver has an order to drive to a place fights from his seat (`iv_rides_along`); he used to be told to get out first. That combat attribute 3 keeps him aboard is GTA V's numbering, not checked here.
+- The Chase crashed (title+0x51B9CA0) as the man on the roof was to aim: _TASK_FROM_PARAMS_STRUCT (0x044c8cf0) reads its order 16 bytes at a time, from an address that has to be a multiple of 16, and ours was so by chance only. Both that give it one, `iv_use_gun`
+  (tasks.scr) and `iv_aim_at` (holsters.scr), have two orders 13 slots apart, and `iv_readable` takes the one that is right; the first fix had left out the second, and it crashed again. The request to fall (bodies.scr) has such values too, and does the same.
+  Chosen by an `if` between two calls the compiler had put both in one place: look at the slots in the .sasm (op22).

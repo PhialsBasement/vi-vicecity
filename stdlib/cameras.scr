@@ -1,0 +1,84 @@
+// Cameras of a script: one that stands somewhere and looks somewhere, or goes from one place to another.
+
+native int CREATE_CAMERA_WITH_PARAMS(int kind, var[2] at, var[2] turn, float field_of_view, int active, int order) = 0x03ccfee0;
+native void SET_CAM_ACTIVE(int camera, int active) = 0x03cd64a0;
+native void DESTROY_CAM(int camera, int p1) = 0x03cd00e0;
+native void RENDER_SCRIPT_CAMS(int render, int ease, int ease_time, int p3, int p4, int p5) = 0x03cd5ee0;
+native void _RESET_GAMEPLAY_CAM_HEADING_AND_PITCH() = 0x03cd6210;
+native void SET_CAM_ACTIVE_WITH_INTERP(int next, int now, int milliseconds, int ease_place, int ease_turn) = 0x03cd6440;
+
+const int DEFAULT_SCRIPTED_CAMERA = 0x019286a9;
+const float FIELD_OF_VIEW = 45.0;                // degrees
+
+func int make_camera(var[2] from, var[2] turn, float field_of_view, int is_active) {
+    int camera = CREATE_CAMERA_WITH_PARAMS(DEFAULT_SCRIPTED_CAMERA, from, turn, field_of_view, is_active, 2);
+    if (is_active != 0) {
+        SET_CAM_ACTIVE(camera, 1);
+        RENDER_SCRIPT_CAMS(1, 0, 0, 1, 0, 0);
+    }
+    return camera;
+}
+
+// From one place, turned up by the pitch and to the heading, in degrees.
+func int camera_at(var[2] from, float pitch, float heading) { return make_camera(from, position_of(radians(pitch), 0.0, radians(heading)), FIELD_OF_VIEW, 1); }
+
+func void drop_camera(int camera) {
+    _RESET_GAMEPLAY_CAM_HEADING_AND_PITCH();
+    RENDER_SCRIPT_CAMS(0, 0, 0, 1, 0, 0);
+    DESTROY_CAM(camera, 0);
+}
+
+// A place to look from and one to look at, in the world
+class Shot : object {
+    float x;
+    float y;
+    float z;
+    float at_x;
+    float at_y;
+    float at_z;
+    float field_of_view;                         // degrees
+}
+
+func int camera_of(Shot self, int is_active) {
+    float dx = self.at_x - self.x;
+    float dy = self.at_y - self.y;
+    var turn[2] = position_of(pitch_of(dx, dy, self.at_z - self.z), 0.0, GET_HEADING_FROM_VECTOR_2D(dx, dy));
+    return make_camera(position_of(self.x, self.y, self.z), turn, self.field_of_view, is_active);
+}
+
+// What is shown now, one shot after another
+class Director : object {
+    int camera;                                  // 0 for none
+    int next_camera;                             // that it moves to
+}
+
+func void drop_next_camera(Director self) {
+    if (self.next_camera != 0) {
+        DESTROY_CAM(self.next_camera, 0);
+        self.next_camera = 0;
+    }
+}
+
+func void show_shot(Director self, Shot shot) {
+    int before = self.camera;
+    drop_next_camera(self);
+    self.camera = camera_of(shot, 1);
+    if (before != 0) {
+        DESTROY_CAM(before, 0);
+    }
+}
+
+func void move_between(Director self, Shot from, Shot into, int milliseconds) {
+    show_shot(self, from);
+    self.next_camera = camera_of(into, 0);
+    SET_CAM_ACTIVE_WITH_INTERP(self.next_camera, self.camera, milliseconds, 0, 0);
+}
+
+// The game's own camera again
+func void stop_directing(Director self) {
+    drop_next_camera(self);
+    if (self.camera != 0) {
+        drop_camera(self.camera);
+        self.camera = 0;
+    }
+}

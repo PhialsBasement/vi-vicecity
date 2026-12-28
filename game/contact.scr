@@ -1,14 +1,17 @@
 // A contact's mission while the graph offers it: its entry on the map, which the game shows by itself (converter/build_offers.py), and the place that starts it.
 
-native void SET_MISSION_ENTRY(int name, int is_on) = 0x03cd6c10;                                 // as the steps of Rockstar's graph do (shared func_683785, func_1e468c)
-native void SET_ENTRY_FLAG(int name, int flag) = 0x03cd8a00;
-native void CLEAR_ENTRY_FLAG(int name, int flag) = 0x03cce580;
+native void _SET_DISCOVERED_CONTENT_LOCATION(int name, int is_on) = 0x03cd6c10;                                 // as the steps of Rockstar's graph do (shared func_683785, func_1e468c)
+native void _SET_STATE_FLAG_OF_CONTENT_LOCATION(int name, int flag) = 0x03cd8a00;
+native void _CLEAR_STATE_FLAG_OF_CONTENT_LOCATION(int name, int flag) = 0x03cce580;
 
 const int FIRST_STATE_FLAG = 7;                  // of an entry; 7 and 10 hide it
 const int LAST_STATE_FLAG = 11;
 const int STORY_FLAG = 8;                        // the map has it under Story (shared func_4aa839)
 const float CONTACT_REACHED = 1.3;               // metres
+const float CAR_REACHED = 5.0;                  // with the car that some missions are begun in
 const float CONTACT_LEFT = 8.0;                  // before the mission is offered again after it was not passed
+const float CITY_MIDDLE_X = 0.0;                 // a timelapse looks there, over the bay
+const float CITY_MIDDLE_Y = 15400.0;
 
 class Contact : object {
     float x;
@@ -18,9 +21,18 @@ class Contact : object {
     int map_entry;                               // the name of its entry
     int mission;                                 // the name of its script
     int is_shown;
+    int is_begun_in_car;                         // and in which, as the 64 bits of its model
+    var car;
     Launch launch;                               // 0 without one
     int waits_for_leaving;
+    PhoneCall call;                              // before it (stdlib/phone.scr), 0 until the mission is offered
+    int has_time;                                // it is played at this time of the day, the original's
+    int hour;
+    int minute;
+    Timelapse lapse;                             // to that time, 0 without one
 }
+
+const int STARTED = 5000;                        // milliseconds: what is offered so soon after the game began was offered before: its call is not made again
 
 func Contact make_contact(float x, float y, float z, int node, int map_entry, int mission) {
     Contact self = new Contact();
@@ -30,19 +42,69 @@ func Contact make_contact(float x, float y, float z, int node, int map_entry, in
     self.node = node;
     self.map_entry = map_entry;
     self.mission = mission;
-    REQUEST_STREAMED_TEXTURE_DICT(ICON_PICTURES, 0);
-    SET_MISSION_ENTRY(map_entry, 0);             // it may be on from before the script started again
+    REQUEST_STREAMED_TXD(ICON_PICTURES, 0);
+    _SET_DISCOVERED_CONTENT_LOCATION(map_entry, 0);             // it may be on from before the script started again
     return self;
+}
+
+func Contact begun_in(Contact self, var car) {
+    self.is_begun_in_car = 1;
+    self.car = car;
+    return self;
+}
+
+func Contact begun_at(Contact self, int hour, int minute) {
+    self.has_time = 1;
+    self.hour = hour;
+    self.minute = minute;
+    return self;
+}
+
+// He is in its mission, or on the way into it
+func bool is_contact_on(Contact self) { return self.launch != 0 || self.lapse != 0; }
+
+func void tick_lapse(Contact self) {
+    int now = tick_timelapse(self.lapse);
+    if (now == TIMELAPSE_READY) {
+        self.launch = launch_mission(self.mission);
+    }
+    if (now == TIMELAPSE_OVER) {
+        Timelapse none;
+        self.lapse = none;
+    }
+}
+
+func void begin_contact_mission(Contact self) {
+    show_entry(self, 0);
+    int time = time_here(self.hour, self.minute);
+    if (self.has_time != 0 && needs_timelapse(time / 60, time % 60)) {
+        self.lapse = begin_timelapse(self.x, self.y, self.z, CITY_MIDDLE_X, CITY_MIDDLE_Y, time / 60, time % 60);
+        return;
+    }
+    self.launch = launch_mission(self.mission);
+}
+
+func bool is_player_at(Contact self) {
+    var ped[2] = PLAYER_PED_ID();
+    bool drives = IS_PED_SITTING_IN_ANY_VEHICLE(ped) != 0;
+    if (self.is_begun_in_car == 0) {
+        return !drives && player_within(self.x, self.y, CONTACT_REACHED);
+    }
+    if (!drives || !player_within(self.x, self.y, CAR_REACHED)) {
+        return false;
+    }
+    var vehicle[2] = GET_VEHICLE_PED_IS_USING(ped, 0);
+    return same(GET_ENTITY_MODEL(load64(&vehicle, 0), load64(&vehicle, 8)), self.car) != 0;
 }
 
 // As s151c000 func_0f937 does for a mission of Rockstar's.
 func void make_story_entry(int map_entry) {
     int flag = FIRST_STATE_FLAG;
     while (flag <= LAST_STATE_FLAG) {
-        CLEAR_ENTRY_FLAG(map_entry, flag);
+        _CLEAR_STATE_FLAG_OF_CONTENT_LOCATION(map_entry, flag);
         flag += 1;
     }
-    SET_ENTRY_FLAG(map_entry, STORY_FLAG);
+    _SET_STATE_FLAG_OF_CONTENT_LOCATION(map_entry, STORY_FLAG);
 }
 
 func void show_entry(Contact self, int is_on) {
@@ -53,7 +115,7 @@ func void show_entry(Contact self, int is_on) {
     if (is_on != 0) {
         make_story_entry(self.map_entry);
     }
-    SET_MISSION_ENTRY(self.map_entry, is_on);
+    _SET_DISCOVERED_CONTENT_LOCATION(self.map_entry, is_on);
 }
 
 func void tick_contact_mission(Contact self) {
@@ -69,13 +131,38 @@ func void tick_contact_mission(Contact self) {
     self.waits_for_leaving = 1;
 }
 
+// What the contact says on the phone; only then is the mission offered. One that was offered before the save is not called about again.
+func PhoneCall call_before(int node) {
+    PhoneCall call = make_phone_call();
+    int k = 0;
+    while (call_line(node, k) != 0) {
+        add_call_line(call, call_line(node, k));
+        k += 1;
+    }
+    if (from_save && story_time() < STARTED) {
+        end_phone_call(call);
+    }
+    return call;
+}
+
 // is_free: the player is in the city and in nothing else of the story.
 func void tick_contact(Contact self, bool is_free) {
+    if (self.lapse != 0) {
+        tick_lapse(self);
+    }
     if (self.launch != 0) {
         tick_contact_mission(self);
+    }
+    if (is_contact_on(self)) {
         return;
     }
-    if (!is_free || !is_running(self.node)) {
+    if (self.call == 0 && is_free && is_offered(self.node)) {
+        self.call = call_before(self.node);
+    }
+    if (self.call != 0 && !tick_phone_call(self.call, is_free)) {
+        return;
+    }
+    if (!is_free || !is_offered(self.node)) {
         show_entry(self, 0);
         return;
     }
@@ -85,13 +172,12 @@ func void tick_contact(Contact self, bool is_free) {
         }
         return;
     }
-    if (HAS_STREAMED_TEXTURE_DICT_LOADED(ICON_PICTURES) != 0) {
+    if (HAS_STREAMED_TXD_LOADED(ICON_PICTURES) != 0) {
         show_entry(self, 1);
     }
     DRAW_LIGHT_WITH_RANGE(position_of(self.x, self.y, self.z + 0.6), 160, 116, 209, 3.0, 30.0);      // the original marker's purple
-    if (!player_within(self.x, self.y, CONTACT_REACHED) || IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
+    if (!is_player_at(self)) {
         return;
     }
-    show_entry(self, 0);
-    self.launch = launch_mission(self.mission);
+    begin_contact_mission(self);
 }

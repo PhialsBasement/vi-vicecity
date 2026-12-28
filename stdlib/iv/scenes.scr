@@ -1,0 +1,131 @@
+// Cutscenes and what is said in play. The mission's own file gives cutscene_of(name) and scene_of_line(voice, label).
+
+const int MOST_LINES = 16;                       // of one conversation
+const int PEOPLE_WAIT = 72000;                   // milliseconds from a cutscene's start on: then on without who is not here
+
+class IvScenes : object {
+    Cutscene plays;
+    int began_at;                                // it was asked for
+    int heard_since;                             // it plays, 0 before
+    Talk talk;
+    var lines;                                   // scenes, one after the other
+    int line_count;
+    int next_line;                               // MOST_LINES + 1: nothing is said
+}
+
+static IvScenes iv_scenes;
+
+func void iv_make_scenes() {
+    iv_scenes = new IvScenes();
+    iv_scenes.talk = new Talk();
+    iv_scenes.lines = box(s2049000[0xf84], MOST_LINES);
+}
+
+// The player waits where the script has put him, unless the scene is set somewhere else.
+func void iv_START_CUTSCENE_NOW(int name) {
+    if (iv_skips()) {
+        return;
+    }
+    IvThing player = iv_thing(THE_PLAYER);
+    iv_note_place(THE_PLAYER, player);
+    player.heading = GET_ENTITY_HEADING(PLAYER_PED_ID()) / RADIANS;
+    CLEAR_PED_TASKS_IMMEDIATELY(PLAYER_PED_ID(), 0, 1);
+    iv_scenes.plays = cutscene_of(name);
+    iv_scenes.began_at = GET_GAME_TIMER();
+    iv_scenes.heard_since = 0;
+    if (iv_scenes.plays.x == 0.0) {
+        place_cutscene(iv_scenes.plays, player.x, player.y + WORLD_Y, player.z + WORLD_Z);
+    }
+}
+
+func int iv_HAS_CUTSCENE_LOADED() { return iv_scenes.plays == 0 || iv_scenes.plays.step >= SCENE_PLAYING; }
+
+func int iv_HAS_CUTSCENE_FINISHED() {
+    return iv_scenes.plays == 0 && (iv_are_things_there() || GET_GAME_TIMER() - iv_scenes.began_at > PEOPLE_WAIT);
+}
+
+// How far a cutscene is, for what a script does meanwhile. One that is over, or was skipped, is past everything.
+const int CUTSCENE_IS_OVER = 100000000;          // milliseconds
+
+func int iv_GET_CUTSCENE_AUDIO_TIME_MS() {
+    if (iv_scenes.plays == 0) {
+        return CUTSCENE_IS_OVER;
+    }
+    if (iv_scenes.heard_since == 0) {
+        return 0;
+    }
+    return GET_GAME_TIMER() - iv_scenes.heard_since;
+}
+
+func void iv_tick_cutscene() {
+    if (iv_scenes.plays == 0) {
+        return;
+    }
+    if (iv_scenes.heard_since == 0 && iv_scenes.plays.step == SCENE_PLAYING) {
+        iv_scenes.heard_since = GET_GAME_TIMER();
+    }
+    iv_show_people(0);
+    if (tick_cutscene(iv_scenes.plays)) {
+        return;
+    }
+    Cutscene none;
+    iv_scenes.plays = none;
+    iv_note_black(0);
+    IvThing player = iv_look(THE_PLAYER);
+    if (player.car == 0 || player.rider.has_sat != 0) {
+        iv_move(THE_PLAYER, player);             // who still is to sit in a car is put there, not back where he stood
+    }
+    iv_draw_again(player);
+    give_control();
+    iv_show_people(1);
+}
+
+func void iv_end_cutscene() {
+    if (iv_scenes.plays != 0) {
+        end_cutscene(iv_scenes.plays);
+        give_control();
+        go_bright(SCENE_FADE);
+    }
+}
+
+func void iv_NEW_SCRIPTED_CONVERSATION() {
+    iv_scenes.line_count = 0;
+    iv_scenes.next_line = MOST_LINES + 1;
+}
+
+func void iv_ADD_LINE_TO_CONVERSATION(int speaker, int voice, int label, int p3, int p4) {
+    if (iv_scenes.line_count < MOST_LINES) {
+        aset(iv_scenes.lines, iv_scenes.line_count, scene_of_line(voice, label));
+        iv_scenes.line_count = iv_scenes.line_count + 1;
+    }
+}
+
+func void iv_START_SCRIPT_CONVERSATION(int p0, int p1) {
+    if (iv_skips()) {
+        return;
+    }
+    iv_scenes.next_line = 0;
+    iv_say_next();
+}
+
+func void iv_say_next() {
+    if (iv_scenes.next_line < iv_scenes.line_count) {
+        say(iv_scenes.talk, int(aget(iv_scenes.lines, iv_scenes.next_line)));
+        iv_scenes.next_line = iv_scenes.next_line + 1;
+    }
+}
+
+func int iv_IS_SCRIPTED_CONVERSATION_ONGOING() { return is_talking(iv_scenes.talk) || iv_scenes.next_line < iv_scenes.line_count; }
+
+func int iv_ABORT_SCRIPTED_CONVERSATION(int finishes_line) {
+    iv_NEW_SCRIPTED_CONVERSATION();
+    end_talk(iv_scenes.talk);
+    return 0;
+}
+
+func void iv_tick_talk() {
+    tick_talk(iv_scenes.talk);
+    if (!is_talking(iv_scenes.talk)) {
+        iv_say_next();
+    }
+}

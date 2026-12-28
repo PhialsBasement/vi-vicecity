@@ -23,9 +23,35 @@ CAST = {
     "csdiaz": ("cs_ricardo_diaz", "outfit_01"), "cs_dgoona": ("g_m_m_coa_cartel_00", "outfit_02"), "cs_dgoonb": ("g_m_m_coa_cartel_00", "outfit_03"),
     "cs_cgona": ("s_m_x_aa_privatesecurityhigh_00", "outfit_02"), "cs_servra": ("s_f_y_aa_waitingstaffformal_00", "outfit_02"),
     "cs_wfyg1": ("a_f_x_aa_daywearelegant_mixed_mixed_high_00", "outfit_01"), "cs_wfyg2": ("a_f_x_aa_yachtwear_mixed_mixed_mid_00", "outfit_01"),
+    # Cortez' missions: his waiter with the lobster, and a second guard
+    "cs_servrb": ("s_m_x_aa_waitingstaffformal_00", "outfit_01"), "cs_cgonb": ("s_m_x_aa_privatesecurityhigh_00", "outfit_03"),
+    # The bikers, the Count's works, Diaz, the Cubans, the Haitians, the film studio and Love Fist: our choices, by who they are in the original
+    "csbigm": ("g_m_m_finalchapter_ldr_00", "outfit_01"), "cs_mgoona": ("g_m_m_finalchapter_00", "outfit_02"), "cs_mserver": ("s_f_x_aa_bartenderdive_00", "outfit_01"),
+    "cskelly": ("a_m_o_aa_genpopretireecasual_mixed_mixed_mid_00", "outfit_01"), "cs_dgoonc": ("g_m_m_coa_cartel_00", "outfit_04"),
+    "cs_floozya": ("a_f_y_aa_nightlife_sexy_mixed_mid_00", "outfit_01"), "cs_floozyc": ("a_f_y_aa_nightlife_sexy_mixed_mid_00", "outfit_05"),
+    "cspapa": ("a_m_o_aa_genpopcuban_mixed_mixed_mid_00", "outfit_01"), "csumbto": ("a_m_x_aa_genpopcuban_casual_mixed_mid_00", "outfit_04"),
+    "csumbtowet": ("a_m_x_aa_genpopcuban_casual_mixed_mid_00", "outfit_04"), "cspepe": ("a_m_y_aa_genpopcuban_casual_mixed_mid_00", "outfit_01"),
+    "cspablo": ("a_m_y_aa_genpopcuban_casual_mixed_mid_00", "outfit_02"), "csapoulet": ("cs_swamp_witch", "outfit_00"),
+    "csjuggz": ("a_f_y_aa_nightlife_sexy_mixed_mid_00", "outfit_08"), "cs_cmraman": ("s_m_x_aa_photographer_00", "outfit_01"),
+    "cs_mporna": ("a_m_y_aa_nightlife_sexy_mixed_mid_00", "outfit_01"), "csdick": ("s_m_x_kl_musicianrock_00", "outfit_02"), "cspercy": ("s_m_x_kl_musicianrock_00", "outfit_03"),
+    "cscamj": ("a_m_x_aa_trailerpark_mixed_mixed_low_00", "outfit_04"), "psycho": ("a_m_x_aa_altfashion_nightlife_mixed_high_00", "outfit_01"),
+    # Those who sell the businesses: Maude of the ice cream factory, Doris and two drivers of the taxi firm, Dwaine and Jethro of the boatyard. Our choices too
+    "csmaude": ("a_f_o_aa_genpopretireecasual_mixed_mixed_mid_00", "outfit_01"), "csdoris": ("a_f_o_aa_genpopruralretiree_mixed_mixed_mid_00", "outfit_01"),
+    "cs_cdrivra": ("a_m_x_aa_trailerpark_mixed_mixed_low_00", "outfit_05"), "cs_cdrivrb": ("a_m_x_aa_trailerpark_mixed_mixed_low_00", "outfit_06"),
+    "csdwayn": ("a_m_x_ca_boatowner_casual_mixed_mid_00", "outfit_01"), "csjetro": ("a_m_x_ca_boatowner_casual_mixed_mid_00", "outfit_02"),
+    # Phil is GTA VI's own, the owner's choice. The rest are ours: Mercedes in another dress, Hilary the driver, two at the shooting range, two bikers, the film crew, Sonny's men at the end
+    "csphil": ("cs_phil_cassidy", "outfit_01"), "csmerc": ("cs_bianca_celestino", "outfit_00"), "cshlary": ("a_m_x_aa_trailerpark_mixed_mixed_low_00", "outfit_12"),
+    "cs_shootra": ("a_m_x_aa_trailerpark_mixed_mixed_low_00", "outfit_14"), "cs_shootrb": ("s_m_x_aa_cattlerancher_00", "outfit_04"),
+    "cs_bka": ("g_m_m_finalchapter_00", "outfit_05"), "cs_bkb": ("g_m_m_finalchapter_00", "outfit_06"),
+    "cs_crewa": ("s_m_x_aa_photographer_00", "outfit_03"), "cs_crewb": ("s_m_x_aa_photographer_00", "outfit_05"),
+    "m_y_gjam_lo_01": ("g_m_m_fap_02", "outfit_03"),       # a Haitian in his factory as it blows up
+    "cs_printra": ("a_m_x_aa_trailerpark_mixed_mixed_low_00", "outfit_16"), "cs_printrb": ("a_m_x_aa_trailerpark_mixed_mixed_low_00", "outfit_17"),
+    "cs_printrc": ("a_m_x_aa_trailerpark_mixed_mixed_low_00", "outfit_18"),          # of the print works
+    "cs_findead1": ("g_m_m_italian_mafia_00", "outfit_10"), "cs_findead2": ("g_m_m_italian_mafia_00", "outfit_12"), "cs_findead3": ("g_m_m_italian_mafia_00", "outfit_14"),
     # Back Alley Brawl. Lance is the owner's choice; the three cooks share a model, so each has his own by his name in the scene
     "csbuddy": ("cs_jerry_turner", 0xF7C6ED90), "cs_bounca": ("s_m_m_aa_bouncerhigh_00", "outfit_11"), "cs_floozyb": ("a_f_y_aa_nightlife_sexy_mixed_mid_00", "outfit_12"),
     "cs_chef1": ("s_m_x_aa_kitchenstaffcasual_00", "outfit_01"), "cs_chef2": ("s_m_x_aa_kitchenstaffcasual_00", "outfit_04"), "cs_chef3": ("s_m_x_aa_kitchenstaffcasual_00", "outfit_07")}
+CHANGED = ("csumbto",)                            # who has two models in one scene, before and after he gets wet: one of them is above or below the room
 NOBODY = (None, 0)                                # the script puts the player there
 
 
@@ -42,3 +68,11 @@ def look(actor):
     """joaat of its name"""
     name = part(actor)[1]
     return joaat(name) if isinstance(name, str) else name
+
+
+BY_SCRIPT = ("cstommy", "cstommy2", "somebody", "chef")      # roles that the scripts put people in
+
+
+def is_missing(actor):
+    """Somebody whom nobody plays: he would not be seen"""
+    return model(actor) is None and actor["name"].split("-")[0] not in BY_SCRIPT

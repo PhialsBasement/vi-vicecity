@@ -50,7 +50,7 @@ static size_t add_layout(ViBlock *s, const ViGeometry *g) {
 		s->data[layout + L_SIZES + STREAMS[i].slot] = STREAMS[i].size, s->data[layout + L_FORMATS + STREAMS[i].slot] = STREAMS[i].format;
 		offset += STREAMS[i].size * g->vertex_count;
 	}
-	vi_put32(s, layout + L_COUNT, g->vertex_count << 10 | stride / 4 << 4 | 1);
+	vi_put32(s, layout + L_COUNT, g->vertex_count << 10 | stride << 2 | 1);
 	return layout;
 }
 

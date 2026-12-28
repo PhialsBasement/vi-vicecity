@@ -1,0 +1,208 @@
+// Who sits where. thing.car, thing.rider.seat: where somebody is to sit; is_at_once: he does not walk there. It holds until something else is said, also for who is not here yet.
+// A companion, whom the script sent into a car as a passenger, never leaves his seat in GTA IV; who is thrown out here gets in again, and counts as sitting meanwhile.
+
+native void TASK_SHUFFLE_TO_NEXT_VEHICLE_SEAT(var[2] ped, var[2] vehicle, int p2) = 0x044c8410;
+native void ATTACH_ENTITY_TO_ENTITY(var[2] entity, var[2] target, int bone, var[2] offset, var[2] turn, int p5, int p6, int p7, int p8, int order) = 0x03c05b90;
+
+const int WHOLE_BODY = 0;                        // a bone, as most of Rockstar's calls have it
+const int TURN_ORDER = 2;
+
+func void iv_seat(int ped, int car, int seat, int is_at_once, int is_companion) {
+    IvThing thing = iv_thing(ped);
+    iv_stop(thing);
+    thing.car = car;
+    thing.rider.seat = iv_seat_for(ped, car, seat);
+    thing.rider.is_at_once = is_at_once;
+    if (ped == THE_PLAYER && thing.rider.seat == GUNNER_SEAT && iv_is_gunship(car)) {
+        thing.rider.is_at_once = 1;              // Rockstar's scripts too only put somebody there, nobody walks to it
+    }
+    thing.is_companion = is_companion;
+    if (iv_can_get_in(thing)) {
+        iv_get_in(thing);
+    }
+}
+
+func void iv_leave_seat(IvThing thing) {
+    iv_follow_car(thing);
+    thing.car = 0;
+    forget_seat(thing.rider);
+    thing.is_companion = 0;
+    thing.slides = 0;
+}
+
+func bool iv_can_get_in(IvThing thing) { return is_there(thing.made) && iv_is_real(thing.car); }
+
+// The rider with what is here by now
+func Rider iv_rider(IvThing thing) {
+    thing.rider.person = thing.made;
+    set_riders_car(thing.rider, iv_entity(thing.car));
+    // GTA IV's missions ask for seat 3 when they mean the one beside or behind the driver.
+    if (thing.rider.seat >= GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(iv_entity(thing.car))) {
+        thing.rider.seat = PASSENGER;
+    }
+    return thing.rider;
+}
+
+func void iv_get_in(IvThing thing) { go_to_seat(iv_rider(thing)); }
+
+func bool iv_sits_there(IvThing thing) { return iv_can_get_in(thing) && sits_in_seat(iv_rider(thing)); }
+
+func void iv_tick_seat(IvThing thing) {
+    if (thing.rider.has_sat != 0 && thing.is_companion == 0 && !iv_sits_there(thing)) {
+        iv_leave_seat(thing);                    // somebody threw him out: he does not come back
+        thing.does = NOTHING_TO_DO;
+        return;
+    }
+    if (iv_can_get_in(thing) && tick_rider(iv_rider(thing))) {
+        iv_slide_if_told(thing);
+    }
+}
+
+// Given no time to get in, he sits there at once: Phnom Penh '86 has the player in the helicopter so, 1 ms before it flies.
+const int TIME_TO_WALK = 100;                    // milliseconds
+
+func void iv_TASK_ENTER_CAR_AS_PASSENGER(int ped, int car, int milliseconds, int seat) {
+    int is_at_once = 0;
+    if (milliseconds >= 0 && milliseconds < TIME_TO_WALK) {
+        is_at_once = 1;
+    }
+    iv_seat(ped, car, seat, is_at_once, 1);
+}
+// Who is hidden is in his seat at once: that is how the original flies its toys, which have no door.
+func void iv_TASK_ENTER_CAR_AS_DRIVER(int ped, int car, int milliseconds) { iv_seat(ped, car, DRIVER, iv_thing(ped).is_hidden, 0); }
+func void iv_WARP_CHAR_INTO_CAR(int ped, int car) { iv_seat(ped, car, DRIVER, 1, 0); }
+func void iv_WARP_CHAR_INTO_CAR_AS_PASSENGER(int ped, int car, int seat) { iv_seat(ped, car, seat, 1, 1); }
+
+func void iv_CREATE_CHAR_INSIDE_CAR(int car, int kind, int model, int into) { iv_create_aboard(car, model, DRIVER, into); }
+func void iv_CREATE_CHAR_AS_PASSENGER(int car, int kind, int model, int seat, int into) { iv_create_aboard(car, model, seat, into); }
+
+func void iv_create_aboard(int car, int model, int seat, int into) {
+    int ped = iv_add_thing(A_PERSON, model, 0.0, 0.0, 0.0);
+    iv_put(into, ped);
+    IvThing thing = iv_thing(ped);
+    thing.car = car;
+    thing.rider.seat = seat;
+    thing.rider.is_at_once = 1;
+}
+
+// Somebody who is to sit in a car that is not here yet sits in it, as far as the script can tell.
+func bool iv_sits_unseen(IvThing thing) { return thing.car != 0 && thing.rider.is_at_once != 0 && thing.rider.has_sat == 0 && (thing == iv_look(THE_PLAYER) || !iv_can_get_in(thing)); }
+
+func int iv_IS_CHAR_SITTING_IN_ANY_CAR(int ped) {
+    IvThing thing = iv_look(ped);
+    if (iv_sits_unseen(thing) || (thing.rider.has_sat != 0 && thing.is_companion != 0) || (ped == THE_PLAYER && iv_flies_toy(thing))) {
+        return 1;
+    }
+    return iv_is_real(ped) && IS_PED_SITTING_IN_ANY_VEHICLE(iv_entity(ped)) != 0;
+}
+
+func int iv_IS_CHAR_IN_CAR(int ped, int car) {
+    IvThing thing = iv_look(ped);
+    if (thing.car == car && iv_sits_unseen(thing)) {
+        return 1;
+    }
+    return iv_is_real(ped) && iv_is_real(car) && IS_PED_SITTING_IN_VEHICLE(iv_entity(ped), iv_entity(car)) != 0;
+}
+
+func void iv_TASK_LEAVE_CAR(int ped, int car) {
+    if (ped == THE_PLAYER) {
+        iv_free_car();
+        iv_set_gunner(0);                        // before he is told to get out
+    }
+    iv_stop(iv_thing(ped));
+    if (ped == THE_PLAYER) {
+        iv_let_player_out();
+    } else if (iv_is_real(ped)) {
+        tell_to_get_out(iv_look(ped).way_out, iv_entity(ped));
+    }
+}
+
+// From the seat beside the driver's to that one. A task of GTA VI's.
+func void iv_slide_over(IvThing thing) {
+    thing.slides = 1;
+    if (iv_sits_there(thing)) {
+        iv_slide_if_told(thing);
+    }
+}
+
+func void iv_slide_if_told(IvThing thing) {
+    if (thing.slides == 0) {
+        return;
+    }
+    TASK_SHUFFLE_TO_NEXT_VEHICLE_SEAT(entity_of(thing.made), iv_entity(thing.car), 0);
+    iv_leave_seat(thing);
+}
+
+// Which car it is that somebody uses; one of the street gets a number.
+func void iv_GET_CAR_CHAR_IS_USING(int ped, int into) {
+    if (!iv_is_real(ped) || !IS_PED_SITTING_IN_ANY_VEHICLE(iv_entity(ped))) {
+        iv_put(into, 0);
+        return;
+    }
+    var car[2] = GET_VEHICLE_PED_IS_USING(iv_entity(ped), 0);
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        if (iv_look(i).kind == A_CAR && iv_is_real(i) && iv_is_same(iv_entity(i), car)) {
+            iv_put(into, i);
+            return;
+        }
+        i += 1;
+    }
+    iv_put(into, iv_add_car_of_street(car));
+}
+
+func bool iv_is_same(var[2] one, var[2] other) { return same(load64(&one, 0), load64(&other, 0)) != 0 && same(load64(&one, 8), load64(&other, 8)) != 0; }
+
+func int iv_add_car_of_street(var[2] car) {
+    int number = iv_add_thing(A_CAR, 0, 0.0, 0.0, 0.0);
+    Made made = new Made();
+    made.lo = load64(&car, 0);
+    made.hi = load64(&car, 8);
+    made.is_done = 1;
+    IvThing thing = iv_look(number);
+    thing.made = made;
+    thing.has_appeared = 1;
+    thing.is_let_go = 1;                         // it stays the game's
+    return number;
+}
+
+// Fastened to a car, standing. The angles that he may turn by are not used.
+func void iv_ATTACH_PED_TO_CAR(int ped, int car, int bone, float x, float y, float z, float turn, float most_turn, int p8, int p9) {
+    IvThing thing = iv_thing(ped);
+    iv_stop(thing);
+    thing.tied_to = car;
+    thing.goal_x = x;
+    thing.goal_y = y;
+    thing.goal_z = z;
+}
+
+native void DETACH_ENTITY(var[2] entity, int p1, int p2) = 0x03c071e0;
+
+func void iv_DETACH_PED(int ped, int p1) {
+    iv_thing(ped).tied_to = 0;
+    if (iv_is_real(ped)) {
+        DETACH_ENTITY(iv_entity(ped), 1, 1);
+    }
+}
+
+// Whether he sits in a car of this model of GTA IV's: one of the mission's, or one of the street that is the same here
+func int iv_IS_CHAR_IN_MODEL(int ped, int model) {
+    if (!iv_is_real(ped) || !IS_PED_SITTING_IN_ANY_VEHICLE(iv_entity(ped))) {
+        return 0;
+    }
+    IvThing part = new IvThing();
+    part.model = model;
+    give_part(part, 1);
+    var here = part.stand_in;
+    return same(GET_ENTITY_MODEL(iv_body_of(ped)), here);
+}
+
+native var GET_ENTITY_MODEL(var[2] entity) = 0x03c0a460;        // 64 bits
+
+func void iv_tick_tie(IvThing thing) {
+    if (!iv_is_real(thing.tied_to)) {
+        return;
+    }
+    ATTACH_ENTITY_TO_ENTITY(entity_of(thing.made), iv_entity(thing.tied_to), WHOLE_BODY, position_of(thing.goal_x, thing.goal_y, thing.goal_z), position_of(0.0, 0.0, 0.0), 0, 0, 0, 0, TURN_ORDER);
+    thing.tied_to = 0;
+}

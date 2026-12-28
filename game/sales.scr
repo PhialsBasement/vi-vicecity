@@ -1,0 +1,64 @@
+// The properties for sale in the story (stdlib/business.scr). Each is a node of the graph: the graph puts it on sale, buying it finishes the node, and so the save has it and what
+// follows it begins.
+
+const float SALE_NEAR = 70.0;                    // metres: a little more than its sign is seen from
+
+class Sale : object {
+    int node;
+    Business business;
+    int is_his;                                  // bought just now: the graph says so a little later
+}
+
+func Sale make_sale(int node, Business business) {
+    Sale self = new Sale();
+    self.node = node;
+    self.business = business;
+    return self;
+}
+
+class Sales : object {
+    var list;
+    int is_one_on;                               // he is buying one
+}
+
+func Sales make_sales() {
+    Sales self = new Sales();
+    self.list = box(Sale, sale_count());
+    int i = 0;
+    while (i < sale_count()) {
+        aset_ref(self.list, i, sale_at(i));
+        i += 1;
+    }
+    return self;
+}
+
+func bool is_sold(Sale self) { return self.is_his != 0 || is_finished(self.node); }
+
+func void tick_sale(Sale self, bool may_buy) {
+    Business business = self.business;
+    if (!is_buying(business) && (!player_within(business.x, business.y, SALE_NEAR) || is_sold(self))) {
+        hide_business(business);
+        return;
+    }
+    if (tick_business(business, players_object, is_offered(self.node), may_buy)) {
+        self.is_his = 1;
+        pass_node(self.node);
+    }
+}
+
+// may_buy: he is on no mission
+func void tick_sales(Sales self, bool may_buy) {
+    if (!is_graph_known()) {
+        return;
+    }
+    self.is_one_on = 0;
+    int i = 0;
+    while (i < sale_count()) {
+        Sale sale = aget(self.list, i);
+        tick_sale(sale, may_buy);
+        if (is_buying(sale.business)) {
+            self.is_one_on = 1;
+        }
+        i += 1;
+    }
+}

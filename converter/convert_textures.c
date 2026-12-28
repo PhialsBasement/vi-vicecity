@@ -1,5 +1,6 @@
 // Puts every texture that the converted models use into one texture store of GTA VI.
 // usage: convert_textures UNPACKED OUT NAME      reads OUT/textures.tsv, writes OUT/NAME.ttpf
+// A texture of the dictionary `paint` is in no file: it is one colour, which is its name, such as ab9276.
 #include "iv_file.h"
 #include "vi_names.h"
 #include "iv_glow.h"
@@ -45,6 +46,14 @@ static void use_texture(Item *item, const IvTexture *texture, void (*use)(Item *
 	use(item, &glow, given), free(glow.data);
 }
 
+static void use_paint(Item *item, void (*use)(Item *, const IvTexture *, void *), void *given) {
+	enum { SIDE = 16 };
+	static uint8_t pixels[SIDE * SIDE][4];
+	uint32_t colour = strtoul(item->name, NULL, 16);
+	for (int i = 0; i < SIDE * SIDE; i++) pixels[i][0] = colour, pixels[i][1] = colour >> 8, pixels[i][2] = colour >> 16, pixels[i][3] = 255;
+	use(item, &(IvTexture){.width = SIDE, .height = SIDE, .levels = 1, .format = IV_BGRA8, .data = pixels[0], .size = sizeof pixels}, given);
+}
+
 // Calls `use` with each texture that is in the list, dictionary by dictionary.
 static void each_texture(Items *items, const char *unpacked, void (*use)(Item *, const IvTexture *, void *), void *given) {
 	for (uint32_t i = 0; i < items->count;) {
@@ -54,6 +63,10 @@ static void each_texture(Items *items, const char *unpacked, void (*use)(Item *,
 		const char *problem;
 		IvTextures textures;
 		while (end < items->count && !strcmp(items->items[end].dictionary, items->items[i].dictionary)) end++;
+		if (!strcmp(items->items[i].dictionary, "paint")) {
+			for (; i < end; i++) use_paint(&items->items[i], use, given);
+			continue;
+		}
 		snprintf(path, sizeof path, "%s/wtd/%s.wtd", unpacked, items->items[i].dictionary);
 		uint8_t *file = iv_file_read(path, &size);
 		if (file && iv_textures_read(&textures, file, size, &problem)) {

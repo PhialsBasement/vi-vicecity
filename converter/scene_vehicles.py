@@ -5,9 +5,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+import described
 import scene_things
 from iv_skeleton import rotate
 
+DRIVEN = "car-0"                 # in a recorded drive of a described mission: the car is the scene's until its end
 DOORS_AND_WHEELS = {"door_lf": "door_dside_f", "door_rf": "door_pside_f", "door_lr": "door_dside_r", "door_rr": "door_pside_r",
                     "whel_lf": "wheel_lf", "whel_rf": "wheel_rf", "whel_lr": "wheel_lr", "whel_rr": "wheel_rr"}
 
@@ -29,6 +31,12 @@ STAND_INS = {
     "admiral": StandIn("schafter3", (0.0, 0.0, -0.12), DOORS_AND_WHEELS, False, 0, False, 4.5),      # its origin is 0.69 m over the road, the stand-in's 0.57
     "bobber": StandIn("nightblade2", (0.0, 0.0, 0.05), {}, False, 0, False),                      # 0.50 and 0.55 m
     "infernus": StandIn("infernus2", (0.0, 0.0, 0.05), DOORS_AND_WHEELS, False, 0, False)}      # Lance's: 0.49 and 0.54 m
+
+TAXI_PAINT = 0x56C55834          # of stanierg2: the one that parked_cars.py gives cabs, not the police's
+for SLOT, MODEL in described.scene_cars().items():
+    STAND_INS[SLOT] = StandIn(MODEL, (0.0, 0.0, described.origins()[SLOT][1]), DOORS_AND_WHEELS, False, TAXI_PAINT)
+for SLOT, (MODEL, UP) in described.origins().items():
+    STAND_INS.setdefault(SLOT, StandIn(MODEL, (0.0, 0.0, UP), DOORS_AND_WHEELS if described.has_wheels(SLOT) else {}, False, 0, False))
 
 
 @dataclass
@@ -54,5 +62,5 @@ def in_scene(description, arrays):
         own = arrays[actor["name"] + "/rotations"].astype(float)
         bones = {theirs: scene_things.one_way_round(own[:, names.index(ours)]) for ours, theirs in stand_in.bones.items() if ours in names}
         places = body.places + rotate(body.turns, np.array([stand_in.origin]))
-        found.append(Vehicle(actor["name"], stand_in.model, places, body.turns, bones, stand_in.engine_runs, stand_in.preset, stand_in.is_made, stand_in.drives_for))
+        found.append(Vehicle(actor["name"], stand_in.model, places, body.turns, bones, stand_in.engine_runs, stand_in.preset, stand_in.is_made, None if actor["name"] == DRIVEN else stand_in.drives_for))
     return found

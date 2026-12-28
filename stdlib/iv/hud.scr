@@ -1,0 +1,147 @@
+// What GTA IV's scripts draw on the screen: bars, counters and their names. GTA VI's scripts can draw pictures, but no text in a font of ours and no plain box. So each name and
+// each of the original's pictures is a picture of ours in vc_screen, which the converters make; white, to be painted in the text's colour; the mission's own file gives
+// picture_of(name). A number is put together from the letters that show a mission's reward (passed.scr).
+
+const int PLAIN = 0;                             // the original's number for a box without a picture
+const int PLAIN_PICTURE = 0xde8c4552;            // joaat vc_plain: white, painted in the box's colour
+const float NAME_WIDTH = 0.1333333;              // of a picture with a name: 512 by 64 pixels of a screen of 3840 by 2160, its text at the left and at the top
+const float NAME_HEIGHT = 0.0296296;
+const float LINE_HEIGHT = 0.0592592;             // of a headline's picture, 3840 by 128
+const float DIGIT_WIDTH = 0.0166667;             // half the size of the reward's
+const float DIGIT_HEIGHT = 0.0296296;
+const float DIGIT_WAY = 0.0098;
+const float TOO_MANY = 1000000.0;
+
+class IvHud : object {
+    PassedScreen digits;                         // has the letters' pictures
+    int red;                                     // of the next text
+    int green;
+    int blue;
+    int strength;
+    int is_centred;                              // the next text is, with its middle at its place
+    int elsewhere_in;                            // in this frame scripts draw on a television of the original's map
+}
+
+static IvHud iv_hud;
+
+func void iv_SET_TEXT_COLOUR(int red, int green, int blue, int strength) {
+    iv_ask_for_pictures();
+    iv_hud.red = red;
+    iv_hud.green = green;
+    iv_hud.blue = blue;
+    iv_hud.strength = strength;
+}
+
+func void iv_SET_TEXT_CENTRE(int is_centred) {
+    iv_ask_for_pictures();
+    iv_hud.is_centred = is_centred;
+}
+
+func void iv_ask_for_pictures() {
+    if (iv_hud == 0) {
+        iv_hud = new IvHud();
+        iv_hud.digits = new PassedScreen();
+        set_letters(iv_hud.digits);
+        REQUEST_STREAMED_TXD(WORDS, 0);
+    }
+}
+
+// Screens in the original's map, such as the clock of a bomb. Ours are not to be drawn on; on the player's own screen it would be black.
+const int A_TELEVISION = 1;
+
+func void iv_GET_SCRIPT_RENDERTARGET_RENDER_ID(int into) { iv_put(into, A_TELEVISION); }
+
+func void iv_SET_TEXT_RENDER_ID(int screen) {
+    iv_ask_for_pictures();
+    iv_hud.elsewhere_in = 0;
+    if (screen == A_TELEVISION) {
+        iv_hud.elsewhere_in = GET_FRAME_COUNT();
+    }
+}
+
+func void iv_DRAW_RECT(float x, float y, float width, float height, int red, int green, int blue, int strength) {
+    iv_DRAW_SPRITE(PLAIN, x, y, width, height, 0.0, red, green, blue, strength);
+}
+
+func bool iv_can_draw() {
+    iv_ask_for_pictures();
+    if (HAS_STREAMED_TXD_LOADED(WORDS) == 0 || iv_hud.elsewhere_in == GET_FRAME_COUNT()) {
+        return false;
+    }
+    SET_TEXT_RENDER_ID(GET_DEFAULT_SCRIPT_RENDERTARGET_RENDER_ID());
+    return true;
+}
+
+func void iv_paint_picture(int name, float x, float y, float width, float height, int red, int green, int blue, int strength) {
+    _DRAW_SCRIPT_SPRITE_WITH_UV(WORDS, name, x, y, width, height, 0.0, red, green, blue, strength, 0.0, 0.0, 1.0, 1.0);
+}
+
+func int iv_LOAD_TXD(int name) {
+    iv_ask_for_pictures();
+    return 1;
+}
+
+func int iv_GET_TEXTURE(int dictionary, int name) { return picture_of(name); }
+
+func void iv_DRAW_SPRITE(int picture, float x, float y, float width, float height, float turn, int red, int green, int blue, int strength) {
+    if (width <= 0.0 || !iv_can_draw()) {
+        return;
+    }
+    int name = picture;
+    if (picture == PLAIN) {
+        name = PLAIN_PICTURE;
+    }
+    iv_paint_picture(name, x, y, width, height, red, green, blue, strength);
+}
+
+func void iv_DISPLAY_TEXT(float x, float y, int text) {
+    iv_ask_for_pictures();
+    if (iv_hud.is_centred != 0) {                // in the middle: a headline, whose picture is as wide as the screen
+        iv_hud.is_centred = 0;
+        if (iv_can_draw() && picture_of(text) != 0) {
+            iv_paint_picture(picture_of(text), x, y + LINE_HEIGHT / 2.0, 1.0, LINE_HEIGHT, iv_hud.red, iv_hud.green, iv_hud.blue, iv_hud.strength);
+        }
+        return;
+    }
+    if (iv_can_draw() && picture_of(text) != 0) {
+        iv_paint_picture(picture_of(text), x + NAME_WIDTH / 2.0, y + NAME_HEIGHT / 2.0, NAME_WIDTH, NAME_HEIGHT, iv_hud.red, iv_hud.green, iv_hud.blue, iv_hud.strength);
+    }
+}
+
+// The texts of the original that hold a number: one with a 0 before it, one without
+const int WITH_ZERO = 0xbcdb2c1d;                // joaat cp_time_zero
+
+func void iv_DISPLAY_TEXT_WITH_NUMBER(float x, float y, int text, int number) {
+    if (!iv_can_draw() || number < 0 || float(number) > TOO_MANY) {
+        return;
+    }
+    int step = 1;
+    int digits = 1;
+    while (number / step >= 10) {
+        step = step * 10;
+        digits += 1;
+    }
+    if (text == WITH_ZERO) {
+        digits += 1;
+    }
+    float at = x;
+    if (iv_hud.is_centred != 0) {
+        at = x - float(digits) * DIGIT_WAY / 2.0;
+        iv_hud.is_centred = 0;
+    }
+    if (text == WITH_ZERO) {
+        at = iv_draw_digit(0, at, y);
+    }
+    while (step > 0) {
+        at = iv_draw_digit(number / step % 10, at, y);
+        step = step / 10;
+    }
+}
+
+// Where the next one begins
+func float iv_draw_digit(int digit, float x, float y) {
+    float middle = x + DIGIT_WIDTH / 2.0;
+    iv_paint_picture(int(aget(iv_hud.digits.edges, digit)), middle, y + DIGIT_HEIGHT / 2.0, DIGIT_WIDTH, DIGIT_HEIGHT, 255, 255, 255, 255);
+    iv_paint_picture(int(aget(iv_hud.digits.letters, digit)), middle, y + DIGIT_HEIGHT / 2.0, DIGIT_WIDTH, DIGIT_HEIGHT, iv_hud.red, iv_hud.green, iv_hud.blue, iv_hud.strength);
+    return x + DIGIT_WAY;
+}

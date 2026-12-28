@@ -1,0 +1,62 @@
+// What blows up in a cutscene, each blast at its time and place; and a building of the map that lies in ruins from the last one on. converter/states.tsv has the buildings, each whole and
+// ruined, of which the map shows what is asked for by its 64-bit name.
+
+native void ADD_EXPLOSION(var[2] at, int kind, float strength, int is_heard, int is_unseen, float shakes) = 0x03c04930;
+
+const int GRENADE_BLAST = 0;
+const float WHOLE_BLAST = 1.0;                   // GTA IV has the radius in metres there, GTA VI a share
+const int COLLAPSES_AFTER = 400;                 // milliseconds from the last blast: its fire hides the change
+
+class Blast : object {
+    int at_time;                                 // milliseconds from the scene's beginning
+    float x;
+    float y;
+    float z;
+    int is_done;
+    Blast next;
+}
+
+func void add_blast(Cutscene scene, int at_time, float x, float y, float z) {
+    Blast blast = new Blast();
+    blast.at_time = at_time;
+    blast.x = x;
+    blast.y = y;
+    blast.z = z;
+    blast.next = scene.blasts;
+    scene.blasts = blast;
+    if (at_time > scene.last_blast) {
+        scene.last_blast = at_time;
+    }
+}
+
+func void ruin_in_scene(Cutscene scene, var whole, var ruined) {
+    scene.whole = whole;
+    scene.ruined = ruined;
+}
+
+func void swap_map(var hidden, var shown) {
+    REMOVE_IPL_HASH(hidden);
+    REQUEST_IPL_HASH(shown);
+}
+
+func void ruin_building(Cutscene scene) {
+    if (scene.whole != 0) {
+        swap_map(scene.whole, scene.ruined);
+        scene.whole = 0;
+    }
+}
+
+func void tick_blasts(Cutscene scene) {
+    int passed = GET_GAME_TIMER() - scene.plays_since;
+    Blast blast = scene.blasts;
+    while (blast != 0) {
+        if (blast.is_done == 0 && passed >= blast.at_time) {
+            blast.is_done = 1;
+            ADD_EXPLOSION(position_of(blast.x, blast.y, blast.z), GRENADE_BLAST, WHOLE_BLAST, 1, 0, 1.0);
+        }
+        blast = blast.next;
+    }
+    if (passed >= scene.last_blast + COLLAPSES_AFTER) {
+        ruin_building(scene);
+    }
+}

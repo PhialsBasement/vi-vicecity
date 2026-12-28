@@ -11,15 +11,25 @@ import 0xc3607fd5 as s2a7e000;
 import 0xe435bf6c as scriptbase;
 
 include "common.scr";
+include "numbers.scr";
+include "world.scr";
 include "scenes.scr";
+include "blasts.scr";
+include "cameras.scr";
 include "actors.scr";
+include "riders.scr";
+include "cars.scr";
+include "police.scr";
 include "clothes.scr";
 include "talk.scr";
+include "phone.scr";
 include "weapons.scr";
 include "companion.scr";
 include "passed.scr";
+include "arrows.scr";
+include "pickups.scr";
 
-native int GET_ALT_GAME_TIMER() = 0x03e857d0;
+native int _GET_GAME_TIMER_NON_SCALED_CLIPPED() = 0x03e857d0;
 
 const int MISSION_FLAGS = 16;                    // as finalecontinue, their smallest, has
 const int MISSION_KIND = 0;                      // 2 would show the mission's name as the script begins (s35b000 func_0b6e2): ours have a scene first
@@ -234,7 +244,7 @@ func void change_stage(var self, int stage) {
 }
 
 func void begin_stage(var self) {
-    self.u32_18 = GET_ALT_GAME_TIMER();
+    self.u32_18 = _GET_GAME_TIMER_NON_SCALED_CLIPPED();
     tell_changed(self);
     if (int(self.u32_10) != NO_STAGE) {
         tell_begun(self);
@@ -269,7 +279,7 @@ func void control_go(var self, var stage, var at_checkpoint, var later, var no_b
         begin_stage(self);
         return;
     }
-    self.u32_18 = GET_ALT_GAME_TIMER();
+    self.u32_18 = _GET_GAME_TIMER_NON_SCALED_CLIPPED();
     tell_changed(self);
     put(self, CONTROL_NEW);
     if (int(self.u32_10) != NO_STAGE) {

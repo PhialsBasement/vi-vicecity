@@ -1,0 +1,37 @@
+// GTA IV's natives on our library, for missions made by converter/translate_mission.py. iv_NAME does what NAME does in GTA IV's scripts; places are in GTA IV's
+// coordinates and headings in degrees. people, cars, blips and cameras are numbers. `into` and `to_x`: where a result goes, a number of a register.
+// A function iv_NAME_goes_on: NAME takes some frames here, and the translated script waits while it says so.
+
+include "../money.scr";
+include "registers.scr";
+include "numbers.scr";
+include "screen.scr";
+include "things.scr";
+include "health.scr";
+include "gunners.scr";
+include "player.scr";
+include "people.scr";
+include "orders.scr";
+include "tasks.scr";
+include "fighters.scr";
+include "seats.scr";
+include "arms.scr";
+include "holsters.scr";
+include "bodies.scr";
+include "animations.scr";
+include "carriers.scr";
+include "cars.scr";
+include "engines.scr";
+include "objects.scr";
+include "loads.scr";
+include "pickups.scr";
+include "blips.scr";
+include "checkpoints.scr";
+include "controls.scr";
+include "cameras.scr";
+include "scenes.scr";
+include "sounds.scr";
+include "hud.scr";
+include "world.scr";
+include "by_hand.scr";
+include "stages.scr";

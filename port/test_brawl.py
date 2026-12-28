@@ -1,4 +1,8 @@
 """Back Alley Brawl played through (mission_world.py), then how it fails: PART=run, afraid, lance, left or late; run is the whole of it.
+PART=retry STAGE=name tests a translated script that begins as if Retry had brought the player to that stage (the last argument of translate_mission.py).
+
+VERSION=translated tests the one that converter/translate_mission.py makes of the original's script. Where that one does something else than the one made by hand, on purpose, it is
+in DIFFERENT below, and each such place prints it.
 
 usage: as test_story.py, and MISSION_BIN=vc_back_alley_brawl.bin MISSION_ASM=vc_back_alley_brawl.sasm BLIPS_JSON=blips.json python3 test_brawl.py"""
 import os
@@ -7,7 +11,13 @@ import mission_world
 from mission_world import *
 from rpf9_namehash import name_hash
 
-PART = os.environ.get('PART', 'run')
+PART, IS_TRANSLATED = os.environ.get('PART', 'run'), os.environ.get('VERSION') == 'translated'
+DIFFERENT = {'armed': 'Lance has a Colt as well, as in the original', 'watched': 'the original looks at nobody for 6 s after the attack begins: the player and Lance are on the run'}
+WATCHES_AFTER = 6000 // FRAME                    # frames
+def differs(what):
+    """Whether the translated version is under test, which does this in another way"""
+    if IS_TRANSLATED: print('      differs: ' + DIFFERENT[what])
+    return IS_TRANSLATED
 def model(name): return int.from_bytes(name_hash(name), 'little')
 def here(x, y, z): return x, y + 15200, z - 0.7                        # the original's places in our world
 COOK, LANCE, INFERNUS = (model(n) for n in ('s_m_x_aa_kitchenstaffcasual_00', 'cs_jerry_turner', 'infernus2'))
@@ -51,6 +61,20 @@ def end():
     print('ALL AS EXPECTED' if not FAILED else 'FAILED: %d' % len(FAILED)); sys.exit(bool(FAILED))
 def shows(label, seconds): return until(lambda: label in W.shown, seconds)
 
+# Retry: how each stage shows that it has begun; what the player sees or hears first
+FIRST_SIGNS = {'to_malibu': 'LAW2_6', 'pauls_scene': 'law_2b', 'to_chef': 'LAW2_7', 'meet_chef': 'law_t_look', 'fist_fight': 'fights', 'lances_scene': 'law_2c', 'to_lances_car': 'law_t_way',
+               'to_gun_shop': 'law_t_heat', 'gun_shop': 'LAW3_11', 'to_hotel': 'LAW2_10', 'at_hotel': 'law_come'}
+IN_CAR = {'to_gun_shop', 'gun_shop', 'to_hotel', 'at_hotel'}
+if PART == 'retry':
+    STAGE = os.environ['STAGE']; sign = FIRST_SIGNS[STAGE]; signs = lambda: W.shown + W.played + [t[0] for t in W.tasks]
+    expect('Retry at %s goes on with %s' % (STAGE, sign), until(lambda: sign in signs(), 40), True)
+    before_it = {s for s in FIRST_SIGNS.values()} - {sign}; expect('and with nothing of the other stages', sorted(before_it & set(signs())), [])
+    play(2); expect('the picture is bright', W.is_black, False)
+    if STAGE in IN_CAR:
+        car = all_of(INFERNUS)[0]; expect('he and Lance sit in the car', (W.things[W.PLAYER]['car'], W.things[all_of(LANCE)[0]]['car']), (car, car))
+    if STAGE == 'at_hotel': expect('and the mission is passed', until(lambda: is_passed(), 60), True)
+    expect('nothing failed', m.failed, []); end()
+
 expect("Ken's scene plays at 18:40, then the way to the Malibu is told, with the clock put back", (shows('LAW2_6', 80), W.played, W.clocks[0], W.clock, W.is_black), (True, ['law_2a'], (18, 40), (12, 0), False))
 play(5); G.pos = MALIBU; expect("at the Malibu Kent Paul's scene plays, at the hour that it is", (until(lambda: 'law_2b' in W.played, 20), W.clock), (True, (12, 0)))
 expect('then the chef is to be found', (shows('LAW2_7', 100), W.is_black, W.cameras, W.blips), (True, False, set(), 1))
@@ -74,18 +98,21 @@ cooks, lance, car = [n for n in all_of(COOK) if n != chef], all_of(LANCE)[0], al
 expect('three more cooks, each with his own look; none of them, nor Lance, is seen while it plays', (len(cooks), {*cooks, lance} <= W.hidden), (3, True))
 expect('the Infernus is white', W.mods, [WHITE])
 expect('"This way!"', (until(lambda: W.played[-1] == 'law_t_way', 60), W.hidden), (True, set()))
-expect('all are armed as in the original', sorted(W.given), sorted([(W.PLAYER, COLT), (cooks[0], CLEAVER), (cooks[1], KNIFE), (cooks[2], CLEAVER)]))
+expect('all are armed as in the original', sorted(W.given), sorted([(W.PLAYER, COLT), (cooks[0], CLEAVER), (cooks[1], KNIFE), (cooks[2], CLEAVER)] + ([(lance, COLT)] if differs('armed') else [])))
+play(20); expect("after Lance's scene the player holds the Colt", hex(W.in_hand), hex(COLT))
 expect('and Lance runs to the corner', W.goes[-1], (lance, tuple(round(v, 3) for v in CORNER)))
 W.tasks.clear(); play(40); expect('the cooks attack', sorted(W.tasks), sorted(('fights', c, W.PLAYER) for c in cooks))
 expect('and no gun scares them off', set(cooks) <= W.brave, True); expect('Lance runs', W.speeds, {(lance, SPRINT)})
 expect('Lance and his car are on the map, and it is locked', (W.blips, W.locked[-1], W.things[car]['frozen']), (2, 1, 1))
 if PART == 'lance':
+    if differs('watched'): play(WATCHES_AFTER)
     W.things[lance]['dead'] = True; play(3); expect('Lance dead: failed', m.failed[:1], ['COK2_26']); end()
 if PART == 'late':
     LANCE_IS_LATE = 60                                # seconds, as in the script
     play(int((LANCE_IS_LATE - 10) * 1000 / FRAME)); expect('10 s before the minute is over he is still on his way', W.things[lance]['car'], 0)
     play(int(12 * 1000 / FRAME)); expect('held up for a minute, he sits in the car all the same', (W.things[lance]['car'], 'NE_IN_CAR' in W.shown, m.failed), (car, True, [])); end()
 W.fighting.clear(); W.tasks.clear(); play(45); expect('cooks who stop are sent at him again', sorted(W.tasks), sorted(('fights', c, W.PLAYER) for c in cooks))
+if differs('watched'): play(WATCHES_AFTER)
 W.put(lance, CORNER); play(3); expect('from the corner he runs to the car', W.goes[-1], (lance, tuple(round(v, 3) for v in here(867.269, -115.923, 5.519))))
 W.put(lance, here(866, -113, 5)); W.tasks.clear(); play(3); expect('and gets in as a passenger', W.tasks, [('gets in', lance, car, 0)])
 play(3); expect('then the player is to get in, and the car is open', ('NE_IN_CAR' in W.shown, W.locked[-1]), (True, 0))

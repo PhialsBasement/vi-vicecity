@@ -1,0 +1,190 @@
+// Weapons, by Vice City NextGen's numbers. The mission's own file gives weapon_of(number), from its description, for one that is not in the list here.
+
+const int UNARMED_IV = 0;
+const int BAT_IV = 1;
+const int POOL_CUE_IV = 2;
+const int KNIFE_IV = 3;
+const int GRENADE_IV = 4;
+const int COLT_IV = 7;
+const int SHOTGUN_IV = 10;
+const int MICRO_SMG_IV = 12;
+const int SMG_IV = 13;
+const int RIFLE_IV = 14;
+const int CARBINE_IV = 15;
+const int SNIPER_IV = 16;
+const int EAGLE_IV = 9;                          // these three have a stand-in from the mission's own file
+const int SECOND_SNIPER_IV = 17;
+const int CAMERA_IV = 45;
+const int CLEAVER_IV = 23;
+const int CLAW_HAMMER_IV = 43;
+const int HAMMER_IV = 1001;                      // numbers of ours: weapons that GTA IV's script only has as something to pick up
+const int MARKSMAN_IV = 1002;
+const int UNARMED = 0x5595784f;                  // joaat weaponspec_unarmed_default and so on
+const int BAT = 0x29e48687;
+const int KNIFE = 0x6b992eee;
+const int COLT = 0x362c337e;
+const int SHOTGUN = 0xf238661c;
+const int MICRO_SMG = 0x241c85a2;
+const int SMG = 0x9b877501;
+const int RIFLE = 0x5dd5e66d;
+const int CLEAVER = 0xd5b28de0;
+const int POOL_CUE = 0x25dcbacc;
+const int GRENADE = 0xc24e18bf;
+const int CARBINE = 0x298d4e30;
+const int HAMMER = 0xf59f9d17;
+const int MARKSMAN = 0xacbf3e81;
+const int PISTOL_ROUNDS = 0x743d4f54;            // joaat ammo_pistol and so on
+const int SHOTGUN_ROUNDS = 0x90083d3b;
+const int SMG_ROUNDS = 0x6c7d23b8;
+const int RIFLE_ROUNDS = 0x0d05319f;
+const int MARKSMAN_ROUNDS = 0x7bcb8955;
+const int ARMED_AFTER = 500;                     // milliseconds: the game takes a moment to give weapons
+
+func int iv_weapon(int weapon) {
+    if (weapon == UNARMED_IV) {
+        return UNARMED;
+    }
+    if (weapon == BAT_IV) {
+        return BAT;
+    }
+    if (weapon == KNIFE_IV) {
+        return KNIFE;
+    }
+    if (weapon == COLT_IV) {
+        return COLT;
+    }
+    if (weapon == SHOTGUN_IV) {
+        return SHOTGUN;
+    }
+    if (weapon == MICRO_SMG_IV) {
+        return MICRO_SMG;
+    }
+    if (weapon == SMG_IV) {
+        return SMG;
+    }
+    if (weapon == RIFLE_IV) {
+        return RIFLE;
+    }
+    if (weapon == CLEAVER_IV) {
+        return CLEAVER;
+    }
+    if (weapon == POOL_CUE_IV) {
+        return POOL_CUE;
+    }
+    if (weapon == GRENADE_IV) {
+        return GRENADE;
+    }
+    if (weapon == CARBINE_IV) {
+        return CARBINE;
+    }
+    if (weapon == HAMMER_IV || weapon == CLAW_HAMMER_IV) {
+        return HAMMER;
+    }
+    if (weapon == MARKSMAN_IV || weapon == SNIPER_IV) {
+        return MARKSMAN;
+    }
+    return weapon_of(weapon);
+}
+
+// 0 for what needs none
+func int iv_rounds_of(int weapon) {
+    if (weapon == COLT_IV) {
+        return PISTOL_ROUNDS;
+    }
+    if (weapon == SHOTGUN_IV) {
+        return SHOTGUN_ROUNDS;
+    }
+    if (weapon == MICRO_SMG_IV || weapon == SMG_IV) {
+        return SMG_ROUNDS;
+    }
+    if (weapon == RIFLE_IV) {
+        return RIFLE_ROUNDS;
+    }
+    if (weapon == MARKSMAN_IV || weapon == SNIPER_IV) {
+        return MARKSMAN_ROUNDS;
+    }
+    if (weapon == CARBINE_IV || weapon == GRENADE_IV) {
+        return GET_PED_AMMO_TYPE_FROM_WEAPON(PLAYER_PED_ID(), iv_weapon(weapon));
+    }
+    if (weapon_of(weapon) != 0) {
+        return GET_PED_AMMO_TYPE_FROM_WEAPON(PLAYER_PED_ID(), weapon_of(weapon));
+    }
+    return 0;
+}
+
+func int iv_HAS_CHAR_GOT_WEAPON(int ped, int weapon) {
+    IvThing thing = iv_look(ped);
+    int i = 0;
+    while (i < thing.weapon_count) {
+        if (int(aget(thing.weapons, i)) == weapon) {
+            return 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+
+func void iv_GIVE_WEAPON_TO_CHAR(int ped, int weapon, int rounds, int p3) {
+    IvThing thing = iv_thing(ped);
+    if (thing.weapon_count < MOST_WEAPONS && thing.weapons != 0 && iv_HAS_CHAR_GOT_WEAPON(ped, weapon) == 0) {
+        aset(thing.weapons, thing.weapon_count, weapon);
+        thing.weapon_count = thing.weapon_count + 1;
+    }
+    if (ped != THE_PLAYER && thing.has_appeared == 0) {
+        return;                                  // iv_arm gives it to him
+    }
+    if (ped == THE_PLAYER && iv_gives_back(weapon, rounds)) {
+        return;
+    }
+    if (iv_weapon(weapon) != 0) {
+        give_weapon(iv_entity(ped), iv_weapon(weapon));
+    }
+    if (ped == THE_PLAYER && iv_rounds_of(weapon) != 0) {
+        give_rounds(iv_rounds_of(weapon), rounds);
+    }
+}
+
+// Others have as many as they need.
+func void iv_SET_CHAR_AMMO(int ped, int weapon, int rounds) {
+    if (ped == THE_PLAYER && iv_rounds_of(weapon) != 0) {
+        SET_PED_AMMO_BY_TYPE(PLAYER_PED_ID(), iv_rounds_of(weapon), rounds, AMMO_REASON);
+    }
+}
+
+// A cutscene puts away what the script has put in the player's hand.
+func void iv_draw_again(IvThing player) {
+    if (player.drawn != 0) {
+        player.draws_at = GET_GAME_TIMER() + ARMED_AFTER;
+        player.is_busy = 1;
+    }
+}
+
+func void iv_SET_CURRENT_CHAR_WEAPON(int ped, int weapon, int at_once) {
+    IvThing thing = iv_thing(ped);
+    thing.drawn = weapon;
+    thing.draws_at = GET_GAME_TIMER() + ARMED_AFTER;
+}
+
+func void iv_arm(int number, IvThing thing) {
+    int i = 0;
+    while (i < thing.weapon_count) {
+        int weapon = iv_weapon(int(aget(thing.weapons, i)));
+        if (weapon != 0) {
+            give_weapon(iv_entity(number), weapon);
+        }
+        i += 1;
+    }
+    if (thing.drawn != 0) {
+        thing.draws_at = GET_GAME_TIMER() + ARMED_AFTER;
+    }
+}
+
+func void iv_draw(int number, IvThing thing) {
+    if (thing.draws_at == 0 || GET_GAME_TIMER() < thing.draws_at) {
+        return;
+    }
+    thing.draws_at = 0;
+    if (iv_weapon(thing.drawn) != 0) {
+        draw_weapon(iv_entity(number), iv_weapon(thing.drawn));
+    }
+}

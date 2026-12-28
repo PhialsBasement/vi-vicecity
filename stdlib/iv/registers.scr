@@ -1,0 +1,44 @@
+// The translated script's memory and time. It gives run_mission(step) and register_count().
+
+const int IV_IS_OVER = -1;                       // a step: nothing is left to do
+
+class IvScript : object {
+    var registers;                               // 32 bits each, whole or real numbers: its instructions know which
+    int step;                                    // where run_mission goes on
+    int wakes_at;
+    int timer_a;                                 // when each was set to 0
+    int timer_b;
+    int timer_c;
+}
+
+static IvScript iv_script;
+
+func void iv_make_script() {
+    iv_script = new IvScript();
+    iv_script.registers = box(s2049000[0xf84], register_count());
+}
+
+func var iv_registers() { return iv_script.registers; }
+func void iv_put(int into, int value) { aset(iv_script.registers, into, value); }
+func void iv_put_float(int into, float value) { aset(iv_script.registers, into, value); }
+func int iv_get(int from) { return aget(iv_script.registers, from); }
+
+func void iv_WAIT(int milliseconds) {
+    if (!iv_skips()) {
+        iv_script.wakes_at = GET_GAME_TIMER() + milliseconds;
+    }
+}
+
+func void iv_SETTIMERA(int value) { iv_script.timer_a = GET_GAME_TIMER() - value; }
+func void iv_SETTIMERB(int value) { iv_script.timer_b = GET_GAME_TIMER() - value; }
+func void iv_SETTIMERC(int value) { iv_script.timer_c = GET_GAME_TIMER() - value; }
+func int iv_TIMERC() { return GET_GAME_TIMER() - iv_script.timer_c; }
+func int iv_TIMERA() { return GET_GAME_TIMER() - iv_script.timer_a; }
+func int iv_TIMERB() { return GET_GAME_TIMER() - iv_script.timer_b; }
+
+func void iv_tick_script() {
+    if (iv_script.step == IV_IS_OVER || GET_GAME_TIMER() < iv_script.wakes_at) {
+        return;
+    }
+    iv_script.step = run_mission(iv_script.step);
+}

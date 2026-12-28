@@ -26,6 +26,7 @@ sys.path.insert(0, os.environ['PSOLIB'])
 from pso_decode import Pso
 from pso_write import _psin_parts, _rebuild_psin, fix_checksum
 
+import described
 from rpf9_rename import joaat
 
 SLOTS, NO_KEY = 16, 0x80
@@ -46,8 +47,21 @@ WORD = re.compile(r'[\w:.]+')
 
 # title: the label of its text, and the entry's name; more: the label of what is told below it; place: in GTA VI's world
 Offer = collections.namedtuple('Offer', 'title more contact icon place')
+KEN_IS, WORLD_Y, WORLD_Z = 'vc_ken', 15200.0, -0.7
 KEN = 552.217, 14906.13, 3.656
-OFFERS = (Offer('S_LAW_1', 'LAW1_1', 'vc_ken', 'vc_radar_roman', KEN), Offer('S_LAW_2', 'LAW2_6', 'vc_ken', 'vc_radar_roman', KEN))
+BY_HAND = (Offer('S_LAW_1', 'LAW1_1', 'vc_ken', 'vc_radar_roman', KEN), Offer('S_LAW_2', 'LAW2_6', 'vc_ken', 'vc_radar_roman', KEN))
+
+
+def described_offers():
+    """The other missions of the game; those with one icon have one contact"""
+    known = {offer.title for offer in BY_HAND}
+    for about in described.missions():
+        x, y, z = about['marker']
+        if about['title'] not in known:
+            yield Offer(about['title'], about['more'], KEN_IS if about['icon'] == BY_HAND[0].icon else about['icon'] + '_contact', about['icon'], (x, y + WORLD_Y, z + WORLD_Z))
+
+
+OFFERS = BY_HAND + tuple(described_offers())
 
 
 def our_name(name):

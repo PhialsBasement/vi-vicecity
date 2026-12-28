@@ -2,8 +2,8 @@
 // with all of his guns. Here the trunk's opens whenever he is on foot. The idea is VYNE's (git.gtahub.st/Anh/VYNE, GPL-3.0), the way is our own.
 
 native int GET_CURRENT_PED_WEAPON(var[2] ped, var weapon, int p2, int p3) = 0x04a82950;
-native int HAS_PED_GUN(var[2] ped, var gun) = 0x04a7f670;                      // whether that very gun is on him
-native void DRAW_GUN(var[2] ped, var gun, int at_once, int p3, int p4, int p5, int p6) = 0x04a8ebe0;
+native int _CAN_PED_EQUIP_WEAPON_GUID(var[2] ped, var gun) = 0x04a7f670;                      // whether that very gun is on him
+native void SET_CURRENT_PED_WEAPON_BY_GUID(var[2] ped, var gun, int at_once, int p3, int p4, int p5, int p6) = 0x04a8ebe0;
 
 const int WHEEL_BUTTON = 0x047008ed;             // what the parts that open the wheels listen to
 const int LIST_OF_GUNS = 0xb5a4f9b4;             // the trunk wheel's data with this name
@@ -102,10 +102,10 @@ func void draw_chosen(GunWheel self) {
     var chosen[2];
     store64(&chosen, 0, self.gun_low);
     store64(&chosen, 8, self.gun_high);
-    if (GET_GAME_TIMER() < self.draw_next || !HAS_PED_GUN(PLAYER_PED_ID(), &chosen)) {
+    if (GET_GAME_TIMER() < self.draw_next || !_CAN_PED_EQUIP_WEAPON_GUID(PLAYER_PED_ID(), &chosen)) {
         return;
     }
-    DRAW_GUN(PLAYER_PED_ID(), &chosen, 0, 0, 0, 0, 4);
+    SET_CURRENT_PED_WEAPON_BY_GUID(PLAYER_PED_ID(), &chosen, 0, 0, 0, 0, 4);
     self.draw_next = GET_GAME_TIMER() + DRAW_AGAIN;
 }
 

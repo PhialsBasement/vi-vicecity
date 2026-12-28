@@ -1,0 +1,509 @@
+// People, cars and objects of a translated mission. GTA IV's scripts make everybody at the start, somewhere in the city. GTA VI has no ground far from the player, so
+// a thing is only a note here until he is near. Whatever the script says of it is kept in the note, and done once the thing is here: no order may be lost.
+// The mission's own file gives give_part(thing, number): who plays it.
+// iv_look(number) is for reading a thing; iv_thing(number) for changing one: it has to be looked at in the next frame.
+
+const int MOST_THINGS = 200;                     // of one mission
+const int ORDER_STEP = 16;                       // bytes: a block that a native reads by such steps has to start at a multiple of it, or the game crashes
+const int THE_PLAYER = 1;                        // his number
+const int A_PROP = 2;                            // a kind: an object, which only scenes show (pickups.scr; converter/scene_things.py)
+const float THING_NEAR = 150.0;                  // metres: from here on there is ground
+const int NEAR_AGAIN = 8;                        // frames until a thing that is far away looks again whether it is near
+const int MOST_WEAPONS = 8;                      // of one person
+const int NOTHING_TO_DO = 0;                     // what somebody does
+const int WALKS = 1;
+const int FIGHTS = 2;
+const int DRIVES = 3;
+const int GOES_TO = 4;                           // tasks.scr
+const int WANDERS = 5;
+const int AIMS = 6;
+const int SHOOTS = 7;
+const int DRIVES_THERE = 8;
+const int AIMS_THERE = 9;                        // holsters.scr
+const int BULLETS = 1;                           // what a car can be proof against, as bits
+const int FLAMES = 2;
+const int EXPLOSIONS = 4;
+const int COLLISIONS = 8;
+const int BLOWS = 16;
+const int EVERYTHING = 31;
+const float SENSES = 50.0;                       // metres that somebody sees his enemies from, where the script gives none
+const int GROUP_NONE = -1;                       // GTA IV's groups of people: the script has not said one
+const int GROUP_PLAYER = 0;
+
+class IvThing : object {
+    // References first: the game cannot have one in the 52nd field or later
+    Made made;                                   // none while it is far away
+    var weapons;                                 // GTA IV's numbers
+    WayOut way_out;                              // ../riders.scr: out of a car, before he does anything on foot
+    Rider rider;                                 // ../riders.scr: his seat in that car, and how he gets there
+    Wear wear;                                   // of a car: ../cars.scr
+    var plays;
+    var plays_next;
+    int kind;
+    int model;                                   // GTA IV's
+    int stand_in;                                // the model here, 64 bits: a number is never a var here, which would be an object
+    int look;
+    int is_uncast;                               // nobody has been chosen to play it
+    int has_appeared;
+    int is_let_go;
+    int is_busy;                                 // to be looked at each frame
+    float x;                                     // where the script put it last, in GTA IV's coordinates
+    float y;
+    float z;
+    float heading;
+    int placed_in;                               // in this frame
+    int is_frozen;
+    int is_invincible;
+    int is_locked;
+    int colour;
+    int has_engine_on;
+    int health_asked;                            // health.scr: has_health says whether the script has set one
+    int has_health;
+    float reserve;
+    int is_dead;                                 // to be, as soon as he is here
+    int weapon_count;
+    int drawn;                                   // the weapon in hand, and when to draw it; 0 once done
+    int draws_at;
+    int does;                                    // orders.scr
+    int target;
+    float goal_x;
+    float goal_y;
+    float goal_z;
+    int speed;
+    float drives;                                // metres a second
+    int drives_how;                              // orders.scr: GTA VI's driving style
+    int group;                                   // GTA IV's
+    int hates_one;                               // GTA IV's groups that he hates, each and 1; 0 for none
+    int hates_other;
+    float senses;                                // metres: from here on he sees whom he is against
+    int holds_place;                             // frozen by the script, with a gun: he shoots from there
+    int looks_next;                              // when to see whether it still does that
+    int due_at;
+    float last_x;
+    float last_y;
+    int car;                                     // seats.scr: to sit in, 0 for none
+    int is_companion;
+    int slides;
+    int tied_to;                                 // a car that he is fastened to
+    int animation;                               // animations.scr: a scene, its role
+    int role;
+    int is_loop;
+    int ends_at;                                 // 0: by itself
+    int asked_at;
+    int drive;                                   // cars.scr: the number of a recording that stands still
+    int lasts;                                   // tasks.scr: milliseconds
+    float near_enough;
+    float straight_from;
+    int accuracy;                                // fighters.scr: 0 for GTA VI's own
+    int armour;
+    float fire_share;
+    int has_no_collision;
+    float area_x;                                // the place that he keeps to in a fight
+    float area_y;
+    float area_z;
+    float area_radius;
+    int proofs;                                  // cars.scr
+    int opens;                                   // a door and 1, 0 for none
+    int is_hidden;                               // bodies.scr: the script does not want him seen
+    int dollars;
+    int has_engine_health;                       // engines.scr: whether the script has set it
+    float engine;
+    float engine_reserve;                        // above a whole one
+    int has_tank_health;
+    float tank;
+    int has_safe_tyres;
+    int has_siren;
+    int stays_clean;                             // nobody sees its damage
+}
+
+class IvThings : object {
+    var list;
+    int count;
+    int are_hidden;                              // a cutscene plays, which has people of its own
+}
+
+static IvThings iv_things;
+
+func void iv_make_things() {
+    iv_is_brawl = 0;
+    iv_things = new IvThings();
+    iv_things.list = box(IvThing, MOST_THINGS);
+    iv_things.count = 1;
+    iv_add_thing(A_PERSON, 0, 0.0, 0.0, 0.0);    // the player
+}
+
+// Of two blocks of an odd number of 8 bytes behind each other one starts where the game can read it by such steps. Both have to be given to this: the compiler puts two that are never needed at once in one place.
+func var iv_readable(var one, var other) {
+    if (int(one) % ORDER_STEP == 0) {
+        return one;
+    }
+    return other;
+}
+
+func IvThing iv_look(int number) {
+    if (number <= 0 || number >= iv_things.count) {
+        return new IvThing();                    // of nobody: nothing happens with it
+    }
+    return aget(iv_things.list, number);
+}
+
+func IvThing iv_thing(int number) {
+    IvThing thing = iv_look(number);
+    thing.is_busy = 1;
+    return thing;
+}
+
+func int iv_add_thing(int kind, int model, float x, float y, float z) {
+    if (iv_things.count >= MOST_THINGS) {
+        return 0;
+    }
+    IvThing thing = new IvThing();
+    thing.kind = kind;
+    thing.model = model;
+    thing.x = x;
+    thing.y = y;
+    thing.z = z;
+    thing.is_busy = 1;
+    thing.group = GROUP_NONE;
+    thing.senses = SENSES;
+    thing.rider = make_rider(thing.made);
+    thing.way_out = new WayOut();
+    thing.wear = new Wear();
+    thing.weapons = box(s2049000[0xf84], MOST_WEAPONS);
+    int number = iv_things.count;
+    aset_ref(iv_things.list, number, thing);
+    iv_things.count = number + 1;
+    if (model != 0) {
+        give_part(thing, iv_count_model(model));
+    }
+    return number;
+}
+
+// How many there are of a model, so that each gets a look of his own
+func int iv_count_model(int model) {
+    int found = 0;
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        if (iv_look(i).model == model) {
+            found += 1;
+        }
+        i += 1;
+    }
+    return found;
+}
+
+func bool iv_is_real(int number) { return number == THE_PLAYER || is_there(iv_look(number).made); }
+
+func var[2] iv_entity(int number) {
+    if (number == THE_PLAYER) {
+        return PLAYER_PED_ID();
+    }
+    return entity_of(iv_look(number).made);
+}
+
+// It was here, and the game has taken it away.
+func bool iv_is_lost(IvThing thing) { return thing.has_appeared != 0 && !is_there(thing.made); }
+
+// Who is to sit in a car, or is fastened to one, is where the car is as long as he is not here himself.
+func void iv_follow_car(IvThing thing) {
+    int number = thing.tied_to;
+    if (thing.car != 0 && thing.rider.is_at_once != 0) {
+        number = thing.car;
+    }
+    if (number == 0 || thing.has_appeared != 0) {
+        return;
+    }
+    IvThing car = iv_look(number);
+    if (is_there(car.made)) {
+        iv_note_place(number, car);
+    }
+    thing.x = car.x;
+    thing.y = car.y;
+    thing.z = car.z;
+}
+
+func bool iv_is_near(IvThing thing) {
+    iv_follow_car(thing);
+    return player_within(thing.x, thing.y + WORLD_Y, THING_NEAR);
+}
+
+func bool iv_is_wanted(IvThing thing) { return thing.kind != A_PROP && thing.is_let_go == 0 && thing.model != 0; }
+
+func void iv_tick_things() {
+    var list = iv_things.list;
+    int count = iv_things.count;
+    int i = THE_PLAYER + 1;
+    while (i < count) {
+        IvThing thing = aget(list, i);
+        if (thing.is_busy != 0) {
+            iv_tick_thing(i, thing);
+        }
+        i += 1;
+    }
+}
+
+func void iv_tick_thing(int number, IvThing thing) {
+    if (thing.made == 0) {
+        if (!iv_is_wanted(thing)) {
+            thing.is_busy = 0;
+            return;
+        }
+        iv_make_if_near(number, thing);
+        return;
+    }
+    if (thing.has_appeared == 0) {
+        tick_making(thing.made);
+        if (is_there(thing.made)) {
+            thing.has_appeared = 1;
+            iv_dress(number, thing);
+        }
+        return;
+    }
+    if (thing.kind == A_CAR) {
+        iv_tick_animation(number, thing);
+        thing.is_busy = thing.animation;
+        return;
+    }
+    iv_tick_person(number, thing);
+}
+
+func void iv_make_if_near(int number, IvThing thing) {
+    if ((GET_FRAME_COUNT() + number) % NEAR_AGAIN != 0 && thing.placed_in + NEAR_AGAIN < GET_FRAME_COUNT()) {
+        return;
+    }
+    if (!iv_is_near(thing)) {
+        return;
+    }
+    if (thing.kind == A_CAR) {
+        thing.made = make_car_later(thing.stand_in, thing.x, thing.y + WORLD_Y, thing.z + WORLD_Z, thing.heading);
+        return;
+    }
+    thing.made = make_person_later(thing.stand_in, thing.look, thing.x, thing.y + WORLD_Y, thing.z + WORLD_Z, thing.heading);
+}
+
+// It is here now: all that the script has said of it so far. It may also have been moved since it was asked for.
+func void iv_dress(int number, IvThing thing) {
+    if (thing.car == 0) {
+        iv_move(number, thing);
+    }
+    FREEZE_ENTITY_POSITION(entity_of(thing.made), thing.is_frozen);
+    if (thing.is_invincible != 0) {
+        SET_ENTITY_INVINCIBLE(entity_of(thing.made), 1);
+    }
+    if (thing.kind == A_CAR) {
+        iv_dress_car(thing);
+        return;
+    }
+    iv_arm(number, thing);
+    iv_dress_health(number, thing);
+    iv_dress_fighter(number, thing);
+    iv_dress_armour(number, thing);
+    iv_dress_group(thing);
+    iv_dress_body(number, thing);
+    if (iv_things.are_hidden != 0) {
+        iv_show_thing(thing, 0);
+    }
+}
+
+func void iv_move(int number, IvThing thing) {
+    if (thing.kind == A_PERSON && !IS_PED_SITTING_IN_ANY_VEHICLE(iv_entity(number))) {
+        stand_person(iv_entity(number), thing.x, thing.y + WORLD_Y, thing.z + WORLD_Z, thing.heading);
+        return;
+    }
+    place_entity(iv_entity(number), thing.x, thing.y + WORLD_Y, thing.z + WORLD_Z, thing.heading);
+}
+
+func void iv_show_thing(IvThing thing, int visible) {
+    if (thing.kind != A_PERSON || !is_there(thing.made)) {
+        return;
+    }
+    SET_ENTITY_VISIBLE(entity_of(thing.made), visible != 0 && thing.is_hidden == 0);
+    if (visible != 0) {
+        FREEZE_ENTITY_POSITION(entity_of(thing.made), thing.is_frozen);
+        return;
+    }
+    FREEZE_ENTITY_POSITION(entity_of(thing.made), 1);
+}
+
+func void iv_show_people(int visible) {
+    if (iv_things.are_hidden == 1 - visible) {
+        return;
+    }
+    iv_things.are_hidden = 1 - visible;
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        iv_show_thing(iv_look(i), visible);
+        i += 1;
+    }
+}
+
+// Whether all that belong near the player are here
+func bool iv_are_things_there() {
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        IvThing thing = iv_look(i);
+        if (iv_is_wanted(thing) && thing.has_appeared == 0 && iv_is_near(thing)) {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
+}
+
+// Puts it somewhere. Far from the player it goes away, and is made anew once he comes near.
+func void iv_put_thing(int number, float x, float y, float z) {
+    IvThing thing = iv_thing(number);
+    thing.x = x;
+    thing.y = y;
+    thing.z = z;
+    thing.placed_in = GET_FRAME_COUNT();
+    if (!iv_is_real(number)) {
+        return;
+    }
+    if (number != THE_PLAYER && !iv_is_near(thing)) {
+        iv_take_away(number, thing);
+        return;
+    }
+    iv_move(number, thing);
+}
+
+func void iv_take_away(int number, IvThing thing) {
+    var entity[2] = entity_of(thing.made);
+    if (thing.kind == A_CAR) {
+        if (IS_PED_SITTING_IN_VEHICLE(PLAYER_PED_ID(), entity) != 0) {
+            iv_move(number, thing);              // he goes with it
+            return;
+        }
+        iv_take_people_away(number);
+        SET_VEHICLE_AS_NO_LONGER_NEEDED(&entity);
+    } else {
+        iv_note_health(number, thing);
+        DELETE_PED(&entity);
+    }
+    Made nothing;
+    thing.made = nothing;
+    thing.has_appeared = 0;
+    thing.is_busy = 1;
+}
+
+// Those who sit in a car go where it goes.
+func void iv_take_people_away(int car) {
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        IvThing thing = iv_look(i);
+        if (thing.car == car && is_there(thing.made) && IS_PED_SITTING_IN_VEHICLE(entity_of(thing.made), iv_entity(car)) != 0) {
+            iv_take_away(i, thing);
+            thing.rider.is_at_once = 1;
+            thing.rider.has_sat = 0;
+        }
+        i += 1;
+    }
+}
+
+func void iv_turn_thing(int number, float heading) {
+    IvThing thing = iv_thing(number);
+    if (iv_is_real(number) && thing.placed_in != GET_FRAME_COUNT()) {
+        iv_note_place(number, thing);
+    }
+    thing.heading = heading;
+    if (iv_is_real(number)) {
+        iv_move(number, thing);
+    }
+}
+
+func void iv_note_place(int number, IvThing thing) {
+    var at[2] = GET_ENTITY_COORDS(iv_entity(number), 0);
+    float x = load32(&at, 0);
+    float y = load32(&at, 4);
+    float z = load32(&at, 8);
+    thing.x = x;
+    thing.y = y - WORLD_Y;
+    thing.z = z - WORLD_Z;
+}
+
+// Where it is now, in its note
+func IvThing iv_find(int number) {
+    IvThing thing = iv_look(number);
+    if (iv_flies_with_carrier(number)) {
+        iv_note_place(iv_carrier, thing);
+    } else if (iv_is_real(number)) {
+        iv_note_place(number, thing);
+    } else {
+        iv_follow_car(thing);
+    }
+    return thing;
+}
+
+func void iv_tell_place(int number, int to_x, int to_y, int to_z) {
+    IvThing thing = iv_find(number);
+    iv_put_float(to_x, thing.x);
+    iv_put_float(to_y, thing.y);
+    iv_put_float(to_z, thing.z);
+}
+
+func bool iv_is_in_box(int number, float x, float y, float z, float to_x, float to_y, float to_z) {
+    IvThing thing = iv_find(number);
+    return is_between(thing.x, x, to_x) && is_between(thing.y, y, to_y) && is_between(thing.z, z, to_z);
+}
+
+func void iv_freeze_thing(int number, int is_frozen) {
+    iv_thing(number).is_frozen = is_frozen;
+    if (iv_is_real(number)) {
+        FREEZE_ENTITY_POSITION(iv_entity(number), is_frozen);
+    }
+}
+
+// at: the register with its number
+func void iv_let_thing_go(int at) {
+    IvThing thing = iv_look(iv_get(at));
+    iv_end_animation(thing);
+    thing.is_let_go = 1;
+    thing.is_busy = 0;
+    if (thing.made != 0) {
+        let_go(thing.made);
+    }
+}
+
+func void iv_DELETE_CHAR(int at) {
+    int number = iv_get(at);
+    IvThing thing = iv_look(number);
+    if (number == THE_PLAYER) {
+        return;
+    }
+    iv_end_animation(thing);
+    if (is_there(thing.made)) {
+        iv_take_away(number, thing);
+    }
+    thing.is_let_go = 1;
+    thing.is_busy = 0;
+}
+
+func void iv_let_all_go() {
+    iv_hide_props();
+    iv_show_people(1);
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        IvThing thing = iv_look(i);
+        iv_end_animation(thing);
+        if (thing.is_invincible != 0 && is_there(thing.made)) {
+            SET_ENTITY_INVINCIBLE(entity_of(thing.made), 0);
+        }
+        if (thing.made != 0 && thing.is_let_go == 0) {
+            let_go(thing.made);
+        }
+        thing.is_let_go = 1;
+        i += 1;
+    }
+}
+
+// An object is a number and a place here; pickups.scr shows it by a scene, if the mission's own file has one for its model.
+func void iv_CREATE_OBJECT_NO_OFFSET(int model, float x, float y, float z, int into, int p5) {
+    int number = iv_add_thing(A_PROP, model, x, y, z);
+    iv_put(into, number);
+    iv_show_prop(number, model);
+}
+func void iv_SET_OBJECT_COORDINATES(int object_number, float x, float y, float z) { iv_put_prop(object_number, x, y, z); }
+func void iv_DELETE_OBJECT(int at) { iv_let_thing_go(at); }
+func void iv_MARK_OBJECT_AS_NO_LONGER_NEEDED(int at) { iv_let_thing_go(at); }
+
+func int iv_HAS_MODEL_LOADED(int model) { return 1; }     // things are asked for by themselves, once they are near

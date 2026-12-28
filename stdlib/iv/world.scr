@@ -1,0 +1,37 @@
+// The clock, the weather, traffic and markers, all by ../world.scr
+
+const int AS_IT_WAS = 99;                        // a weather: the one that GTA VI had
+const int IV_EXTRA_SUNNY = 0;                    // GTA IV's
+const int IV_SUNNY = 1;
+const int IV_RAIN = 4;
+const int IV_STORM = 7;
+
+func void iv_GET_TIME_OF_DAY(int to_hour, int to_minute) {
+    int minutes = original_time();
+    iv_put(to_hour, minutes / 60);
+    iv_put(to_minute, minutes % 60);
+}
+
+func void iv_FORWARD_TO_TIME_OF_DAY(int hour, int minute) { set_original_clock(hour, minute); }
+func void iv_GET_CURRENT_WEATHER(int into) { iv_put(into, AS_IT_WAS); }
+
+func void iv_FORCE_WEATHER_NOW(int weather) {
+    if (weather == AS_IT_WAS) {
+        end_weather();
+    } else if (weather == IV_SUNNY) {
+        hold_weather(SUNNY);
+    } else if (weather == IV_RAIN) {
+        hold_weather(RAIN);
+    } else if (weather == IV_STORM) {
+        hold_weather(THUNDERSTORM);
+    } else {
+        hold_weather(EXTRA_SUNNY);
+    }
+}
+
+func void iv_FORCE_WEATHER(int weather) { iv_FORCE_WEATHER_NOW(weather); }
+func void iv_RELEASE_WEATHER() { let_weather_go(); }
+func void iv_SET_CAR_DENSITY_MULTIPLIER(float density) { set_traffic(density); }
+func void iv_CLEAR_AREA_OF_CARS(float x, float y, float z, float radius) { clear_place(iv_place(x, y, z), radius); }
+func void iv_CLEAR_AREA(float x, float y, float z, float radius, int p4) { clear_place(iv_place(x, y, z), radius); }
+func void iv_DRAW_CHECKPOINT(float x, float y, float z, float radius, int red, int green, int blue) { light_marker(x, y + WORLD_Y, z + WORLD_Z); }

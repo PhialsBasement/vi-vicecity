@@ -1,0 +1,163 @@
+// Health. GTA IV has 200 for full and lets somebody live down to 100, where the next hit kills; below that he is dead. Its scripts give more to who has to last longer. GTA VI keeps nobody above his own full health, so what is above
+// is a reserve here: while there is some, he is healed and it pays for that. One hit that kills at once is not held off.
+// Cars: GTA IV has 1000 for full, and scripts set any number. GTA VI's native for it leaves cars alone, so the script's number is kept as a difference from the game's own.
+
+native void SET_ENTITY_HEALTH(var[2] entity, int health, var[2] by, int p3, int p4) = 0x03c13be0;       // of people; does nothing to a car (sub_143C273D0)
+native int GET_ENTITY_HEALTH(var[2] entity) = 0x03c09f50;                                               // of a car: full, less its damage (sub_1402BAC90)
+native int GET_ENTITY_MAX_HEALTH(var[2] entity, int p1) = 0x03c0a3e0;                                    // sub_143C2FDF0
+native int GET_PED_MAX_HEALTH(var[2] ped) = 0x04bcd2c0;
+native void SET_ENTITY_INVINCIBLE(var[2] entity, int is_on) = 0x03c14370;
+
+const int FULL_HEALTH = 200;                     // GTA IV's
+const int NO_HEALTH = 100;
+const float HEALTH_SPAN = 100.0;
+const float CARS_HEALTH = 1000.0;
+
+func float iv_share_of_health(int ped) {
+    var entity[2] = iv_entity(ped);
+    int most = GET_PED_MAX_HEALTH(entity);
+    if (most <= 0) {
+        return 1.0;
+    }
+    return float(GET_ENTITY_HEALTH(entity)) / float(most);
+}
+
+func void iv_set_share(int ped, float share) {
+    var nobody[2];
+    var entity[2] = iv_entity(ped);
+    float health = float(GET_PED_MAX_HEALTH(entity)) * share;
+    SET_ENTITY_HEALTH(entity, int(health + 0.5), nobody, 1, 1);
+}
+
+func void iv_SET_CHAR_HEALTH(int ped, int health) {
+    IvThing thing = iv_thing(ped);
+    thing.has_health = 1;
+    thing.health_asked = health;
+    thing.reserve = 0.0;
+    if (health > FULL_HEALTH) {
+        thing.reserve = float(health - FULL_HEALTH);
+    }
+    if (iv_is_real(ped)) {
+        iv_dress_health(ped, thing);
+    }
+}
+
+func void iv_dress_health(int ped, IvThing thing) {
+    if (thing.is_dead != 0) {
+        iv_set_share(ped, 0.0);
+        return;
+    }
+    if (thing.has_health == 0) {
+        return;
+    }
+    float share = float(thing.health_asked - NO_HEALTH) / HEALTH_SPAN;
+    if (share > 1.0) {
+        share = 1.0;
+    }
+    if (thing.health_asked == NO_HEALTH) {
+        return;                                  // one hit from death: he keeps what GTA VI gives him, for with a tenth of it he lay dead
+    }
+    if (share < 0.0) {
+        share = 0.0;
+    }
+    iv_set_share(ped, share);
+}
+
+func int iv_health_of(int ped, IvThing thing) {
+    if (thing.is_dead != 0) {
+        return 0;
+    }
+    if (!iv_is_real(ped)) {
+        if (thing.has_health != 0) {
+            return thing.health_asked;
+        }
+        return FULL_HEALTH;
+    }
+    if (iv_IS_CHAR_DEAD(ped) != 0) {
+        return 0;
+    }
+    return NO_HEALTH + int(iv_share_of_health(ped) * HEALTH_SPAN + thing.reserve + 0.5);
+}
+
+func void iv_GET_CHAR_HEALTH(int ped, int into) { iv_put(into, iv_health_of(ped, iv_look(ped))); }
+
+// Before he is taken away: he comes again as he was.
+func void iv_note_health(int ped, IvThing thing) {
+    if (iv_is_beaten(thing)) {
+        thing.is_dead = 1;
+        return;
+    }
+    thing.health_asked = iv_health_of(ped, thing);
+    thing.has_health = 1;
+}
+
+func void iv_tick_health(int ped, IvThing thing) {
+    float lost = 1.0 - iv_share_of_health(ped);
+    if (lost <= 0.0) {
+        return;
+    }
+    thing.reserve = thing.reserve - lost * HEALTH_SPAN;
+    if (thing.reserve < 0.0) {
+        iv_set_share(ped, 1.0 + thing.reserve / HEALTH_SPAN);
+        thing.reserve = 0.0;
+        return;
+    }
+    iv_set_share(ped, 1.0);
+}
+
+// GTA IV's scripts make sure with it that somebody beaten is dead; here he counts as that already.
+func void iv_EXPLODE_CHAR_HEAD(int ped) {
+    IvThing thing = iv_thing(ped);
+    if (ped == THE_PLAYER || iv_is_beaten(thing)) {
+        return;
+    }
+    thing.reserve = 0.0;
+    thing.is_dead = 1;
+    if (iv_is_real(ped)) {
+        iv_set_share(ped, 0.0);
+    }
+}
+
+func void iv_SET_CHAR_INVINCIBLE(int ped, int is_on) {
+    iv_thing(ped).is_invincible = is_on;
+    if (iv_is_real(ped)) {
+        SET_ENTITY_INVINCIBLE(iv_entity(ped), is_on);
+    }
+}
+
+func void iv_SET_PLAYER_INVINCIBLE(int player, int is_on) { iv_SET_CHAR_INVINCIBLE(THE_PLAYER, is_on); }
+
+// Cars. health_asked: the script's number less the game's
+func int iv_games_health(int car) {
+    if (!iv_is_real(car)) {
+        return int(CARS_HEALTH);
+    }
+    var entity[2] = iv_entity(car);
+    int most = GET_ENTITY_MAX_HEALTH(entity, 0);
+    if (IS_ENTITY_DEAD(entity) != 0 || most <= 0) {
+        return 0;
+    }
+    return int(float(GET_ENTITY_HEALTH(entity)) * CARS_HEALTH / float(most));
+}
+
+func void iv_GET_CAR_HEALTH(int car, int into) {
+    IvThing thing = iv_look(car);
+    if (iv_is_lost(thing) || iv_IS_CAR_DEAD(car) != 0) {
+        iv_put(into, 0);
+        return;
+    }
+    if (iv_is_real(car) && thing.proofs != EVERYTHING) {
+        count_hits(thing.wear, iv_entity(car));
+    }
+    int health = iv_games_health(car) + thing.health_asked - thing.wear.hits * int(CARS_HEALTH) / HITS_TO_WRECK;
+    if (health < 0) {
+        health = 0;
+    }
+    iv_put(into, health);
+}
+
+func void iv_SET_CAR_HEALTH(int car, int health) {
+    IvThing thing = iv_thing(car);
+    thing.wear.hits = 0;
+    thing.health_asked = health - iv_games_health(car);
+}

@@ -1,0 +1,232 @@
+// Cars. A recorded drive is a scene of ours with the car in its role; the mission's own file gives give_drive(thing, number), which sets both, and
+// paint_of(colour), the part of GTA VI's paint shop for a colour of GTA IV's, 0 for none.
+
+
+const int OPEN = 1;                              // GTA IV's state of a lock
+const float DRIVE_BEGINS = 30.0;                 // metres before the player: a car that is far away is made there, until its scene takes it to the drive's beginning
+
+func void iv_CREATE_CAR(int model, float x, float y, float z, int into, int p5) { iv_put(into, iv_add_thing(A_CAR, model, x, y, z)); }
+func void iv_SET_CAR_COORDINATES(int car, float x, float y, float z) { iv_put_thing(car, x, y, z); }
+func void iv_SET_CAR_COORDINATES_NO_OFFSET(int car, float x, float y, float z) { iv_put_thing(car, x, y, z); }
+func void iv_SET_CAR_HEADING(int car, float heading) { iv_turn_thing(car, heading); }
+func void iv_MARK_CAR_AS_NO_LONGER_NEEDED(int at) { iv_let_thing_go(at); }
+func void iv_FREEZE_CAR_POSITION(int car, int is_frozen) { iv_freeze_thing(car, is_frozen); }
+func int iv_IS_CAR_IN_AREA_3D(int car, float x, float y, float z, float to_x, float to_y, float to_z, int is_shown) { return iv_is_in_box(car, x, y, z, to_x, to_y, to_z); }
+func int iv_IS_CAR_IN_WATER(int car) { return iv_is_real(car) && IS_ENTITY_IN_WATER(iv_entity(car)) != 0; }
+
+func void iv_LOCK_CAR_DOORS(int car, int state) {
+    IvThing thing = iv_thing(car);
+    thing.is_locked = 1;
+    if (state == OPEN) {
+        thing.is_locked = 0;
+    }
+    if (iv_is_real(car)) {
+        lock_car(iv_entity(car), thing.is_locked);
+    }
+}
+
+// A car that is not here yet comes with its doors shut.
+func void iv_CLOSE_ALL_CAR_DOORS(int car) {
+    if (iv_is_real(car)) {
+        SET_VEHICLE_DOORS_SHUT(iv_entity(car), 0);
+    }
+}
+
+native void SET_VEHICLE_DOOR_OPEN(var[2] vehicle, int door, int p2, int at_once) = 0x04a92e20;
+native int IS_VEHICLE_STOPPED(var[2] vehicle) = 0x04a8a960;
+native void SET_ENTITY_PROOFS(var[2] entity, int against, int p2) = 0x03c14ac0;
+
+func void iv_OPEN_CAR_DOOR(int car, int door) {
+    iv_thing(car).opens = door + 1;
+    if (iv_is_real(car)) {
+        SET_VEHICLE_DOOR_OPEN(iv_entity(car), door, 0, 0);
+    }
+}
+
+func int iv_IS_CAR_STOPPED(int car) { return !iv_is_real(car) || IS_VEHICLE_STOPPED(iv_entity(car)) != 0; }
+
+func void iv_SET_CAR_PROOFS(int car, int bullets, int flames, int explosions, int collisions, int blows) {
+    int proofs = bullets * BULLETS + flames * FLAMES + explosions * EXPLOSIONS + collisions * COLLISIONS + blows * BLOWS;
+    iv_thing(car).proofs = proofs;
+    if (iv_is_real(car)) {
+        SET_ENTITY_PROOFS(iv_entity(car), proofs, 0);
+    }
+}
+
+func void iv_SET_CAR_ENGINE_ON(int car, int is_on, int p2) {
+    iv_thing(car).has_engine_on = is_on;
+    if (iv_is_real(car)) {
+        turn_engine(iv_entity(car), is_on);
+    }
+}
+
+func void iv_CHANGE_CAR_COLOUR(int car, int colour, int second) {
+    iv_thing(car).colour = paint_of(colour);
+    if (iv_is_real(car)) {
+        paint_car(iv_entity(car), paint_of(colour));
+    }
+}
+
+func void iv_dress_car(IvThing thing) {
+    var car[2] = entity_of(thing.made);
+    paint_car(car, thing.colour);
+    lock_car(car, thing.is_locked);
+    if (thing.has_engine_on != 0) {
+        turn_engine(car, 1);
+    }
+    if (thing.proofs != 0) {
+        SET_ENTITY_PROOFS(car, thing.proofs, 0);
+    }
+    if (thing.opens != 0) {
+        SET_VEHICLE_DOOR_OPEN(car, thing.opens - 1, 0, 1);
+    }
+    iv_dress_engine(thing);
+    if (thing.is_dead != 0) {
+        blow_up(car);
+    }
+}
+
+// Its state
+func int iv_IS_CAR_DEAD(int car) {
+    IvThing thing = iv_look(car);
+    if (thing.is_dead != 0 || iv_is_lost(thing)) {
+        return 1;
+    }
+    return iv_is_real(car) && IS_ENTITY_DEAD(iv_entity(car)) != 0;
+}
+
+func void iv_EXPLODE_CAR(int car, int is_heard, int p2) {
+    iv_thing(car).is_dead = 1;
+    if (iv_is_real(car)) {
+        blow_up(iv_entity(car));
+    }
+}
+
+func void iv_FIX_CAR(int car) {
+    IvThing thing = iv_thing(car);
+    thing.health_asked = 0;
+    thing.wear.hits = 0;
+    if (iv_is_real(car)) {
+        repair_car(iv_entity(car));
+    }
+}
+
+// Recorded drives. The scene has the way that the original moves the recording by.
+func void iv_START_PLAYBACK_RECORDED_CAR_WITH_OFFSET(int car, int recording, float x, float y, float z) {
+    if (iv_IS_CHAR_IN_CAR(THE_PLAYER, car) != 0) {
+        iv_free_car();
+    }
+    if (!iv_is_real(car) && !iv_is_near(iv_thing(car))) {
+        IvThing player = iv_find(THE_PLAYER);
+        iv_put_thing(car, player.x + DRIVE_BEGINS, player.y, player.z);
+    }
+    IvThing moved = iv_thing(iv_carrier_for(car));
+    iv_end_animation(moved);
+    moved.asked_at = GET_GAME_TIMER();
+    moved.is_loop = 0;
+    moved.drive = recording;
+    give_drive(moved, recording);
+}
+
+func bool iv_waits_for_drive(IvThing thing) {
+    return thing.kind == A_CAR && thing.animation != 0 && thing.plays == 0 && GET_GAME_TIMER() - thing.asked_at < LONGEST_WAIT;
+}
+
+func bool iv_START_PLAYBACK_RECORDED_CAR_WITH_OFFSET_goes_on() {
+    int i = THE_PLAYER + 1;
+    while (i < iv_things.count) {
+        if (iv_waits_for_drive(iv_look(i))) {
+            return true;
+        }
+        i += 1;
+    }
+    return false;
+}
+
+// Whether those who are to sit in it do, the player too
+func bool iv_are_all_aboard(int car, IvThing thing) {
+    if (thing.kind != A_CAR || GET_GAME_TIMER() - thing.asked_at > LONGEST_WAIT) {
+        return true;
+    }
+    int boarded = iv_boarded_as(car);
+    int i = THE_PLAYER;
+    while (i < iv_things.count) {
+        IvThing other = iv_look(i);
+        if (other.car == boarded && other.rider.is_at_once != 0 && other.is_let_go == 0 && other.rider.has_sat == 0) {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
+}
+
+// A car in a scene goes through people. So a script that waits for it to touch somebody is told so just before it does; it then ends the drive, and the car rolls on by itself
+// and hits him, as in GTA IV.
+const float BUMPER = 3.4;                        // metres from a car's middle: its front, and a little more
+const int BETWEEN_LOOKS = 40;                    // milliseconds at least, for its speed
+
+func int iv_is_about_to_hit(int car, int ped) {
+    IvThing thing = iv_look(car);
+    iv_note_place(car, thing);
+    int passed = GET_GAME_TIMER() - thing.looks_next;
+    if (passed >= BETWEEN_LOOKS) {
+        thing.drives = distance_of(thing.x - thing.last_x, thing.y - thing.last_y, 0.0) * 1000.0 / float(passed);
+        thing.last_x = thing.x;
+        thing.last_y = thing.y;
+        thing.looks_next = GET_GAME_TIMER();
+    }
+    IvThing person = iv_look(ped);
+    iv_note_place(ped, person);
+    return distance_of(thing.x - person.x, thing.y - person.y, 0.0) < BUMPER;
+}
+
+func void iv_STOP_PLAYBACK_RECORDED_CAR(int car) {
+    IvThing thing = iv_look(iv_moved_for(car));
+    bool rolls = thing.plays != 0 && thing.drives > 0.0;
+    iv_end_animation(thing);
+    if (rolls && iv_is_real(car)) {
+        roll_on(iv_entity(car), thing.drives);
+    }
+    thing.drives = 0.0;
+}
+
+// The scripts only stop a drive right after its start, to have the car wait there; so it goes on from its beginning.
+func void iv_PAUSE_PLAYBACK_RECORDED_CAR(int car) { iv_end_animation(iv_look(iv_moved_for(car))); }
+func void iv_UNPAUSE_PLAYBACK_RECORDED_CAR(int car) { iv_START_PLAYBACK_RECORDED_CAR_WITH_OFFSET(car, iv_look(iv_moved_for(car)).drive, 0.0, 0.0, 0.0); }
+
+func int iv_HAS_CAR_RECORDING_BEEN_LOADED(int recording) { return 1; }              // waited for as each begins
+
+// A car on fire: GTA IV's scripts tie a flame to it. A light that flickers is in its place.
+const int FLICKER = 90;                          // milliseconds
+const int MOST_FLAMES = 8;
+
+static var iv_flames;                            // the cars, by the flame's number
+static int iv_flame_count;
+
+func int iv_START_PTFX_ON_VEH(int name, int car, float x, float y, float z, float turn_x, float turn_y, float turn_z, float size) {
+    if (iv_flames == 0) {
+        iv_flames = box(s2049000[0xf84], MOST_FLAMES + 1);
+    }
+    iv_flame_count = iv_flame_count % MOST_FLAMES + 1;
+    aset(iv_flames, iv_flame_count, car);
+    return iv_flame_count;
+}
+
+func void iv_STOP_PTFX(int flame) {
+    if (iv_flames != 0 && flame > 0 && flame <= MOST_FLAMES) {
+        aset(iv_flames, flame, 0);
+    }
+}
+
+func void iv_REMOVE_PTFX(int flame) { iv_STOP_PTFX(flame); }
+
+func void iv_tick_flames() {
+    int i = 1;
+    while (i <= iv_flame_count) {
+        int car = aget(iv_flames, i);
+        if (car != 0 && iv_is_real(car) && GET_GAME_TIMER() / FLICKER % 3 != 0) {
+            DRAW_LIGHT_WITH_RANGE(GET_ENTITY_COORDS(iv_entity(car), 0), 255, 120, 30, 8.0, 40.0);
+        }
+        i += 1;
+    }
+}

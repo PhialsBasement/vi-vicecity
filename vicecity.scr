@@ -12,30 +12,35 @@ import 0xb6cb0ceb as headerdata;
 import 0xc3607fd5 as s2a7e000;
 
 include "stdlib/common.scr";
+include "stdlib/numbers.scr";
+include "stdlib/world.scr";
 include "stdlib/scenes.scr";
+include "stdlib/blasts.scr";
+include "stdlib/cameras.scr";
 include "stdlib/actors.scr";
+include "stdlib/police.scr";
 
-native void SET_TICK(var delegate) = 0x03ddf310;
+native void SETTIMERA(var delegate) = 0x03ddf310;
 native int GET_PLAYER_INDEX() = 0x04501320;
-native int GET_PLAYER_CHARACTER(int player) = 0x04500a90;
-native var CHANGE_PLAYER_CHARACTER(int character, int a, int b, int c, var awaiter, int tag) = 0x044fce20;
+native int _GET_PLAYER_CHARACTER_HASH(int player) = 0x04500a90;
+native var _CHANGE_PLAYER_PERSCHAR_ASYNC(int character, int a, int b, int c, var awaiter, int tag) = 0x044fce20;
 // Shows and hides a part of the map by its 64-bit name. The parts are in converter/states.tsv; each is hidden until asked for.
-native void SET_INITIAL_PLAYER_SPAWN_DONE() = 0x04462b80;          // also lifts the engine's own black screen
-native void UI_COMPONENT_ADD(int component, var listener) = 0x044ccf90;      // the game calls the listener with each message
-native void UI_COMPONENT_REMOVE(int component, var listener) = 0x044ce510;
+native void _SIGNAL_PLAYER_SPAWNED() = 0x04462b80;          // also lifts the engine's own black screen
+native void _REGISTER_PAGE_CALLBACK(int component, var listener) = 0x044ccf90;      // the game calls the listener with each message
+native void _UNREGISTER_PAGE_CALLBACK(int component, var listener) = 0x044ce510;
 // The engine starts story mode through a link, and refuses any other link until the script says that it is done with this one.
 native int IS_SCREEN_FADED_OUT() = 0x03cd4910;
-native int IS_START_LINK_BUSY() = 0x03cd3970;
-native void SET_START_LINK_BUSY(int busy) = 0x03cd63f0;
-native int IS_START_LINK_OPEN() = 0x03cd4810;
-native void CLOSE_START_LINK(int done) = 0x03cd5c30;
-native void OPEN_NEW_GAME_LINK() = 0x03cd9150;      // americas://Story000/startContent?MODE=Story000&NEWGAME; restarts nothing by itself
-native void ANNOUNCE_MODE_STARTED() = 0x03c0f620;      // until then the engine says yes to REQUEST_MODE and does nothing
-native void ANNOUNCE_MODE_END() = 0x03c0f5e0;
-native int REQUEST_MODE(int mode, int new_game) = 0x03c0fe80;
-native int IS_MODE_STARTING() = 0x04461d70;
+native int _IS_AWAITING_DEEPLINK() = 0x03cd3970;
+native void _SET_AWAITING_DEEPLINK(int busy) = 0x03cd63f0;
+native int _IS_PENDING_DEEPLINK() = 0x03cd4810;
+native void _RELEASE_DEEPLINK(int done) = 0x03cd5c30;
+native void _START_NEW_STORY_MODE() = 0x03cd9150;      // americas://Story000/startContent?MODE=Story000&NEWGAME; restarts nothing by itself
+native void _MARK_GAME_MODE_FOR_EXIT() = 0x03c0f620;      // until then the engine says yes to _PROCESS_GAME_MODE_REQUEST and does nothing
+native void _MARK_GAME_MODE_COMPLETE() = 0x03c0f5e0;
+native int _PROCESS_GAME_MODE_REQUEST(int mode, int new_game) = 0x03c0fe80;
+native int _SAVEGAME_IS_LOAD_PENDING() = 0x04461d70;
 // The engine reads the latest save at each start, and restarts nothing until the script has taken what it wants of it. We keep nothing there yet.
-native int IS_SAVE_WAITING(var mode, var character) = 0x04461dc0;
+native int _SAVEGAME_IS_RESTORE_PENDING(var mode, var character) = 0x04461dc0;
 
 include "game/start.scr";
 include "game/respawn.scr";
@@ -54,11 +59,15 @@ class Story : object {
     Parking parking;
     Shop ammunation;
     HotelRoom hotel_room;
-    Contact party;                               // Ken's missions, each from his office
-    Contact brawl;
+    Contacts contacts;                           // of all missions
+    Sales sales;                                 // of businesses and safe houses
+    Homes homes;                                 // where he can save, once they are his
+    int buildings_shown;                         // which of them lie in ruins, as RUINS_KNOWN and what is finished; 0: not known
+    int buildings_wait_from;                     // milliseconds: when a mission was last on
     int woke_at;               // the game's time, 0 before
     int new_game;              // set when the player picks New Game in the pause menu
     Services services;
+    Toys toys;
 }
 
 // Stages
@@ -74,7 +83,7 @@ const int FREE = 11;
 
 const int STORY_MODE = 0x5b5eeffe;       // joaat story000: the mode's name, whichever script runs it
 const int NEW_GAME = 1;
-const int ASK_AGAIN = 4;                 // REQUEST_MODE's answer while the engine is busy
+const int ASK_AGAIN = 4;                 // _PROCESS_GAME_MODE_REQUEST's answer while the engine is busy
 
 // The pause menu's messages, as gamemodes func_5a789 reads them: {type, index, item}.
 const int PAUSE_MENU = 0x01c46ad2;
@@ -125,44 +134,80 @@ include "game/story.scr";
 include "game/graph.scr";
 include "game/hotel_room.scr";
 include "game/launch.scr";
+include "stdlib/talk.scr";
+include "stdlib/phone.scr";
+include "stdlib/passed.scr";
+include "stdlib/pickups.scr";
+include "stdlib/business.scr";
+include "stdlib/timelapse.scr";
+include "game/missions.scr";
 include "game/contact.scr";
-
-const int PARTY_ENTRY = 0x98db4dd5;               // joaat S_LAW_1, its title
-const float KEN_X = 552.217;                   // before his office
-const float KEN_Y = 14906.13;
-const float KEN_Z = 3.656;
-const int THE_PARTY_SCRIPT = 0xcc9ae798;         // vc_the_party
-const int BRAWL_ENTRY = 0xaa1f705d;              // S_LAW_2
-const int BACK_ALLEY_BRAWL_SCRIPT = 0x70a084d5;  // vc_back_alley_brawl
+include "game/contacts.scr";
+include "game/sales.scr";
+include "game/homes.scr";
+include "game/toys.scr";
+include "game/loading.scr";
 
 func void enter(Story self, int stage) {
     self.stage = stage;
     self.waited = 0;
 }
 
-func void swap_map(var hidden, var shown) {
-    REMOVE_IPL(hidden);
-    REQUEST_IPL(shown);
-}
-
 func void show_buildings_whole() {
-    REQUEST_IPL(CORTEZ_YACHT);
+    REQUEST_IPL_HASH(CORTEZ_YACHT);
     swap_map(SITE_RUINED, SITE_WHOLE);
     swap_map(FACTORY_RUINED, FACTORY_WHOLE);
 }
 
-// For the missions that blow them up.
-func void show_buildings_ruined() {
-    swap_map(SITE_WHOLE, SITE_RUINED);
-    swap_map(FACTORY_WHOLE, FACTORY_RUINED);
+func void show_building(int node, var whole, var ruined) {
+    if (is_finished(node)) {
+        swap_map(whole, ruined);
+        return;
+    }
+    swap_map(ruined, whole);
+}
+
+const int RUINS_KNOWN = 1;
+const int SITE_IN_RUINS = 2;
+const int FACTORY_IN_RUINS = 4;
+const int RESULT_IS_KNOWN = 3000;                // milliseconds after a mission: until then the graph may not say yet that it is passed
+
+func int buildings_by_graph() {
+    int shown = RUINS_KNOWN;
+    if (is_finished(DEMOLITION_MAN)) {
+        shown += SITE_IN_RUINS;
+    }
+    if (is_finished(TROJAN_VOODOO)) {
+        shown += FACTORY_IN_RUINS;
+    }
+    return shown;
+}
+
+// Each lies in ruins once its mission is passed, and stands again after a try that was not. A mission shows the change itself (stdlib/blasts.scr).
+func void tick_buildings(Story self) {
+    if (is_in_mission(self)) {
+        self.buildings_shown = 0;
+        self.buildings_wait_from = GET_GAME_TIMER();
+        return;
+    }
+    if (!is_graph_known() || (self.buildings_wait_from != 0 && GET_GAME_TIMER() - self.buildings_wait_from < RESULT_IS_KNOWN)) {
+        return;
+    }
+    int shown = buildings_by_graph();
+    if (self.buildings_shown == shown) {
+        return;
+    }
+    self.buildings_shown = shown;
+    show_building(DEMOLITION_MAN, SITE_WHOLE, SITE_RUINED);
+    show_building(TROJAN_VOODOO, FACTORY_WHOLE, FACTORY_RUINED);
 }
 
 func void close_start_link() {
-    if (IS_START_LINK_BUSY()) {
-        SET_START_LINK_BUSY(0);
+    if (_IS_AWAITING_DEEPLINK()) {
+        _SET_AWAITING_DEEPLINK(0);
     }
-    if (IS_START_LINK_OPEN()) {
-        CLOSE_START_LINK(1);
+    if (_IS_PENDING_DEEPLINK()) {
+        _RELEASE_DEEPLINK(1);
     }
 }
 
@@ -185,10 +230,10 @@ func bool in_vice_city(var[2] at) {
 func void keep_saved_position() {
     var mode[2];
     var character[2];
-    if (!IS_SAVE_WAITING(&mode, &character)) {
+    if (!_SAVEGAME_IS_RESTORE_PENDING(&mode, &character)) {
         return;
     }
-    var at[2] = native_04461c00();
+    var at[2] = _SAVE_GET_PLAYER_RESPAWN_COORDS();
     if (!in_vice_city(at)) {
         at = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
     }
@@ -206,18 +251,22 @@ func var[2] start_position() {
 }
 
 func void place_player() {
-    SET_CHARACTER_COORDS(GET_CHARACTER_BY_NAME(PLAYER_JASON), start_position());
-    SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), start_position(), 0.0, 0, 1, -1.0);
+    _SET_PERSCHAR_POSITION(_QUERY_PERSCHAR_INDEX_FROM_HASH(PLAYER_JASON), start_position());
+    _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(PLAYER_PED_ID(), start_position(), 0.0, 0, 1, -1.0);
 }
 
 func void tick_joining(Story self) {
-    if (GET_PLAYER_CHARACTER(GET_PLAYER_INDEX()) != PLAYER_JASON && self.waited < JOINING_FRAMES) {
+    if (_GET_PLAYER_CHARACTER_HASH(GET_PLAYER_INDEX()) != PLAYER_JASON && self.waited < JOINING_FRAMES) {
         return;
     }
     if (!DOES_ENTITY_EXIST(PLAYER_PED_ID())) {
         return;
     }
     show_buildings_whole();
+    if (from_save) {
+        enter(self, LOADING);                        // the game's spawn puts him where he saved, loading.scr
+        return;
+    }
     load_start(self);
 }
 
@@ -225,10 +274,12 @@ func void tick_loading(Story self) {
     if (self.waited < LOADING_FRAMES) {
         return;
     }
-    NEW_LOAD_SCENE_STOP();
-    place_player();
-    SET_INITIAL_PLAYER_SPAWN_DONE();
-    ANNOUNCE_MODE_STARTED();
+    if (from_save == 0) {
+        LOAD_SCENE_STOP();
+        place_player();
+    }
+    _SIGNAL_PLAYER_SPAWNED();
+    _MARK_GAME_MODE_FOR_EXIT();
     close_start_link();
     if (from_save) {
         hand_over(self);
@@ -246,7 +297,7 @@ func void begin_old_friend(Story self) {
 func void load_start(Story self) {
     place_player();
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);      // until there is ground to stand on
-    NEW_LOAD_SCENE_START_SPHERE(start_position(), LOADED_RADIUS, 0);
+    LOAD_SCENE_START_SPHERE(start_position(), LOADED_RADIUS, 0);
     enter(self, LOADING);
 }
 
@@ -273,11 +324,11 @@ func void tick_at_hotel(Story self) {
     if (tick_intro(self.intro)) {
         return;
     }
-    SET_CLOCK_TIME(START_HOUR, START_MINUTE, 0, 0);
+    set_original_clock(START_HOUR, START_MINUTE);
     begin_dressing(self.dresser);                    // the wardrobe service may have changed it meanwhile
     put_player(WAKE_X, WAKE_Y, WAKE_Z, 0.1);
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 1);
-    NEW_LOAD_SCENE_START_SPHERE(position_of(WAKE_X, WAKE_Y, WAKE_Z), LOADED_RADIUS, 0);
+    LOAD_SCENE_START_SPHERE(position_of(WAKE_X, WAKE_Y, WAKE_Z), LOADED_RADIUS, 0);
     enter(self, WAKING);
 }
 
@@ -287,11 +338,11 @@ func void tick_waking(Story self) {
     }
     if (self.woke_at == 0) {
         self.woke_at = GET_GAME_TIMER();
-        NEW_LOAD_SCENE_STOP();
+        LOAD_SCENE_STOP();
         put_player(WAKE_X, WAKE_Y, WAKE_Z, 0.1);
         look_from(self.ride, position_of(663.181, 14465.059, 15.365), -16.82, 25.13);
         show_help(BED_SAVES, WAKING_TIME);
-        END_BLACKOUT(BLACKOUT, 1000, BLACKOUT_KIND);
+        _REVOKE_SCREEN_FADE_OUT(BLACKOUT, 1000, BLACKOUT_KIND);
         return;
     }
     if (GET_GAME_TIMER() - self.woke_at < WAKING_TIME) {
@@ -305,7 +356,7 @@ func void tick_waking(Story self) {
 
 func void hand_over(Story self) {
     FREEZE_ENTITY_POSITION(PLAYER_PED_ID(), 0);
-    END_BLACKOUT(BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
+    _REVOKE_SCREEN_FADE_OUT(BLACKOUT, NEW_GAME_FADE_IN, BLACKOUT_KIND);
     enter(self, FREE);
 }
 
@@ -313,10 +364,10 @@ func void hand_over(Story self) {
 func void tick_starting_new_game(Story self) {
     var mode[2];
     var character[2];
-    if (IS_MODE_STARTING() || IS_SAVE_WAITING(&mode, &character)) {
+    if (_SAVEGAME_IS_LOAD_PENDING() || _SAVEGAME_IS_RESTORE_PENDING(&mode, &character)) {
         return;
     }
-    if (REQUEST_MODE(STORY_MODE, NEW_GAME) != ASK_AGAIN) {
+    if (_PROCESS_GAME_MODE_REQUEST(STORY_MODE, NEW_GAME) != ASK_AGAIN) {
         enter(self, ENDING);
     }
 }
@@ -326,16 +377,16 @@ func void start_new_game(Story self) {
     if (self.ride != 0) {
         break_off_ride(self.ride);
     }
-    UI_COMPONENT_REMOVE(PAUSE_MENU, self.menu_listener);         // it would outlive this script
+    _UNREGISTER_PAGE_CALLBACK(PAUSE_MENU, self.menu_listener);         // it would outlive this script
     stop_services(self.services);
     close_start_link();
-    OPEN_NEW_GAME_LINK();
-    ANNOUNCE_MODE_END();
+    _START_NEW_STORY_MODE();
+    _MARK_GAME_MODE_COMPLETE();
     enter(self, STARTING_NEW_GAME);
 }
 
 // Whether the player walks and drives as they like: no cars appear in scenes.
-func bool is_in_mission(Story self) { return self.party.launch != 0 || self.brawl.launch != 0; }
+func bool is_in_mission(Story self) { return self.contacts.is_one_on != 0; }
 
 func bool is_out_in_city(Story self) {
     if (self.stage != RIDING) {
@@ -350,8 +401,13 @@ func void tick(Story self) {
     tick_gun_wheel(self.gun_wheel);
     tick_dressing(self.dresser);
     tick_graph();
-    tick_contact(self.party, self.stage == FREE);
-    tick_contact(self.brawl, self.stage == FREE);
+    tick_contacts(self.contacts, self.stage == FREE && self.sales.is_one_on == 0);
+    if (self.stage == FREE) {
+        tick_toys(self.toys, !is_in_mission(self));
+        tick_buildings(self);
+        tick_sales(self.sales, !is_in_mission(self));
+        tick_homes(self.homes, !is_in_mission(self) && self.sales.is_one_on == 0, autosaver);
+    }
     show_map_icon(self.hotel_room.icon, self.stage == FREE && !is_in_mission(self));         // not during a mission, as in the original
     if (self.stage == STARTING_NEW_GAME) {
         tick_starting_new_game(self);
@@ -400,19 +456,21 @@ func void tick(Story self) {
 func void main() {
     keep_saved_position();
     Story story = new Story();
-    CHANGE_PLAYER_CHARACTER(PLAYER_JASON, 0, 1, 1, 0, class_id(s2049000[0xfa]));
+    _CHANGE_PLAYER_PERSCHAR_ASYNC(PLAYER_JASON, 0, 1, 1, 0, class_id(s2049000[0xfa]));
     enter(story, JOINING);
     story.dresser = new Dresser();
     story.parking = begin_parking();
+    story.toys = new Toys();
     story.ammunation = make_ammunation();
     story.hotel_room = make_hotel_room();
-    story.party = make_contact(KEN_X, KEN_Y, KEN_Z, THE_PARTY, PARTY_ENTRY, THE_PARTY_SCRIPT);
-    story.brawl = make_contact(KEN_X, KEN_Y, KEN_Z, BACK_ALLEY_BRAWL, BRAWL_ENTRY, BACK_ALLEY_BRAWL_SCRIPT);
+    story.contacts = make_contacts();
+    story.sales = make_sales();
+    story.homes = make_homes();
     story.services = start_services();
     story.gun_wheel = make_gun_wheel(plain_wheel, trunk_wheel);
     story.menu_listener = engine_new(2, 0, story, &on_menu_message);
-    UI_COMPONENT_ADD(PAUSE_MENU, story.menu_listener);
-    SET_TICK(engine_new(2, 0, story, &tick));
+    _REGISTER_PAGE_CALLBACK(PAUSE_MENU, story.menu_listener);
+    SETTIMERA(engine_new(2, 0, story, &tick));
 }
 
 include "game/services.scr";

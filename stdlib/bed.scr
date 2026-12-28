@@ -1,10 +1,9 @@
-// A bed that saves: the player walks up to it and presses the button; the screen goes black, six hours pass, and the game saves.
+// A place that saves: a bed, where the player presses the button, or the door of a safe house, which he only has to walk into. The screen goes black, six hours pass, and the game saves.
 // The save is the game's own autosave, asked for at once.
 
-native int GET_CLOCK_HOURS() = 0x03cd0e10;
-native int GET_CLOCK_MINUTES() = 0x03cd0e60;
 
 const float BED_REACHED = 0.9;                   // metres
+const float BED_MARKED_FROM = 40.0;              // the light over an area
 const int SLEEPS = 6;                            // hours, as in the original
 const int FALLING_ASLEEP = 1000;                 // milliseconds
 const int ASLEEP = 1500;
@@ -17,11 +16,22 @@ class Bed : object {
     float y;
     float z;
     float heading;                               // degrees
-    int text;                                    // label: the button
+    int text;                                    // label: the button; 0 for a door, which has none
     int help;
     int step;
     int since;
     Buttons buttons;
+    int has_area;                                // then he is there anywhere in it, and x, y and z are where he stands afterwards, on the ground there
+    float low_x;
+    float low_y;
+    float low_z;
+    float high_x;
+    float high_y;
+    float high_z;
+    float mark_x;                                // the light by which he finds it
+    float mark_y;
+    float mark_z;
+    int waits_for_leaving;                       // a door: he is still in it
 }
 
 func Bed make_bed(float x, float y, float z, float heading, int text) {
@@ -35,6 +45,40 @@ func Bed make_bed(float x, float y, float z, float heading, int text) {
     return self;
 }
 
+func void set_bed_area(Bed self, float low_x, float low_y, float low_z, float high_x, float high_y, float high_z) {
+    self.has_area = 1;
+    self.low_x = low_x;
+    self.low_y = low_y;
+    self.low_z = low_z;
+    self.high_x = high_x;
+    self.high_y = high_y;
+    self.high_z = high_z;
+    set_bed_mark(self, (low_x + high_x) / 2.0, (low_y + high_y) / 2.0, low_z);
+}
+
+func void set_bed_mark(Bed self, float x, float y, float z) {
+    self.mark_x = x;
+    self.mark_y = y;
+    self.mark_z = z;
+}
+
+func bool is_at_bed(Bed self) {
+    if (self.has_area == 0) {
+        return player_within(self.x, self.y, BED_REACHED);
+    }
+    if (IS_PED_SITTING_IN_ANY_VEHICLE(PLAYER_PED_ID())) {
+        return false;
+    }
+    var at[2] = GET_ENTITY_COORDS(PLAYER_PED_ID(), 0);
+    return is_between(load32(&at, 0), self.low_x, self.high_x) && is_between(load32(&at, 4), self.low_y, self.high_y) && is_between(load32(&at, 8), self.low_z, self.high_z);
+}
+
+func void mark_bed(Bed self) {
+    if (self.has_area != 0 && player_within(self.mark_x, self.mark_y, BED_MARKED_FROM)) {
+        light_marker(self.mark_x, self.mark_y, self.mark_z);
+    }
+}
+
 func void go_to_step(Bed self, int step) {
     self.step = step;
     self.since = GET_GAME_TIMER();
@@ -45,44 +89,60 @@ func void leave_bed(Bed self) { self.help = change_help(self.help, 0); }
 func void fall_asleep(Bed self) {
     leave_bed(self);
     hold_player(1);
-    BEGIN_BLACKOUT(BLACKOUT, FALLING_ASLEEP, 0, 0, 0, 0, 0, BLACKOUT_KIND);
+    go_black_in(FALLING_ASLEEP);
     go_to_step(self, GOING_DARK);
 }
 
 func void sleep(Bed self) {
     SET_CLOCK_TIME((GET_CLOCK_HOURS() + SLEEPS) % 24, GET_CLOCK_MINUTES(), 0, 0);
-    put_player(self.x, self.y, self.z, self.heading);
+    if (self.has_area != 0) {
+        stand_person(PLAYER_PED_ID(), self.x, self.y, self.z, self.heading);
+    } else {
+        put_player(self.x, self.y, self.z, self.heading);
+    }
     go_to_step(self, DARK);
 }
 
 // saver: the game's autosave service (shared 0x21d4); its method 4 saves as soon as it may, without the usual wait between two.
 func void wake_up(Bed self, var saver) {
+    self.waits_for_leaving = 1;
     hold_player(0);
-    END_BLACKOUT(BLACKOUT, FALLING_ASLEEP, BLACKOUT_KIND);
+    go_bright(FALLING_ASLEEP);
     go_to_step(self, AWAKE);
     if (saver != 0) {
         shared::func_66f0c9(saver, 1, 0);
     }
 }
 
+func void sleep_on(Bed self, var saver) {
+    int passed = GET_GAME_TIMER() - self.since;
+    if (self.step == GOING_DARK && passed > FALLING_ASLEEP) {
+        sleep(self);
+        return;
+    }
+    if (self.step == DARK && passed > ASLEEP) {
+        wake_up(self, saver);
+    }
+}
+
 func void tick_bed(Bed self, var saver) {
-    if (self.step == GOING_DARK) {
-        if (GET_GAME_TIMER() - self.since > FALLING_ASLEEP) {
-            sleep(self);
-        }
+    if (self.step != AWAKE) {
+        sleep_on(self, saver);
         return;
     }
-    if (self.step == DARK) {
-        if (GET_GAME_TIMER() - self.since > ASLEEP) {
-            wake_up(self, saver);
-        }
-        return;
-    }
-    if (!player_within(self.x, self.y, BED_REACHED)) {
+    mark_bed(self);
+    if (!is_at_bed(self)) {
         if (self.help != 0) {
             leave_bed(self);
         }
+        self.waits_for_leaving = 0;
         begin_buttons(self.buttons);
+        return;
+    }
+    if (self.text == 0) {
+        if (self.waits_for_leaving == 0) {
+            fall_asleep(self);
+        }
         return;
     }
     if (self.help == 0) {

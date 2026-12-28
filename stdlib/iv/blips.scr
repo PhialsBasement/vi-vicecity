@@ -1,0 +1,259 @@
+// What is on the map
+
+const int MOST_BLIPS = 64;                       // at once
+const int ON_PLACE = 0;                          // what a blip is on; a body is one with something to take
+
+class IvBlip : object {
+    int number;                                  // the script's; 0: this one is free
+    int thing;                                   // what it is on, or ON_PLACE
+    int is_on_thing;                             // that is here, and has it
+    int icon;
+    float x;
+    float y;
+    float z;
+    Objective shown;
+}
+
+class IvBlips : object {
+    var list;
+    int made;                                    // so many so far
+    int is_one_waiting;                          // for what it is on to come
+    int are_hidden;
+    int led_to;                                  // the blip that the GPS leads to, 0 for none: one at a time
+    int are_on_things;                           // some: they have arrows
+}
+
+static IvBlips iv_blips;
+
+func void iv_make_blips() {
+    iv_blips = new IvBlips();
+    iv_blips.list = box(IvBlip, MOST_BLIPS);
+    int i = 0;
+    while (i < MOST_BLIPS) {
+        aset_ref(iv_blips.list, i, new IvBlip());
+        i += 1;
+    }
+}
+
+// Its place in the list is its number's remainder, so that an old number finds nothing.
+func IvBlip iv_blip(int number) { return aget(iv_blips.list, number % MOST_BLIPS); }
+
+func IvBlip iv_new_blip() {
+    int tries = 0;
+    iv_blips.made = iv_blips.made + 1;
+    while (iv_blip(iv_blips.made).number != 0 && tries < MOST_BLIPS) {
+        iv_blips.made = iv_blips.made + 1;
+        tries += 1;
+    }
+    IvBlip blip = iv_blip(iv_blips.made);
+    iv_hide_blip(blip);
+    blip.number = iv_blips.made;
+    blip.icon = 0;
+    return blip;
+}
+
+func void iv_hide_blip(IvBlip blip) {
+    blip.is_on_thing = 0;
+    if (blip.shown != 0) {
+        hide_objective(blip.shown);
+    }
+}
+
+func void iv_show_blip(IvBlip blip) {
+    iv_hide_blip(blip);
+    if (iv_blips.are_hidden != 0) {
+        return;
+    }
+    blip.shown = new Objective();
+    blip.shown.icon = blip.icon;
+    if (blip.thing == ON_PLACE) {
+        show_objective(blip.shown, blip.x, blip.y + WORLD_Y, blip.z + WORLD_Z);
+        iv_blips.led_to = blip.number;
+        lead_to_objective(blip.shown);
+        return;
+    }
+    if (iv_is_real(blip.thing)) {
+        blip.is_on_thing = 1;
+        iv_blips.are_on_things = 1;
+        show_objective_on(blip.shown, iv_entity(blip.thing));
+        iv_lead_to_thing(blip);
+        return;
+    }
+    iv_blips.is_one_waiting = 1;
+    IvThing thing = iv_find(blip.thing);         // far away: its place
+    show_objective(blip.shown, thing.x, thing.y + WORLD_Y, thing.z + WORLD_Z);
+    iv_lead_to_thing(blip);
+}
+
+// To somebody or a car as to a place, but to the first of several only
+func void iv_lead_to_thing(IvBlip blip) {
+    if (iv_blips.led_to == 0 || iv_blips.led_to == blip.number) {
+        iv_blips.led_to = blip.number;
+        lead_to_objective(blip.shown);
+    }
+}
+
+func void iv_ADD_BLIP_FOR_COORD(float x, float y, float z, int into) {
+    IvBlip blip = iv_new_blip();
+    blip.thing = ON_PLACE;
+    blip.x = x;
+    blip.y = y;
+    blip.z = z;
+    iv_show_blip(blip);
+    iv_put(into, blip.number);
+}
+
+func int iv_add_blip_on(int thing) {
+    IvBlip blip = iv_new_blip();
+    blip.thing = thing;
+    iv_show_blip(blip);
+    if (iv_is_shown_prop(thing)) {
+        iv_blips.are_on_things = 1;
+    }
+    return blip.number;
+}
+
+func void iv_ADD_BLIP_FOR_CHAR(int ped, int into) { iv_put(into, iv_add_blip_on(ped)); }
+func void iv_ADD_BLIP_FOR_CAR(int car, int into) { iv_put(into, iv_add_blip_on(car)); }
+
+func void iv_REMOVE_BLIP(int number) {
+    IvBlip blip = iv_blip(number);
+    if (number == 0 || blip.number != number) {
+        return;
+    }
+    iv_hide_blip(blip);
+    if (iv_blips.led_to == number) {
+        iv_blips.led_to = 0;
+    }
+    blip.number = 0;
+}
+
+// The mission's own file gives icon_of(sprite), 0 for the usual sign.
+func void iv_CHANGE_BLIP_SPRITE(int number, int sprite) {
+    IvBlip blip = iv_blip(number);
+    if (blip.number != number || blip.icon == icon_of(sprite)) {
+        return;
+    }
+    blip.icon = icon_of(sprite);
+    if (iv_blips.are_hidden == 0) {
+        SET_BLIP_SPRITE(blip.shown.blip, blip.icon, 0);
+    }
+}
+
+// Not while the script shows something, and not over the car that the player is in.
+func void iv_draw_arrows() {
+    if (iv_blips.are_on_things == 0 || iv_things.are_hidden != 0 || iv_cameras.are_on != 0 || iv_blips.are_hidden != 0) {
+        return;
+    }
+    iv_blips.are_on_things = 0;
+    int i = 0;
+    while (i < MOST_BLIPS) {
+        IvBlip blip = iv_blip(i);
+        if (blip.number != 0 && (blip.is_on_thing != 0 || iv_is_shown_prop(blip.thing))) {
+            iv_blips.are_on_things = 1;
+            iv_draw_arrow(blip.thing);
+        }
+        i += 1;
+    }
+}
+
+// An object that a scene shows (pickups.scr)
+func bool iv_is_shown_prop(int number) {
+    if (number == ON_PLACE) {
+        return false;
+    }
+    IvThing thing = iv_look(number);
+    return thing.kind == A_PROP && thing.is_let_go == 0 && scene_of_object(thing.model) != 0;
+}
+
+func void iv_draw_arrow(int number) {
+    if (iv_is_shown_prop(number)) {
+        IvThing prop = iv_look(number);
+        if (prop.tied_to == 0) {                 // not over what he carries
+            draw_arrow_at(prop.x, prop.y + WORLD_Y, prop.z + WORLD_Z + OVER_OBJECT);
+        }
+        return;
+    }
+    if (!iv_is_real(number) || number == THE_PLAYER) {
+        return;
+    }
+    if (iv_look(number).kind == A_PERSON) {
+        draw_arrow_over(iv_entity(number), OVER_PERSON);
+    } else if (iv_IS_CHAR_IN_CAR(THE_PLAYER, number) == 0) {
+        draw_arrow_over(iv_entity(number), OVER_CAR);
+    }
+}
+
+// Who has come, or was far away until now, has the blip himself from then on.
+func void iv_tick_blips() {
+    if (iv_blips.is_one_waiting == 0) {
+        return;
+    }
+    iv_blips.is_one_waiting = 0;
+    int i = 0;
+    while (i < MOST_BLIPS) {
+        IvBlip blip = iv_blip(i);
+        if (blip.number != 0 && blip.thing != ON_PLACE && blip.is_on_thing == 0) {
+            iv_wait_for_thing(blip);
+        }
+        i += 1;
+    }
+}
+
+func void iv_wait_for_thing(IvBlip blip) {
+    if (iv_is_real(blip.thing)) {
+        iv_show_blip(blip);
+        return;
+    }
+    iv_blips.is_one_waiting = 1;
+}
+
+func void iv_clear_blips() {
+    int i = 0;
+    while (i < MOST_BLIPS) {
+        IvBlip blip = iv_blip(i);
+        if (blip.number != 0) {
+            iv_REMOVE_BLIP(blip.number);
+        }
+        i += 1;
+    }
+}
+
+func void iv_ADD_BLIP_FOR_PICKUP(int number, int into) {
+    if (!iv_lies(number)) {
+        iv_put(into, iv_add_blip_on(number - ON_BODY));
+        return;
+    }
+    IvPickup pickup = iv_pickup(number);
+    iv_ADD_BLIP_FOR_COORD(pickup.x, pickup.y, pickup.z, into);
+}
+
+// Only the first of the three numbers: the script that asks keeps something else in the others, and compares nothing but the first.
+func void iv_GET_BLIP_COORDS(int number, int into) {
+    IvBlip blip = iv_blip(number);
+    if (number == 0 || blip.number != number) {
+        iv_put_float(into, 0.0);
+        return;
+    }
+    if (blip.thing != ON_PLACE) {
+        iv_put_float(into, iv_find(blip.thing).x);
+        return;
+    }
+    iv_put_float(into, blip.x);
+}
+
+// Scripts cannot hide GTA VI's map: where the original blinks it, what is on it blinks.
+func void iv_DISPLAY_RADAR(int is_shown) {
+    if (iv_blips.are_hidden == 1 - is_shown) {
+        return;
+    }
+    iv_blips.are_hidden = 1 - is_shown;
+    int i = 0;
+    while (i < MOST_BLIPS) {
+        IvBlip blip = iv_blip(i);
+        if (blip.number != 0) {
+            iv_show_blip(blip);
+        }
+        i += 1;
+    }
+}

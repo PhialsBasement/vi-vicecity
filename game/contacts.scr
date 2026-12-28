@@ -1,0 +1,40 @@
+// All missions that begin at a place. Only one is on at a time.
+
+class Contacts : object {
+    var list;
+    int is_one_on;
+    int since;                                   // the game's time as the player was free for the first time
+}
+
+static Contacts contacts;
+
+func Contacts make_contacts() {
+    contacts = new Contacts();
+    contacts.list = box(Contact, mission_count());
+    int i = 0;
+    while (i < mission_count()) {
+        aset_ref(contacts.list, i, contact_at(i));
+        i += 1;
+    }
+    return contacts;
+}
+
+func int story_time() { return GET_GAME_TIMER() - contacts.since; }
+
+func void tick_contacts(Contacts self, bool is_free) {
+    if (is_free && self.since == 0) {
+        self.since = GET_GAME_TIMER();
+    }
+    int was_on = self.is_one_on;
+    self.is_one_on = 0;
+    int i = 0;
+    while (i < mission_count()) {
+        Contact contact = aget(self.list, i);
+        tick_contact(contact, is_free && (was_on == 0 || is_contact_on(contact)));
+        if (is_contact_on(contact)) {
+            self.is_one_on = 1;
+            was_on = 1;
+        }
+        i += 1;
+    }
+}

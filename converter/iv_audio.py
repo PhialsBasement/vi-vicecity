@@ -60,19 +60,40 @@ def unscramble(data, key):
     return body + data[whole:]
 
 
-def read_member(path, key, name):
+def members(path, key):
+    """(name's hash, a function that reads it) of all files of an archive"""
     with open(path, "rb") as archive:
         magic, table_bytes, entries = struct.unpack("<4s2I", archive.read(12))
         if magic != b"RPF3":
             raise ValueError("%s is not a version 3 archive" % path)
         archive.seek(TABLE_AT)
         table = unscramble(archive.read(table_bytes), key)
-        for found, size, offset, _ in struct.iter_unpack("<4I", table[:entries * ENTRY_BYTES]):
-            if found != hash_name(name) or offset & FOLDER:
-                continue
-            archive.seek(offset)
-            return archive.read(size)
+    return [(found, size, offset) for found, size, offset, _ in struct.iter_unpack("<4I", table[:entries * ENTRY_BYTES]) if not offset & FOLDER]
+
+
+def read_at(path, size, offset):
+    with open(path, "rb") as archive:
+        archive.seek(offset)
+        return archive.read(size)
+
+
+def read_member(path, key, name):
+    wanted = name if isinstance(name, int) else hash_name(name)
+    for found, size, offset in members(path, key):
+        if found == wanted:
+            return read_at(path, size, offset)
     raise KeyError("%s has no %s" % (path, name))
+
+
+def wave_names(path, offset):
+    """The hashes of a bank's waves, or none if it is a bank of channels or no bank"""
+    with open(path, "rb") as archive:
+        archive.seek(offset)
+        waves_at, _, count, _, header = struct.unpack("<2q3I", archive.read(28))
+        if not 0 < waves_at < 1 << 16 or not 0 < count < 1 << 12:
+            return []
+        archive.seek(offset + waves_at)
+        return [name for _, name, _ in struct.iter_unpack("<q2I", archive.read(LIST_BYTES * count))]
 
 
 def read_descriptions(bank, at, count):
@@ -110,12 +131,31 @@ def read_wave(bank, name):
     """one wave of a bank of waves: (a second, (samples, 1))"""
     waves_at, _, count, _, header = struct.unpack_from("<2q3I", bank)
     waves = read_descriptions(bank, waves_at, count)
-    found = next(w for w in waves if w.name == hash_name(name))
+    found = next(w for w in waves if w.name == (name if isinstance(name, int) else hash_name(name)))
     data = bank[header + found.data:header + found.data + found.size].ljust(round_up(found.size), b"\0")
     packets = np.frombuffer(data, np.uint8).reshape(-1, PACKET)
     if len(packets) != len(found.values):
         raise ValueError("%s: %d packets, %d states" % (name, len(packets), len(found.values)))
     return found.rate, decode(packets, found.values, found.steps).reshape(-1, 1)[:found.samples]
+
+
+def read_any_wave(bank, wave):
+    """One wave by its hash, packed or not: (a second, its samples)"""
+    waves_at, _, count, _, header = struct.unpack_from("<2q3I", bank)
+    for i in range(count):
+        offset, name, _ = struct.unpack_from("<q2I", bank, waves_at + LIST_BYTES * i)
+        if name != wave:
+            continue
+        data, _, size, samples, _, rate = struct.unpack_from("<q4IH", bank, waves_at + LIST_BYTES * count + offset)
+        if size == 2 * samples:
+            return rate, np.frombuffer(bank, "<i2", samples, header + data)
+        start = waves_at + LIST_BYTES * count + offset
+        states, = struct.unpack_from("<I", bank, start + STATES)
+        raw = np.frombuffer(bank, np.uint8, states * STATE_BYTES, start + STATES + 4).reshape(-1, STATE_BYTES)
+        packets = np.frombuffer(bank[header + data:header + data + size].ljust(round_up(size), b"\0"), np.uint8).reshape(-1, PACKET)
+        packets = packets[:len(raw)]              # some banks say more bytes than the wave has
+        return rate, decode(packets, raw[:, :2].copy().view("<i2")[:, 0].astype(np.int64), raw[:, 2].astype(np.int64)).reshape(-1)[:samples]
+    raise KeyError("the bank has no wave %08x" % wave)
 
 
 def read_plain_waves(bank, names):

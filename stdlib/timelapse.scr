@@ -1,0 +1,146 @@
+// The hours run by in a few seconds, seen from high above the player, until it is the time that a mission needs. The game has no native for it: Rockstar's scripts let the clock jump on a black
+// screen. The sky follows the clock, so moving that a little each frame is enough.
+// Use: begin_timelapse where it is needed, then tick_timelapse each frame. Once that says TIMELAPSE_READY the clock is right and the screen black: begin what needs the time then, and go on
+// ticking until TIMELAPSE_OVER, by when the screen is bright again unless what has begun keeps it black.
+
+native void ADD_TO_CLOCK_TIME(int hours, int minutes, int seconds) = 0x03ccd6d0;
+
+const int TIMELAPSE_RUNS = 1;                    // what tick_timelapse says
+const int TIMELAPSE_READY = 2;                   // once
+const int TIMELAPSE_ENDS = 3;
+const int TIMELAPSE_OVER = 4;
+
+const int LAPSE_GOING_DARK = 0;                  // steps
+const int LAPSE_SHOWN = 1;
+const int LAPSE_LEAVING = 2;
+const int LAPSE_HANDED_OVER = 3;
+const int LAPSE_IS_OVER = 4;
+
+const int LAPSE_TIME = 7000;                     // milliseconds
+const int LAPSE_FADE = 500;
+const int LAPSE_BLACK_AFTER = 2500;              // for what begins then to make its own black screen
+const int LAPSE_WORTH = 30;                      // minutes: nearer than this, before or after, the clock is as good as right
+const int MINUTES_A_DAY = 1440;
+const float LAPSE_HEIGHT = 60.0;                 // metres over the player: over the roofs round him
+const float LAPSE_FAR = 600.0;                   // to what it looks at
+const float LAPSE_SKYWARD = 70.0;                // and that is so much higher, for more sky than city
+const float LAPSE_DRIFT = 25.0;                  // the camera moves so far to the side meanwhile
+
+class Timelapse : object {
+    int hour;
+    int minute;
+    int step;
+    int since;                                   // of this step
+    int frames;                                  // of this step
+    int seconds;                                 // of the clock, altogether
+    int gone;                                    // of them
+    Shot from;
+    Shot into;
+    Director director;
+}
+
+func int minutes_until(int hour, int minute) { return (hour * 60 + minute - GET_CLOCK_HOURS() * 60 - GET_CLOCK_MINUTES() + MINUTES_A_DAY) % MINUTES_A_DAY; }
+
+func bool needs_timelapse(int hour, int minute) {
+    int minutes = minutes_until(hour, minute);
+    return minutes > LAPSE_WORTH && minutes < MINUTES_A_DAY - LAPSE_WORTH;
+}
+
+func void lapse_step(Timelapse self, int step) {
+    self.step = step;
+    self.since = GET_GAME_TIMER();
+    self.frames = 0;
+}
+
+// Over x, y, z, to the side by this much, looking over to_x, to_y
+func Shot lapse_shot(float x, float y, float z, float to_x, float to_y, float aside) {
+    float heading = GET_HEADING_FROM_VECTOR_2D(to_x - x, to_y - y);
+    float dx = 0.0 - sine(heading);
+    float dy = cosine(heading);
+    Shot shot = new Shot();
+    shot.x = x - dy * aside;
+    shot.y = y + dx * aside;
+    shot.z = z + LAPSE_HEIGHT;
+    shot.at_x = shot.x + dx * LAPSE_FAR;
+    shot.at_y = shot.y + dy * LAPSE_FAR;
+    shot.at_z = shot.z + LAPSE_SKYWARD;
+    shot.field_of_view = FIELD_OF_VIEW;
+    return shot;
+}
+
+// Seen from over x, y, z towards to_x, to_y; to that time of the day
+func Timelapse begin_timelapse(float x, float y, float z, float to_x, float to_y, int hour, int minute) {
+    Timelapse self = new Timelapse();
+    self.hour = hour;
+    self.minute = minute;
+    self.from = lapse_shot(x, y, z, to_x, to_y, 0.0);
+    self.into = lapse_shot(x, y, z, to_x, to_y, LAPSE_DRIFT);
+    self.director = new Director();
+    hold_player(1);
+    go_black_in(LAPSE_FADE);
+    lapse_step(self, LAPSE_GOING_DARK);
+    return self;
+}
+
+func void show_lapse(Timelapse self) {
+    self.seconds = minutes_until(self.hour, self.minute) * 60;
+    move_between(self.director, self.from, self.into, LAPSE_TIME + LAPSE_FADE);
+    go_bright(LAPSE_FADE);
+    lapse_step(self, LAPSE_SHOWN);
+}
+
+// How much of the time has gone by after this part of the lapse, both 0 to 1: it begins and ends slowly.
+func float lapse_part(float part) { return part * part * (3.0 - 2.0 * part); }
+
+func void run_clock(Timelapse self, int passed) {
+    int gone = int(float(self.seconds) * lapse_part(float(passed) / float(LAPSE_TIME)));
+    int more = gone - self.gone;
+    self.gone = gone;
+    if (more > 0) {
+        ADD_TO_CLOCK_TIME(more / 3600, more / 60 % 60, more % 60);
+    }
+}
+
+func void run_lapse(Timelapse self, int passed) {
+    self.frames = self.frames + 1;
+    if (passed < LAPSE_TIME && !is_skip_pressed(self.frames)) {
+        run_clock(self, passed);
+        return;
+    }
+    go_black_in(LAPSE_FADE);
+    lapse_step(self, LAPSE_LEAVING);
+}
+
+func void leave_lapse(Timelapse self) {
+    set_clock(self.hour, self.minute);           // exactly: it went on by itself meanwhile, or he has skipped the rest
+    stop_directing(self.director);
+    hold_player(0);
+    lapse_step(self, LAPSE_HANDED_OVER);
+}
+
+func int tick_timelapse(Timelapse self) {
+    int passed = GET_GAME_TIMER() - self.since;
+    if (self.step == LAPSE_SHOWN) {
+        run_lapse(self, passed);
+        return TIMELAPSE_RUNS;
+    }
+    if (self.step == LAPSE_IS_OVER) {
+        return TIMELAPSE_OVER;
+    }
+    if (self.step == LAPSE_HANDED_OVER) {
+        if (passed > LAPSE_BLACK_AFTER) {
+            go_bright(LAPSE_FADE);
+            lapse_step(self, LAPSE_IS_OVER);
+        }
+        return TIMELAPSE_ENDS;
+    }
+    if (passed <= LAPSE_FADE) {
+        return TIMELAPSE_RUNS;
+    }
+    if (self.step == LAPSE_GOING_DARK) {
+        show_lapse(self);
+        return TIMELAPSE_RUNS;
+    }
+    leave_lapse(self);
+    return TIMELAPSE_READY;
+}

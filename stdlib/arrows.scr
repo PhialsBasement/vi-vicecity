@@ -1,0 +1,33 @@
+// An arrow over a car, a person or an object that the player is to go to. GTA IV has one over whatever its map marks; GTA VI has none, so it is a picture on the screen.
+
+native int GET_HUD_SCREEN_POSITION_FROM_WORLD_POSITION(var[2] at, var to_x, var to_y) = 0x044be7a0;      // 0: it is on the screen
+
+const int ARROW = 0x09175aef;                    // joaat vc_radar_objective_lower, in vc_blips
+const float ARROW_WIDTH = 0.0165;                // parts of the screen
+const float ARROW_HEIGHT = 0.0293;
+const float ARROW_SEEN_FROM = 150.0;             // metres
+const float OVER_CAR = 2.1;                      // metres over its middle
+const float OVER_PERSON = 1.4;
+const float OVER_OBJECT = 1.2;
+
+func void draw_arrow_over(var[2] entity, float above) {
+    var at[2] = GET_ENTITY_COORDS(entity, 0);
+    draw_arrow_at(load32(&at, 0), load32(&at, 4), load32(&at, 8) + above);
+}
+
+// Where its point is, in the world
+func void draw_arrow_at(float x, float y, float z) {
+    if (!player_within(x, y, ARROW_SEEN_FROM)) {
+        return;
+    }
+    REQUEST_STREAMED_TXD(ICON_PICTURES, 0);
+    var screen_x = 0;
+    var screen_y = 0;
+    if (HAS_STREAMED_TXD_LOADED(ICON_PICTURES) == 0 || GET_HUD_SCREEN_POSITION_FROM_WORLD_POSITION(position_of(x, y, z), &screen_x, &screen_y) != 0) {
+        return;
+    }
+    float across = screen_x;                     // the native writes real numbers
+    float down = screen_y;
+    SET_TEXT_RENDER_ID(GET_DEFAULT_SCRIPT_RENDERTARGET_RENDER_ID());
+    _DRAW_SCRIPT_SPRITE_WITH_UV(ICON_PICTURES, ARROW, across, down, ARROW_WIDTH, ARROW_HEIGHT, 0.0, 246, 151, 255, 255, 0.0, 0.0, 1.0, 1.0);
+}

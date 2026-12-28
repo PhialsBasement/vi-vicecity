@@ -1,0 +1,183 @@
+// What a car withstands and how it is: engine, tank, tyres, siren, whether it lies on its roof or flies. Kept in its note, as it may not be here yet.
+
+native float GET_VEHICLE_ENGINE_HEALTH(var[2] vehicle) = 0x04a865d0;
+native void SET_VEHICLE_ENGINE_HEALTH(var[2] vehicle, float health) = 0x04a93100;
+native float GET_VEHICLE_PETROL_TANK_HEALTH(var[2] vehicle) = 0x04a87020;
+native void SET_VEHICLE_PETROL_TANK_HEALTH(var[2] vehicle, float health) = 0x04a94170;
+native void SET_VEHICLE_TYRES_CAN_BURST(var[2] vehicle, int can) = 0x04a94d40;
+native void SET_VEHICLE_SIREN(var[2] vehicle, int is_on) = 0x04a94660;
+native void SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED(var[2] vehicle, int can) = 0x04a92270;
+native void SET_VEHICLE_STRONG(var[2] vehicle, int is_strong) = 0x04a949c0;
+native void SET_VEHICLE_DIRT_LEVEL(var[2] vehicle, float dirt) = 0x04a92aa0;
+native void SET_VEHICLE_DOOR_SHUT(var[2] vehicle, int door, int at_once) = 0x04a92e90;
+native void SET_VEHICLE_STEER_BIAS(var[2] vehicle, float bias) = 0x04a94900;
+native int GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(var[2] vehicle) = 0x04a84370;
+native int IS_ENTITY_UPSIDEDOWN(var[2] entity) = 0x03c0e6f0;
+native int IS_ENTITY_IN_AIR(var[2] entity) = 0x03c0ded0;
+native void APPLY_FORCE_TO_ENTITY(var[2] entity, int kind, var[2] force, var[2] offset, int part, int is_its_own_way, int p6, int p7, int p8, int p9) = 0x03c05850;
+
+const float WHOLE_ENGINE = 1000.0;               // of an engine and of a tank, in both games
+const float FULL_REVS_AT = 40.0;                 // metres a second
+
+func float iv_capped(float health) {
+    if (health > WHOLE_ENGINE) {
+        return WHOLE_ENGINE;
+    }
+    return health;
+}
+
+func void iv_dress_engine(IvThing thing) {
+    var car[2] = entity_of(thing.made);
+    if (thing.has_engine_health != 0) {
+        SET_VEHICLE_ENGINE_HEALTH(car, thing.engine);
+    }
+    if (thing.has_tank_health != 0) {
+        SET_VEHICLE_PETROL_TANK_HEALTH(car, thing.tank);
+    }
+    if (thing.has_safe_tyres != 0) {
+        SET_VEHICLE_TYRES_CAN_BURST(car, 0);
+    }
+    if (thing.has_siren != 0) {
+        SET_VEHICLE_SIREN(car, 1);
+    }
+    if (thing.stays_clean != 0) {
+        SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED(car, 0);
+    }
+}
+
+func void iv_dress_engine_if_here(int car, IvThing thing) {
+    if (iv_is_real(car)) {
+        iv_dress_engine(thing);
+    }
+}
+
+// More than a whole one, which scripts give to cars that have to last, is a reserve here.
+func void iv_SET_ENGINE_HEALTH(int car, float health) {
+    IvThing thing = iv_thing(car);
+    thing.has_engine_health = 1;
+    thing.engine = iv_capped(health);
+    thing.engine_reserve = health - thing.engine;
+    iv_dress_engine_if_here(car, thing);
+}
+
+func float iv_GET_ENGINE_HEALTH(int car) {
+    IvThing thing = iv_look(car);
+    if (iv_IS_CAR_DEAD(car) != 0) {
+        return 0.0;
+    }
+    if (!iv_is_real(car)) {
+        if (thing.has_engine_health != 0) {
+            return thing.engine + thing.engine_reserve;
+        }
+        return WHOLE_ENGINE;
+    }
+    float health = GET_VEHICLE_ENGINE_HEALTH(iv_entity(car));
+    if (car == iv_toy) {
+        return WHOLE_ENGINE - (iv_toy_engine - health);
+    }
+    float lost = WHOLE_ENGINE - health;
+    if (thing.engine_reserve > 0.0 && lost > 0.0) {
+        if (lost > thing.engine_reserve) {
+            lost = thing.engine_reserve;
+        }
+        thing.engine_reserve = thing.engine_reserve - lost;
+        health = health + lost;
+        SET_VEHICLE_ENGINE_HEALTH(iv_entity(car), health);
+    }
+    return health + thing.engine_reserve;
+}
+
+func void iv_SET_PETROL_TANK_HEALTH(int car, float health) {
+    IvThing thing = iv_thing(car);
+    thing.has_tank_health = 1;
+    thing.tank = iv_capped(health);
+    iv_dress_engine_if_here(car, thing);
+}
+
+func float iv_GET_PETROL_TANK_HEALTH(int car) {
+    if (!iv_is_real(car)) {
+        return WHOLE_ENGINE;
+    }
+    return GET_VEHICLE_PETROL_TANK_HEALTH(iv_entity(car));
+}
+
+func void iv_SET_CAN_BURST_CAR_TYRES(int car, int can) {
+    iv_thing(car).has_safe_tyres = 1 - can;
+    if (iv_is_real(car)) {
+        SET_VEHICLE_TYRES_CAN_BURST(iv_entity(car), can);
+    }
+}
+
+func void iv_SWITCH_CAR_SIREN(int car, int is_on) {
+    iv_thing(car).has_siren = is_on;
+    if (iv_is_real(car)) {
+        SET_VEHICLE_SIREN(iv_entity(car), is_on);
+    }
+}
+
+func void iv_SET_CAR_CAN_BE_VISIBLY_DAMAGED(int car, int can) {
+    iv_thing(car).stays_clean = 1 - can;
+    if (iv_is_real(car)) {
+        SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED(iv_entity(car), can);
+    }
+}
+
+func void iv_SET_CAR_STRONG(int car, int is_strong) {
+    if (iv_is_real(car)) {
+        SET_VEHICLE_STRONG(iv_entity(car), is_strong);
+    }
+}
+
+func void iv_SET_VEHICLE_DIRT_LEVEL(int car, float dirt) {
+    if (iv_is_real(car)) {
+        SET_VEHICLE_DIRT_LEVEL(iv_entity(car), dirt);
+    }
+}
+
+func void iv_SHUT_CAR_DOOR(int car, int door) {
+    iv_thing(car).opens = 0;
+    if (iv_is_real(car)) {
+        SET_VEHICLE_DOOR_SHUT(iv_entity(car), door, 0);
+    }
+}
+
+func void iv_SET_VEHICLE_STEER_BIAS(int car, float bias) {
+    if (iv_is_real(car)) {
+        SET_VEHICLE_STEER_BIAS(iv_entity(car), bias);
+    }
+}
+
+func int iv_IS_CAR_UPSIDEDOWN(int car) { return iv_is_real(car) && IS_ENTITY_UPSIDEDOWN(iv_entity(car)) != 0; }
+func int iv_IS_CAR_IN_AIR_PROPER(int car) { return iv_is_real(car) && IS_ENTITY_IN_AIR(iv_entity(car)) != 0; }
+
+const int USUAL_SEATS = 3;                       // besides the driver's, for a car that is not here
+
+func void iv_GET_MAXIMUM_NUMBER_OF_PASSENGERS(int car, int into) {
+    if (!iv_is_real(car)) {
+        iv_put(into, USUAL_SEATS);
+        return;
+    }
+    iv_put(into, GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(iv_entity(car)));
+}
+
+func void iv_APPLY_FORCE_TO_CAR(int car, int kind, float x, float y, float z, float at_x, float at_y, float at_z, int part, int is_its_own_way, int p10, int p11) {
+    if (iv_is_real(car)) {
+        APPLY_FORCE_TO_ENTITY(iv_entity(car), kind, position_of(x, y, z), position_of(at_x, at_y, at_z), 0, is_its_own_way, 1, 1, 0, 1);
+    }
+}
+
+// GTA VI's native for the revs is not known: from the speed, 0 to 1
+func float iv_GET_VEHICLE_ENGINE_REVS(int car) {
+    if (!iv_is_real(car)) {
+        return 0.0;
+    }
+    float revs = GET_ENTITY_SPEED(iv_entity(car)) / FULL_REVS_AT;
+    if (revs > 1.0) {
+        return 1.0;
+    }
+    return revs;
+}
+
+func void iv_GET_CAR_COORDINATES(int car, int to_x, int to_y, int to_z) { iv_tell_place(car, to_x, to_y, to_z); }
+func void iv_GET_CAR_HEADING(int car, int into) { iv_GET_CHAR_HEADING(car, into); }
+func void iv_DELETE_CAR(int at) { iv_DELETE_CHAR(at); }
