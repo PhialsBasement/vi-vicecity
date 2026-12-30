@@ -28,7 +28,8 @@ cutscenes, characters and missions. No copy of `Story000`, no stock file replace
 | Rockstar's services: death and arrest, shops, saving and loading a Vice City save | ported, not each confirmed |
 | Saves of our own | to do: it autosaves into Rockstar's story slot, and a loaded Rockstar save brings its place and progress |
 | Map converter | writes the whole city as the pack `vicecity_map`: textured, lit, ground to stand on: seen 26 December 2026 |
-| Cutscenes | files open, tracks not decoded |
+| Cutscenes, missions, vehicles | converted, all 55 missions in one story; which were played is in README.md |
+| The build | `build_all.sh` makes all of it from the two games alone, since 30 December 2026 |
 
 ## The source: Vice City NextGen
 
@@ -785,9 +786,9 @@ Open: the counter's and the locker's places, whether the game takes a shop from 
 - **Which vehicles are ported** (the owner's rule): one that matters to the story and has no match in GTA VI. All others are GTA VI's own. To be ported: the limousine
   (`vcstretch`, beige, 110, and `vclovecar`, dark red, 36), the 62 m ship (`tuga`), the RC helicopter (`tourmav`, 1.5 m, in Bombs Away and Demolition Man) and the RC plane (`rcbaron`). Until then
   stand-ins of the wrong size are there. GTA VI ships no RC craft: `vehicles_rc` is only a name in its index, so it is written anew too.
-- **A new vehicle is written from nothing** (the owner: no donor of any kind, no Vehicle Forge, no vicerpf): `/mnt/gta6x/work/limo/all.sh`, then `ship_all.sh vehicles`. `new_car.py` writes the three models (bones, solid
+- **A new vehicle is written from nothing** (the owner: no donor of any kind, no Vehicle Forge, no vicerpf): `converter/build_vehicles.sh`. `new_car.py` writes the three models (bones, solid
   boxes and wheels, materials, meshes; the original's places and sizes from `original_car.py`), `new_car_records.py` the three files of records, with `record_file.py`, which writes any such file (tested on 996 of the
-  game's: `test_record_file.py`). `check_vehicle.py` reads all of it back with OpenVI. What cars have alike comes from all the game's cars, by majority (`work/limo/laws.sh`, `laws*.json`, `records.json`; never publish).
+  game's: `test_record_file.py`). `check_vehicle.py` reads all of it back with OpenVI. What cars have alike comes from all the game's cars, by majority (`vehicle_model_laws.py`, `vehicle_record_laws.py`; what they write is never published).
   The limousine is installed so since 28 Dec, NOT YET SEEN in the game. Only its way of driving is one car's (`emperor`; the owner allows that and nothing else).
   A value that fewer than 20 of the game's cars have is not taken (`laws12_parts.py`; `one_car.py NAME` lists any). Shared things of GTA VI's: the engine's sound (8 cars), shaders, the glass' pictures.
   Who sits where is a rule of its own (`new_car_seats.py`: four seats, four doors, nobody close behind the front seats), added to a copy of the game's file of all such rules, `transport_metadata/#72f25cf18d1722c1`
@@ -795,7 +796,7 @@ Open: the counter's and the locker's places, whether the game takes a shop from 
   Bones that the original has not are placed in metres from the front or the rear axle, by the end of their name: spread over the long wheelbase, the backs of the front seats came 1.7 m behind them.
   It has no crash simulation (no dents), no breaking panes, and no list of where its lamps glow.
 - **The RC helicopter (`vcrcheli`) and plane (`vcrcplane`)** are made the same way since 28 Dec (`original_flyer.py`; `new_vehicles.py` says which vehicle is of which kind), NOT YET SEEN in the game. What the game's
-  helicopters and planes have alike is in `work/limo/heli` and `plane` (`kind_laws.py`). They fly as `maverick` and `mallard`. A turning rotor has a material of its own, `4dc0ac6a`, whose picture 0x346394EA is what is seen; the
+  helicopters and planes have alike is found by the same two (`flyers`), their main rotor by `four_blades.py`. They fly as `maverick` and `mallard`. A turning rotor has a material of its own, `4dc0ac6a`, whose picture 0x346394EA is what is seen; the
   game shows the bones `rotor_main_slow_*` or `rotor_main_fast_*`, `prop_1_slow` or `prop_1_fast`. One seat, no door: `game/toys.scr` hides who sits in one, and the exit button puts him beside it, but in no mission.
   The first helicopter had no solid rotors and no bones of a tail rotor, as the original's model shows none; every one of the game's has `ROTOR_REAR` or `rotor_rear` as a solid part, and ours has the whole set now.
   Each blade has a hinge of its own (`rotor_main_fast_e`, `slow_e_01` and so on, on `ROTOR_MAIN_FLAP_E`), the hub is on `rotor_main_mast`: with all four blades on the south one's hinge the whole rotor tipped round.
@@ -803,11 +804,11 @@ Open: the counter's and the locker's places, whether the game takes a shop from 
   The rods for the blades' pitch are a full-size helicopter's, unseen: in the toy's size each blade rolled round itself, as the game moves the swash plate by metres.
   The game puts the middle of the weight where the *handling* says (`0x9044a6a6` of its part `b4e0f8b0`), wherever the model has it: the `maverick`'s is 0.5 m behind
   the toy's rotor and above it. So both have a handling of their own, written from nothing (`own_handling.py`): it names no other handling (parent 0), and brings all 20 (heli) or 18 (plane) parts itself.
-  In each field stands what most of the game's 11 helicopter or 6 small plane handlings have, or the middle one (`work/limo/handling_laws.py`, into `stock/*_handling.json`); mass, inertia, the middle of the weight and where rotors or propeller push are the toy's.
+  In each field stands what most of the game's 11 helicopter or 6 small plane handlings have, or the middle one (`vehicle_handling_laws.py`); mass, inertia, the middle of the weight and where rotors or propeller push are the toy's.
   It is a `HANDLING_FILE` in the pack, not `Persistent`, as the game's own is not. The game adds each such file to its list (title+0x1DFB0A0), the packs' before its own.
   Both loaded, and were far too strong: 1,200 and 700 kg with a full-size one's rotor, wings and engine in a toy of 1.5 m, so that they spun out (the owner). The numbers are real units: a blade's radius and width in metres, rotor speeds in radians
   a second (`0x38598d33`), and lift goes with speed^2 * radius^3 * width. Weight over that is 0.04 to 0.13 for the game's helicopters, 0.08 to 0.35 for its drones, 1.6 for its small planes. So now they are models of 5 and 3.5 kg, with
-  everything where it is seen: rotor 0.83 m at 130, propeller 0.18 m at 400, wings, tail and legs in the same scale (`FIN_SCALE`). `work/limo/rotor_scale.py` has the game's in a table.
+  everything where it is seen: rotor 0.83 m at 130, propeller 0.18 m at 400, wings, tail and legs in the same scale (`FIN_SCALE`). `rotor_scale.py` has the game's in a table.
   At 5 and 3.5 kg neither left the ground. The force of a blade is at title+0x523EA30: 0.6 * (speed * radius * 0.5)^2 * radius * width * lift, which is 0.092 a degree; the angle with no key held is what hovers in all the game's helicopters.
   By that they had lift enough for themselves, not for a person; that the hidden one's weight counts is guessed, not found in the code. So they keep their weight (the owner), and rotor, propeller and wings lift 85 kg; `TURNS_AS` makes them hard to turn to match.
   With that lift the helicopter took off (the owner), and turned round and round. The main rotor's twist is a number of the tail rotor's drive (`0x56eda2e2`, 20 in the game's helicopters) times the tail rotor's push (title+0x15ACB20), and a toy's short
@@ -826,7 +827,7 @@ Open: the counter's and the locker's places, whether the game takes a shop from 
   with the car that carries it. Made with CREATE_OBJECT_NO_OFFSET instead, none appeared (the owner). They are not solid. NOT YET SEEN so.
   Demolition Man and Bombs Away have the helicopter; no mission has the plane.
 - The limousine works in the game (the owner, 28 Dec), both of them; its wheels seem to float a little, which is good enough. The first build crashed as it loaded (title+0x4DA6315, a pointer of 0x40490FDB00000000): the head of a drawable's limits (+0x90) is 0x70 bytes, with lists at 0x20 (items of 0x90), 0x30, 0x40, 0x50 and a text at
-  0x58; ours was 0x40, and the game took a door's angle for the text. In such a crash the register with the slot, less the page of r14 (the file's start), is the offset in our file: `work/limo/at_crash.py OFFSET`.
+  0x58; ours was 0x40, and the game took a door's angle for the text. In such a crash the register with the slot, less the page of r14 (the file's start), is the offset in our file: `at_crash.py OFFSET`.
 - Its second crash was at the spawn (title+0x54D0809): the car's field 0xEC41BD9C is its handling, by a name in `data/vehiclehandling`, and so are 0xFB1F80FF of its look and of its choice of parts; ours had the car's own.
 - Then it was seen, with its own body, at half its size, and its rear wheels turned it on the spot. A bone's own matrix has two numbers in the spare places of its second and third row, 1 + t and -t, t being the sum of its diagonal
   (all 691 bones of two of the game's cars); ours had 0, but that did not change the size either. What says how a mesh's corners move is at +0xC of its draw data: the count << 8, with 0x80 where each corner has one bone and no
@@ -851,8 +852,7 @@ Open: the counter's and the locker's places, whether the game takes a shop from 
   change to their ruins 0.4 s after the last blast (`ruin_in_scene`, the names in `mission_tables.py`), stay so once the mission is passed, and stand again after a try that was not
   (`tick_buildings` in `vicecity.scr`, by the graph). It asks the graph all the time, from 3 s after a mission on: asked once, as the mission ended, the site stood whole again (the owner). Their hundreds of flying parts are left out.
 - Rub Out and Trojan Voodoo have a scene after the test for a failure, only for who has passed (`ending_of`). A text in the middle of the screen is a headline (`headlines`).
-- A mission begins behind all tests whose other way leads out of it, and ends before the first of several tests for a failure (`describe_mission.py`). `describe.sh`, `scenes_of.sh`: all that is
-  needed for one mission; `ship_all.sh` compiles and installs only what changed, scenes, texts and map only when they are named.
+- A mission begins behind all tests whose other way leads out of it, and ends before the first of several tests for a failure (`describe_mission.py`).
 - The original's hours by our sun (`stdlib/world.scr`): GTA IV's sun is up from about 6:00 to 20:00 (timecyc.dat), GTA VI's as its natives 0x03c0c8b0 and 0x03c0c910 say for the day. A time of
   the original's (scenes, missions, the morning after the hotel) becomes the one at which the sun stands as high here: `set_original_clock`. `iv_GET_TIME_OF_DAY` gives the original's time
   for ours, so that a mission can give it back. The ride to the hotel keeps the owner's 20:00. Not yet seen in the game.
@@ -873,14 +873,14 @@ Open: the counter's and the locker's places, whether the game takes a shop from 
   gun on its side, set up as Jason is in "Attack the penthouse" (`stdlib/iv/gunners.scr`). GUN_TURRET_DEFAULT is the nose gun's weapon and the side gun's too (record 0xAA5DA0EA of `common_vehicle`: seat 2, 45 degrees each way);
   he has to hold it, or the gun only points forward: the mission gives him a rifle.
 - The side gun's mount (`seasparrow_turret_mount_lf`) has the joints turret_1base and turret_1barrel and two grips, which its record names. In our mission it never turns, and bullets go up to 45 degrees off it (the owner). Limits of 180
-  degrees did not help and are taken out again. The owner wants it done exactly as billionairepenthouse does. All its functions about the helicopter: `work/limo/heli_functions.py` writes them, word for word (49, all read). Brian's helicopter is the seasparrow (named 0x55E5C0AF, seat 2), Mendez's the buzzard (0xF8DCFFD7, seat 3);
+  degrees did not help and are taken out again. The owner wants it done exactly as billionairepenthouse does. All its functions about the helicopter: `heli_functions.py` writes them, word for word (49, all read). Brian's helicopter is the seasparrow (named 0x55E5C0AF, seat 2), Mendez's the buzzard (0xF8DCFFD7, seat 3);
   Jason (0x7FCF05DF) flies, Lucia (0xDBDF920D) is at the gun. What ours lacks: the helicopter is loose, FREEZE_ENTITY_POSITION 0 before each flight, never attached; _PUSH_INPUT_CONTEXT(0xDEE12E06) in each frame of the flight (func_43694, func_46ded);
   on the helicopter 0x04A92B00 (1), 0x04A7E1C0 (0, 0) and (10, 0), 0x04A80870 (1), 0x04A930A0 (0), 0x04A95010 (1), script flag 64, engine on and 0x04A8FC00 (func_1db24, func_27625); _SET_PED_BEHAVIOUR_FLOAT_0 (0.33) on both people. Its order: seat 2; GUN_TURRET; until the player is
   free, each frame, 0x04A94E00 aims that seat's gun 2 m ahead and 0x03CCDB70 turns the camera to the helicopter's heading (func_1c5d3); 0x04A8FBA0 (0) as it flies; the pilot flies route 0x90040012 by task 209 (0x04A95DE0, func_40c21).
   Ours has all but the last: our scene moves the helicopter. A route is {points, u16 count}, 80 bytes a point, its place first; where the game's own routes lie in the archives is not found yet.
 - The side gun turned by some 5 degrees only (the owner), though its record has 45. In the exe the mount is turned by a motor on a joint of the vehicle's physics (sub_1402D0B80, sub_1402D1A50), while the bullets go by the aim itself.
   So the helicopter must be loose: a scene moves an unseen carrier, and the helicopter flies after it by SET_ENTITY_VELOCITY (`stdlib/iv/carriers.scr`). Fastened to the carrier it did not turn. Not seen in the game yet.
-  Phnom Penh '86 goes by the flight's exact way: seven boxes in their order, then Lance below 10.0 m; recording 3018 comes down to 9.77 for some 5 seconds and flies off again (`work/limo/flight_gates.py`). So the script is told the carrier's place
+  Phnom Penh '86 goes by the flight's exact way: seven boxes in their order, then Lance below 10.0 m; recording 3018 comes down to 9.77 for some 5 seconds and flies off again (`flight_gates.py`). So the script is told the carrier's place
   for all aboard (iv_flies_with_carrier). The player is told to leave once the gunner's settings are off, and is put beside the helicopter after 2 seconds; back in he is put at the gun at once.
 - All of the mansion's men lay dead as they came (the owner): health 100 is one hit from death in GTA IV, and `iv_dress_health` made it none at all. With a tenth of the full one they still lay dead (the owner), so who has 100 keeps GTA VI's own health. If they are dead even so, it is not the health: look at a fall as they are made.
 - Then he sat in the pilot's seat (the owner): the seasparrow's gun and its seat (0xF5E5E3F1, number 2; number 3 of a `buzzard`) are an optional part, 0xAE115261, which only its look 0xEF78C8C6 has. Without it the game refuses the seat silently
@@ -892,3 +892,5 @@ Open: the counter's and the locker's places, whether the game takes a shop from 
 - The Chase crashed (title+0x51B9CA0) as the man on the roof was to aim: _TASK_FROM_PARAMS_STRUCT (0x044c8cf0) reads its order 16 bytes at a time, from an address that has to be a multiple of 16, and ours was so by chance only. Both that give it one, `iv_use_gun`
   (tasks.scr) and `iv_aim_at` (holsters.scr), have two orders 13 slots apart, and `iv_readable` takes the one that is right; the first fix had left out the second, and it crashed again. The request to fall (bodies.scr) has such values too, and does the same.
   Chosen by an `if` between two calls the compiler had put both in one place: look at the slots in the .sasm (op22).
+- **30 December 2026** `build_all.sh` builds everything from the two games, given as VICE_CITY and GTA_VI. Before, the missions and the vehicles were put together by scripts outside of this repository. The vehicles' pack is
+  the same to the byte as the one that was played. One-off tools that the notes name without a folder (`at_crash.py`, `heli_functions.py`, `flight_gates.py`, `rotor_scale.py`) are not part of the build, and not here.

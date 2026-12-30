@@ -6,29 +6,37 @@ This repository has the tools and the scripts that make it, and **no file of eit
 | Part | State |
 |---|---|
 | City: models, collision, doors, lights, water, roads, traffic, police, pedestrians | seen in the game |
-| Map and minimap, GPS, parked cars, New Game, saving and loading, death | seen in the game |
-| Missions An Old Friend and The Party, with their cutscenes | played in the game |
-| The rest of the story | not begun |
+| Map and minimap, GPS, parked cars, New Game, saving and loading, death and arrest | seen in the game |
+| An Old Friend, The Party, Back Alley Brawl and Demolition Man, with their cutscenes | played in the game |
+| The rest of the story's 55 missions, in one graph with what follows what | converted and in the pack; not all of them played yet, so expect faults |
+| Ammu-Nation, Tommy's clothes, safe houses and businesses for sale | in the pack |
+| Vehicles written from nothing: two limousines, the RC helicopter and plane | the limousines and the helicopter seen in the game |
 | Faces | do not move |
 
 ## Build it
 
 You need:
-- GTA VI's folder, with `game_scarlett_master.exe`, and Vice City NextGen's, with `GTAIV.exe`. Both are only read.
-- [vi-interiors-vicecity](https://github.com/PhialsBasement/vi-interiors-vicecity) beside this folder and called `vi-interiors`: it is vi-interiors with the loader mod that this needs, and private as long as this is.
-  `git clone https://github.com/PhialsBasement/vi-interiors-vicecity vi-interiors`. Set it up with its own `./setup.sh GTA_VI_FOLDER`. That gets OpenVI, and finds the keys in your copy of the game.
-- Linux with gcc, make, Rust, Python, ffmpeg, OpenSSL, zlib and Capstone; `pip install -r OpenVI/requirements.txt`; about 16 GB of room.
+- **GTA VI**, Xbox build 1.0.2.1: the folder with `game_scarlett_master.exe`.
+- **Vice City NextGen Edition**, installed: the folder with `GTAIV.exe`.
+- **Linux** with git, gcc, make, [Rust by rustup](https://rustup.rs), Python 3.11 or newer, ffmpeg, OpenSSL, zlib, Capstone and curl, the last four with their headers; and about 25 GB of room.
+- PengVIn to play it: `rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b` on [Radicle](https://radicle.xyz). Its source is not needed to build.
 
 ```
-./build_all.sh VICE_CITY_FOLDER OUT
+git clone https://github.com/PhialsBasement/vi-vicecity
+cd vi-vicecity
+pip install -r requirements.txt
+VICE_CITY=/path/to/vice-city GTA_VI=/path/to/gta-vi ./build_all.sh OUT
 ```
 
-It stops at the first check that fails. Then, with the game closed, copy what is in `OUT/game` into GTA VI's folder, and what is in `OUT/mods` into PengVIn's mods folder.
+The first time, it gets [vi-interiors-vicecity](https://github.com/PhialsBasement/vi-interiors-vicecity) and [OpenVI](https://github.com/PhialsBasement/OpenVI) beside this folder, and asks before it looks for the
+keys in your copy of the game. Both games are only read. It stops at the first check that fails, and says which.
 
-The loader mod is a program of its own, in vi-interiors' `loader-mod`, and needs PengVIn's source to build: `PENGVIN=its folder ./build_all.sh ...`, with that folder beside vi-interiors. Without it `OUT/mods`
-has only the mod's data files, and you need the mod's `addon-packs.so` from somebody who has built the same version.
+Then, with the game closed:
+1. Copy what is in `OUT/game` into GTA VI's folder.
+2. Copy what is in `OUT/mods` into the mods folder that is set in PengVIn's launcher.
+3. In the launcher, on the Mods tab, switch `addon-packs` on, and start a New Game.
 
-To take it out again, delete the three `vicecity*` folders from the game's `pack` folder: the normal game is back.
+To take it out again, delete the four `vicecity*` folders from the game's `pack` folder: the normal game is back.
 
 ## How it is done, for your own map
 
@@ -46,7 +54,9 @@ To take it out again, delete the three `vicecity*` folders from the game's `pack
 | Water and ground heights | `plan_water.py`, `ground_tiles.py` | What it writes |
 | The map and the minimap | `convert_minimap.py`, `vi_map_tile.py`, `build_blips.py` | The map and the minimap |
 | Cutscenes with your own animations | `vi_actor.py`, `build_scene_pack.py`, and OpenVI's `rpf9_animscene_write.py` | The opening |
-| Missions | `stdlib/README.md`, `stdlib/example.scr`, `vc_the_party.scr`, `vc_back_alley_brawl.scr` | The mission graph |
+| Missions of your own | `stdlib/README.md`, `stdlib/example.scr`, `vc_the_party.scr`, `vc_back_alley_brawl.scr` | The mission graph |
+| Missions out of GTA IV's compiled scripts | `missions/README.md`, `describe_mission.py`, `translate_mission.py`, `stdlib/iv/` | Missions translated from GTA IV's scripts |
+| Vehicles of your own | `build_vehicles.sh`, `new_car.py`, `new_car_records.py`, `own_handling.py` | 28 December |
 
 `test_*.py` beside each says what has to be true of the result, and is often the quickest way to see how something works.
 
@@ -58,13 +68,14 @@ everywhere around Leonida and has to be cut out where your land is.
 | | |
 |---|---|
 | `build_all.sh` | everything, from the two games to the packs |
-| `converter/` | the city (`build_city.sh`) and the cutscenes (`build_scenes.sh`) |
+| `converter/` | the city (`build_city.sh`), the cutscenes, voices and texts (`build_scenes.sh`), the vehicles (`build_vehicles.sh`) and the missions (`unpack_missions.sh`, `describe_missions.sh`, `translate_missions.sh`) |
 | `vicecity.scr`, `game/` | the main script. The game runs it where it would run `Story000`; the loader mod names it when the pack is there |
 | `stdlib/` | what all scripts of the pack share, with a README on how to make a mission |
-| `vc_*.scr` | the missions, one file each |
+| `vc_*.scr` | two missions written by hand; the build takes the translated Back Alley Brawl in place of the one here |
+| `missions/` | what we want on top of the original in some missions; the build puts the translated ones here |
 | `port/` | makes `game/services.scr`, what `Story000` did for the game besides its story, out of your own copy; and the simulator that plays our scripts without the game |
 
-`game/services.scr` and `game/parked_spots.scr` are made from the games' files when you build. They are not in this repository: do not publish them, nor the packs.
+`game/services.scr`, `game/parked_spots.scr`, `game/missions.scr` and `missions/*.scr` are made from the games' files when you build. They are not in this repository: do not publish them, nor `OUT`.
 
 ## License
 

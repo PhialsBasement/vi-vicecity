@@ -1,6 +1,6 @@
 # Missions translated from GTA IV's scripts
 
-`converter/translate_mission.py` translates a mission of a `.sco` with `stdlib/iv`; a file here says what the script does not. The result holds the original's script: it is made anew by everybody and never published.
+`converter/describe_missions.sh` reads all 55 missions from the original's scripts, each into a description, and `converter/translate_missions.sh` makes scripts of them on `stdlib/iv`. A file here says what we want besides. With `adds = true` it goes on top of what was found: `riot.toml`, `demolition_man.toml`, `bombs_away.toml` and `phnom_penh_86.toml`. Without, it is the whole description, as `back_alley_brawl.toml`. `nodes.tsv` has the number of each mission in the story, and in the player's saves. The result holds the original's script: it is made anew by everybody and never published.
 
 | Key | What |
 |---|---|
