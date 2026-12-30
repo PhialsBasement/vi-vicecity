@@ -1,0 +1,24 @@
+# Demolition Man, Avery's second mission: only what goes on top of the original
+title = "S_TEX_3"
+adds = true
+
+[[overrides]]
+from = 22519
+why = "the toy helicopter comes as he gets into the van, and he is in it the moment that it is there; the original brings it only after the van's scene"
+code = """
+iv_SET_CAR_COORDINATES(aget(r, 73), 659.192, 190.431, 5.595);
+iv_SET_CAR_HEADING(aget(r, 73), 87.868);
+iv_SET_CHAR_VISIBLE(THE_PLAYER, 0);
+iv_WARP_CHAR_INTO_CAR(THE_PLAYER, aget(r, 73));
+"""
+
+[[overrides]]
+from = 22634
+to = 22815
+why = "he sits in the toy by now: no movement of his in the van, which would take him out of it"
+code = "iv_SETTIMERA(0);\n"
+
+# What the helicopter carries
+[objects]
+dynamite = { scene = "o_dynamite" }
+barrel1 = { scene = "o_barrel1" }

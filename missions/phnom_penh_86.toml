@@ -1,0 +1,11 @@
+# Phnom Penh '86: only what goes on top of the original
+title = "S_COK_2"
+adds = true
+
+[cast]
+maverick = { car = "seasparrow" }                 # it has a gun on its side for the player
+
+[[overrides]]
+from = 27970
+why = "the player sits in the helicopter before its flight starts; the original seats him 10 ms after, when our scene already has the helicopter"
+code = "iv_WARP_CHAR_INTO_CAR_AS_PASSENGER(THE_PLAYER, aget(r, 75), 1);\n"

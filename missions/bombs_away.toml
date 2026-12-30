@@ -1,0 +1,7 @@
+# Bombs Away!: only what goes on top of the original
+title = "S_HAT_2"
+adds = true
+
+# What the toy helicopter carries
+[objects]
+vc_rc_bomb = { scene = "o_vc_rc_bomb" }
