@@ -15,7 +15,8 @@ ARCHIVE, CFG, TOOLS = os.environ["RPF9_SCRIPT_ARCHIVE"], os.environ["RPF9_VM_CFG
 STORY = os.path.join(ARCHIVE, "0x2bdd000.bin")
 HERE = os.path.dirname(os.path.abspath(__file__))
 LISTING, DECOMPILED = os.environ["STORY_LISTING"], os.environ.get("STORY_DECOMPILED")        # Story000 through scrasm_dis, and through scrdec
-FUNCTIONS, STORY_ONLY, LIBRARIES, KNOWN = (os.path.join(HERE, f) for f in ("functions.json", "story.json", "libraries.tsv", "names.tsv"))
+FUNCTIONS, STORY_ONLY, LIBRARIES, KNOWN, NATIVE_NAMES = (
+    os.path.join(HERE, f) for f in ("functions.json", "story.json", "libraries.tsv", "names.tsv", "native_names.tsv"))
 STATICS_MADE = 0x5ad5c        # fills the statics; the game calls it by the script's header
 # Where Vice City's story takes the place of Rockstar's (story.scr has what they call)
 VICE_CITY = {
@@ -32,7 +33,7 @@ VICE_CITY = {
               r"s2049000::func_2b042\(PLAYER_LUCIA\)": "s2049000::func_2b042(PLAYER_JASON)",      # whom a new game starts with
               r"^(shared::func_5bb5c1\(.*\);)$": "from_save = l0.u32_48 != 1;\n    if (from_save) {                            // not at one of Rockstar's places (3) or missions (4), in Leonida\n        l0.u32_48 = 2;                          // to go on where the player was\n    }\n    \\1"},
     0x27E8A: {r"return (s151c000::func_2b8d8e\(.*\));": r"return with_vice_city_respawns(\1);"},      # where a loaded save goes on
-    0x33530: {r"native_04461c00\(\)": "start_position()",
+    0x33530: {r"_SAVE_GET_PLAYER_RESPAWN_COORDS\(\)": "start_position()",
               r"vec3\(-1782\.7, -1913\.0, 5\.5\)": "vec3(START_X, START_Y, START_Z)"},
 }
 
@@ -101,6 +102,8 @@ def natives_by_address():
         p = line.split("\t")
         if line.startswith("0x") and re.match(r"\w+$", p[4]):
             out[int(p[0], 16)] = p[4]
+    with open(NATIVE_NAMES) as f:                 # the names that our scripts call them by go before the catalog's
+        out.update({int(address, 16): name for address, name in (line.split() for line in f if line[0] != "#")})
     return out
 
 

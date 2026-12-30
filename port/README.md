@@ -30,7 +30,7 @@ scrasm_dis VM.cfg 0x2bdd000.bin story.sasm; export STORY_LISTING=story.sasm
 python3 check.py vicecity.bin vicecity.sasm stdlib/common.scr,stdlib/scenes.scr,stdlib/actors.scr,game/start.scr,game/respawn.scr,stdlib/money.scr,stdlib/owned_guns.scr,game/fees.scr,vicecity.scr,stdlib/clothes.scr,stdlib/buttons.scr,stdlib/shop.scr,stdlib/wardrobe.scr,stdlib/bed.scr,stdlib/gunwheel.scr,game/ammunation.scr,game/intro.scr,game/ride.scr,game/parking.scr,game/parked_spots.scr,game/story.scr,game/graph.scr,game/hotel_room.scr,game/launch.scr,game/contact.scr,game/services.scr
 ```
 
-`names.tsv` has the names of the numbers that Story000 uses.
+`names.tsv` has the names of the numbers that Story000 uses, and `native_names.tsv` what our scripts call its natives where OpenVI has another name.
 
 Expected of `check.py` on our script: 4 functions differ. `f_33530` (start place) and `make_services` (starts as Jason, no story) are changed on
 purpose; `f_2bc03` and `f_336cd` read past the end of a list whose length the check makes up. `STEPS=60000 ACTIONS=20000` runs the longest ones to the end.
