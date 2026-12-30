@@ -9,9 +9,9 @@ import sys
 
 from PIL import Image, ImageChops
 
-from build_blips import PREFIX, SIDE
+from build_blips import DICTIONARY, PREFIX, SIDE
+from rpf9_namehash import name_hash
 
-WORDS = ('vc_mission_', 'vc_edge_', 'vc_letter_')      # pictures of iv_words.py, which test_words.py checks
 MOST_DIFFERENCE = 2.0                       # of 255, on average over a picture: what the game's compression may cost
 
 
@@ -28,8 +28,8 @@ def difference(original, made):
 
 def main(pictures, pack_icons, listed):
     originals = {PREFIX + os.path.splitext(os.path.basename(p))[0]: p for p in glob.glob(os.path.join(pictures, '*.dds'))}
-    made = {os.path.splitext(os.path.basename(p))[0]: p for p in glob.glob(os.path.join(pack_icons, '**', '*.png'), recursive=True)
-            if not os.path.basename(p).startswith(WORDS)}
+    icons_only = os.path.join(pack_icons, '**', name_hash(DICTIONARY)[::-1].hex() + '.ztd', '*.png')      # the words are in another file, which test_words.py checks
+    made = {os.path.splitext(os.path.basename(p))[0]: p for p in glob.glob(icons_only, recursive=True)}
     with open(listed) as f:
         names = json.load(f)['icons']
     if not originals:
