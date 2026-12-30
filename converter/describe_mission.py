@@ -53,6 +53,8 @@ KENS_DOOR, KENS_OFFICE = "cs_lawdoor", [586.4, 14914.9, 16.6]     # the player w
 NAMES_SCALE = 0.25                                # of letters: smaller ones are names of counters, larger ones the end of a mission
 OUTFITS = {1: 1, 2: 2, 3: 3}                      # the original's number of what Tommy wears: that of ../stdlib/clothes.scr, the suit, the worker's and the golfer's clothes
 PLAYERS = ("cstommy", "cstommy2")
+# Animations of one name in two of the original's files, for different missions: (name, file) of the one whose scene is called otherwise. test_descriptions.py finds them
+SCENES_OF_SAME_NAME = {("cellphone_talk", "cellphone"): "a_cellphone_talk_cellphone", ("duck_cower", "ne_missbank"): "a_duck_cower_bank", ("sit_down_idle_01", "amb_sit_wall_m"): "a_sit_down_idle_01_wall"}
 RINGTONE = "MOBILE_PHONE_RING_14"                 # START_CUSTOM_MOBILE_PHONE_RINGING(14) in mob_phone.sco
 OBJECTIVE = "~COL_NET_12~"                        # the colour of what the player has to do
 TEST_LENGTH = 60                                  # bytes at most between the player being on foot and the jump into the mission
@@ -350,7 +352,8 @@ class Description:
         found = {}
         for name, wad in pairs:
             is_there = name in iv_animation.read(os.path.join(os.environ["VC_ANIMATIONS"], wad.lower() + ".wad"))
-            found[name] = {"scene": "a_%s" % name, "role": "somebody", "wad": wad} if is_there else {"wad": wad, "is_missing": True}
+            scene = SCENES_OF_SAME_NAME.get((name.lower(), wad.lower()), "a_%s" % name)
+            found[name] = {"scene": scene, "role": "somebody", "wad": wad} if is_there else {"wad": wad, "is_missing": True}
         return found
 
     def drives(self):

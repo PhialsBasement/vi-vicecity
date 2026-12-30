@@ -108,15 +108,15 @@ class Maker:
         write_drive(self.scenes, about["scene"], recording, about["car"], about["role"] + "-0", tuple(about["moved"]), about.get("speed", 1.0))
 
     def all(self):
-        """[(what, why it could not be made)]"""
+        """[(what, why it could not be made)]. A scene that the description names without where it comes from is made by hand, by scene_alley.py"""
         jobs = [(self.cutscene, (name,)) for name in self.about.get("cutscenes", {})]
         jobs += [(self.line, (name, voice, label)) for name, (voice, label) in self.about.get("lines", {}).items()]
         jobs += [(self.line, ("t_" + voice.lower(), voice, label)) for voice, label in self.about.get("call", [])]
         jobs += [(self.sound, (about["scene"], name)) for name, about in self.about.get("sounds", {}).items()]
         jobs += [(self.pickup, (about["scene"], name)) for name, about in self.about.get("pickups", {}).items()]
         jobs += [(self.object, (about["scene"], name)) for name, about in self.about.get("objects", {}).items()]
-        jobs += [(self.animation, pair) for pair in self.about.get("animations", {}).items() if "scene" in pair[1]]
-        jobs += [(self.drive, pair) for pair in self.about.get("drives", {}).items()]
+        jobs += [(self.animation, pair) for pair in self.about.get("animations", {}).items() if "scene" in pair[1] and "wad" in pair[1]]
+        jobs += [(self.drive, pair) for pair in self.about.get("drives", {}).items() if "car" in pair[1]]
         failed = []
         for make, given in jobs:
             try:

@@ -18,3 +18,4 @@ for title in $titles; do [ -s "$out/$title.toml" ] || { echo "$title could not b
 rm "$out"/*.log
 python3 property_sales.py "${script[@]}" "$game" "$sources/cuts" "$out/sales/sales.toml"
 echo "$(wc -w <<< "$titles") missions described"
+python3 test_descriptions.py "$out"
